@@ -48,7 +48,7 @@ export default async function AdminOverviewPage() {
         <div className="glass-panel p-6 rounded-3xl bg-blue-600/10 border-blue-500/20 flex flex-col justify-center items-center text-center space-y-4">
           <div className="text-4xl">🚀</div>
           <h3 className="text-lg font-bold text-blue-600 dark:text-blue-400">نظام حضّرني مفعل</h3>
-          <p className="text-sm opacity-80">يمكنك الآن التوجه لصفحة "المواد" لإضافة مقرراتك، ثم "الطلاب" لرفع قوائم الكشوف.</p>
+          <p className="text-sm opacity-80">يمكنك الآن التوجه لصفحة &quot;المواد&quot; لإضافة مقرراتك، ثم &quot;الطلاب&quot; لرفع قوائم الكشوف.</p>
         </div>
       </div>
     </main>

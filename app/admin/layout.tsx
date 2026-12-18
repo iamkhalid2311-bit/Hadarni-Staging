@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function AdminLayout({
@@ -9,10 +9,12 @@ export default async function AdminLayout({
 }: {
   children: ReactNode;
 }) {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.auth.getUser();
+  const [auth, platformAuth] = await Promise.all([
+    requireActiveInstructor(),
+    requirePlatformAdmin(),
+  ]);
 
-  if (error || !data?.user) {
+  if (!auth.ok) {
     redirect("/login");
   }
 
@@ -31,6 +33,14 @@ export default async function AdminLayout({
               <Link href="/admin/students" className="text-sm font-semibold hover:text-blue-500">الطلاب</Link>
               <Link href="/admin/attendance" className="text-sm font-semibold hover:text-blue-500">الجلسات (التحضير)</Link>
               <Link href="/admin/analytics" className="text-sm font-semibold hover:text-blue-500">التحليلات</Link>
+              {platformAuth.ok && (
+                <Link
+                  href="/admin/platform"
+                  className="text-sm font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  إدارة المنصة
+                </Link>
+              )}
             </nav>
           </div>
           

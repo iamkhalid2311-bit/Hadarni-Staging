@@ -1,32 +1,167 @@
-import { cookies } from "next/headers";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { isValidUuid } from "@/lib/security";
+import type { AccountStatus } from "@/lib/database.types";
+
+export interface AuthenticatedInstructor {
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  userId: string;
+  email: string | undefined;
+  name: string;
+  accountStatus: AccountStatus;
+}
 
 /**
- * Checks if the user has a valid Supabase session via the `sb_access_token` cookie.
- * @returns boolean `true` if logged in, `false` otherwise
+ * Verifies the caller via Supabase Auth (`getUser()`) and confirms an active
+ * (`account_status === 'active'`) instructor profile exists in `public.instructors`.
+ * `userId` is always derived from the verified server session, never from client input.
  */
-export async function checkIsAdmin(): Promise<boolean> {
+export async function requireActiveInstructor(): Promise<
+  | { ok: true; context: AuthenticatedInstructor }
+  | { ok: false; error: string }
+> {
+  if (typeof window !== "undefined") {
+    throw new Error("requireActiveInstructor must only execute on the server.");
+  }
+
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("sb_access_token");
-
-    if (!token?.value) {
-      return false;
-    }
-
     const supabase = await createServerSupabaseClient();
     const { data, error } = await supabase.auth.getUser();
 
     if (error || !data?.user) {
-      return false;
+      return { ok: false, error: "غير مصرح لك. يرجى تسجيل الدخول." };
     }
 
-    // Optionally check if the user's email is specifically the admin email if needed.
-    // Right now, any valid logged-in user is considered an admin per the current logic.
+    const { data: instructor, error: instructorError } = await supabase
+      .from("instructors")
+      .select("id, name, account_status")
+      .eq("id", data.user.id)
+      .single();
 
-    return true;
+    if (instructorError || !instructor) {
+      return { ok: false, error: "الحساب غير مسجل كمحاضر في المنظومة." };
+    }
+
+    if (instructor.account_status !== "active") {
+      return {
+        ok: false,
+        error: "تم تعليق حسابك من قبل إدارة المنصة. يرجى التواصل مع الدعم.",
+      };
+    }
+
+    return {
+      ok: true,
+      context: {
+        supabase,
+        userId: data.user.id,
+        email: data.user.email,
+        name: instructor.name,
+        accountStatus: "active",
+      },
+    };
   } catch (err) {
-    console.error("[checkIsAdmin] Error verifying auth state:", err);
-    return false;
+    console.error("[requireActiveInstructor] Verification failed:", err);
+    return { ok: false, error: "تعذر التحقق من صلاحيات الجلسة." };
   }
+}
+
+/**
+ * Verifies caller identity via `getUser()` and confirms an active, unrevoked
+ * entry in `public.platform_admins` using server-only admin client.
+ */
+export async function requirePlatformAdmin(): Promise<
+  | { ok: true; adminUserId: string; admin: ReturnType<typeof createAdminSupabaseClient> }
+  | { ok: false; error: string }
+> {
+  if (typeof window !== "undefined") {
+    throw new Error("requirePlatformAdmin must only execute on the server.");
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data?.user) {
+      return { ok: false, error: "غير مصرح لك." };
+    }
+
+    const admin = createAdminSupabaseClient();
+    const { data: adminRow, error: adminErr } = await admin
+      .from("platform_admins")
+      .select("user_id, is_active, revoked_at")
+      .eq("user_id", data.user.id)
+      .eq("is_active", true)
+      .is("revoked_at", null)
+      .maybeSingle();
+
+    if (adminErr || !adminRow) {
+      return { ok: false, error: "صلاحيات مالك المنصة غير متوفرة." };
+    }
+
+    return { ok: true, adminUserId: data.user.id, admin };
+  } catch (err) {
+    console.error("[requirePlatformAdmin] Verification failed:", err);
+    return { ok: false, error: "تعذر التحقق من صلاحيات مالك المنصة." };
+  }
+}
+
+export async function assertInstructorOwnsCourse(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  courseId: string,
+  instructorId: string
+): Promise<boolean> {
+  if (!isValidUuid(courseId) || !isValidUuid(instructorId)) return false;
+
+  const { data, error } = await supabase
+    .from("courses")
+    .select("id")
+    .eq("id", courseId)
+    .eq("instructor_id", instructorId)
+    .is("archived_at", null)
+    .maybeSingle();
+
+  return !error && Boolean(data);
+}
+
+export async function assertInstructorOwnsStudent(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  studentId: string,
+  instructorId: string
+): Promise<boolean> {
+  if (!isValidUuid(studentId) || !isValidUuid(instructorId)) return false;
+
+  const { data, error } = await supabase
+    .from("students")
+    .select("id")
+    .eq("id", studentId)
+    .eq("instructor_id", instructorId)
+    .maybeSingle();
+
+  return !error && Boolean(data);
+}
+
+export async function assertInstructorOwnsSession(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  sessionId: string,
+  instructorId: string
+): Promise<{ ok: boolean; isActive?: boolean; courseId?: string }> {
+  if (!isValidUuid(sessionId) || !isValidUuid(instructorId)) {
+    return { ok: false };
+  }
+
+  const { data, error } = await supabase
+    .from("sessions")
+    .select("id, course_id, is_active")
+    .eq("id", sessionId)
+    .eq("instructor_id", instructorId)
+    .maybeSingle();
+
+  if (error || !data) {
+    return { ok: false };
+  }
+
+  return {
+    ok: true,
+    isActive: data.is_active,
+    courseId: data.course_id,
+  };
 }

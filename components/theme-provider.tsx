@@ -14,7 +14,6 @@ const ThemeContext = React.createContext<ThemeContextType | undefined>(undefined
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<Theme>("dark");
-  const [mounted, setMounted] = React.useState(false);
 
   // 1. Initial detection and hydration
   React.useEffect(() => {
@@ -23,30 +22,29 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     
     const initialTheme = savedTheme || systemTheme;
     setThemeState(initialTheme);
-    setMounted(true);
     
     // Apply immediately to avoid flash if possible
     document.documentElement.classList.toggle("dark", initialTheme === "dark");
   }, []);
 
   // 2. State update handler
-  const setTheme = (newTheme: Theme) => {
+  const setTheme = React.useCallback((newTheme: Theme) => {
     setThemeState(newTheme);
     localStorage.setItem("app-theme", newTheme);
     document.documentElement.classList.toggle("dark", newTheme === "dark");
-  };
+  }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = React.useCallback(() => {
     const nextTheme = theme === "dark" ? "light" : "dark";
     setTheme(nextTheme);
-  };
+  }, [theme, setTheme]);
 
   // Provide the context
   const value = React.useMemo(() => ({
     theme,
     setTheme,
     toggleTheme
-  }), [theme]);
+  }), [theme, setTheme, toggleTheme]);
 
   // Prevent hydration mismatch by only rendering once mounted if needed, 
   // but here we just return the provider and children to keep it fast.

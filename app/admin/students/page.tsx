@@ -11,10 +11,11 @@ import {
 } from "./actions";
 
 type Student = {
+  id: string;
   student_code: string;
   name: string;
   academic_year: string | null;
-  device_fingerprint: string | null;
+  has_device_bound: boolean;
   is_active: boolean;
   notes: string | null;
   created_at: string;
@@ -107,10 +108,10 @@ export default function StudentsPage() {
         const bstr = evt.target?.result;
         const wb = XLSX.read(bstr, { type: "binary" });
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const data: any[] = XLSX.utils.sheet_to_json(ws);
+        const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
 
         const studentsData = data
-          .map((row: any) => ({
+          .map((row) => ({
             student_code: String(row["الكود الجامعي"] || row["student_code"] || "").trim(),
             name: String(row["اسم الطالب"] || row["name"] || "").trim(),
             academic_year: String(row["الفرقة"] || row["academic_year"] || "").trim(),
@@ -118,7 +119,7 @@ export default function StudentsPage() {
           .filter((s) => s.student_code && s.student_code !== "undefined");
 
         const enrollmentsData = data
-          .map((row: any) => ({
+          .map((row) => ({
             course_id: selectedCourse,
             student_code: String(row["الكود الجامعي"] || row["student_code"] || "").trim(),
             serial_number: String(row["م"] || row["م."] || row["Serial"] || "").trim(),
@@ -133,8 +134,9 @@ export default function StudentsPage() {
           setUploadMsg(`تم رفع ${studentsData.length} طالب بنجاح وربطهم بالمادة المختارة.`);
           await loadData();
         }
-      } catch (err: any) {
-        setUploadMsg("حدث خطأ أثناء معالجة الملف: " + err.message);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setUploadMsg("حدث خطأ أثناء معالجة الملف: " + message);
       } finally {
         setIsUploading(false);
         // Reset input
@@ -162,38 +164,38 @@ export default function StudentsPage() {
   };
 
   // ── Delete Student ──
-  const handleDelete = async (code: string, name: string) => {
+  const handleDelete = async (id: string, code: string, name: string) => {
     if (!confirm(`هل أنت متأكد من حذف الطالب "${name}" (${code})؟ سيتم حذف جميع بيانات حضوره أيضاً.`)) return;
-    const res = await deleteStudentAction(code);
+    const res = await deleteStudentAction(id);
     if (res.error) {
       alert(res.error);
     } else {
-      setStudents((prev) => prev.filter((s) => s.student_code !== code));
+      setStudents((prev) => prev.filter((s) => s.id !== id));
     }
   };
 
   // ── Reset Fingerprint ──
-  const handleReset = async (code: string, name: string) => {
+  const handleReset = async (id: string, name: string) => {
     if (!confirm(`هل تريد إعادة ضبط بصمة جهاز الطالب "${name}"؟ سيتمكن من التسجيل من جهاز جديد.`)) return;
-    const res = await resetFingerprintAction(code);
+    const res = await resetFingerprintAction(id);
     if (res.error) {
       alert(res.error);
     } else {
       alert(res.message);
       setStudents((prev) =>
-        prev.map((s) => (s.student_code === code ? { ...s, device_fingerprint: null } : s))
+        prev.map((s) => (s.id === id ? { ...s, has_device_bound: false } : s))
       );
     }
   };
 
   // ── Save Notes ──
-  const handleSaveNotes = async (code: string) => {
-    const res = await updateStudentNotesAction(code, notesValue);
+  const handleSaveNotes = async (id: string) => {
+    const res = await updateStudentNotesAction(id, notesValue);
     if (res.error) {
       alert(res.error);
     } else {
       setStudents((prev) =>
-        prev.map((s) => (s.student_code === code ? { ...s, notes: notesValue } : s))
+        prev.map((s) => (s.id === id ? { ...s, notes: notesValue } : s))
       );
       setEditingNotes(null);
     }
@@ -305,7 +307,7 @@ export default function StudentsPage() {
             <tbody>
               {filteredStudents.map((s, idx) => (
                 <tr
-                  key={s.student_code}
+                  key={s.id}
                   className="border-b border-black/5 dark:border-white/5 last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
                 >
                   <td className="px-4 py-3 opacity-50 text-xs">{idx + 1}</td>
@@ -313,7 +315,7 @@ export default function StudentsPage() {
                   <td className="px-4 py-3 font-semibold">{s.name}</td>
                   <td className="px-4 py-3">{s.academic_year || "-"}</td>
                   <td className="px-4 py-3">
-                    {s.device_fingerprint ? (
+                    {s.has_device_bound ? (
                       <span className="bg-green-500/10 text-green-600 px-2 py-1 rounded-md text-xs font-bold">
                         مسجل
                       </span>
@@ -324,18 +326,18 @@ export default function StudentsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 max-w-[200px]">
-                    {editingNotes === s.student_code ? (
+                    {editingNotes === s.id ? (
                       <div className="flex gap-2">
                         <input
                           type="text"
                           className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg px-2 py-1 text-xs"
                           value={notesValue}
                           onChange={(e) => setNotesValue(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleSaveNotes(s.student_code)}
+                          onKeyDown={(e) => e.key === "Enter" && handleSaveNotes(s.id)}
                           autoFocus
                         />
                         <button
-                          onClick={() => handleSaveNotes(s.student_code)}
+                          onClick={() => handleSaveNotes(s.id)}
                           className="text-green-600 text-xs font-bold hover:underline"
                         >
                           حفظ
@@ -352,7 +354,7 @@ export default function StudentsPage() {
                         className="cursor-pointer hover:text-blue-500 text-xs block truncate"
                         title={s.notes || "اضغط لإضافة ملاحظة"}
                         onClick={() => {
-                          setEditingNotes(s.student_code);
+                          setEditingNotes(s.id);
                           setNotesValue(s.notes || "");
                         }}
                       >
@@ -362,9 +364,9 @@ export default function StudentsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-center gap-2">
-                      {s.device_fingerprint && (
+                      {s.has_device_bound && (
                         <button
-                          onClick={() => handleReset(s.student_code, s.name)}
+                          onClick={() => handleReset(s.id, s.name)}
                           className="bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 px-3 py-1.5 rounded-lg text-xs font-bold transition"
                           title="إعادة ضبط بصمة الجهاز"
                         >
@@ -372,7 +374,7 @@ export default function StudentsPage() {
                         </button>
                       )}
                       <button
-                        onClick={() => handleDelete(s.student_code, s.name)}
+                        onClick={() => handleDelete(s.id, s.student_code, s.name)}
                         className="bg-red-500/10 text-red-600 hover:bg-red-500/20 px-3 py-1.5 rounded-lg text-xs font-bold transition"
                         title="حذف الطالب"
                       >

@@ -1,15 +1,16 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-export async function loginAction(prevState: any, formData: FormData) {
-  const email = String(formData.get("email") ?? "").trim();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function loginAction(prevState: unknown, formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
-  if (!email || !password) {
-    return { error: "يرجى إدخال البريد الإلكتروني وكلمة المرور." };
+  if (!email || !EMAIL_REGEX.test(email) || !password) {
+    return { error: "يرجى إدخال بريد إلكتروني صحيح وكلمة مرور." };
   }
 
   const supabase = await createServerSupabaseClient();
@@ -18,41 +19,80 @@ export async function loginAction(prevState: any, formData: FormData) {
     password,
   });
 
-  if (error || !data.session) {
-    return { error: error?.message || "فشل تسجيل الدخول. تأكد من صحة البيانات." };
+  if (error || !data.session || !data.user) {
+    return { error: "فشل تسجيل الدخول. تأكد من البريد الإلكتروني وكلمة المرور." };
+  }
+
+  const { data: instructor } = await supabase
+    .from("instructors")
+    .select("id, account_status")
+    .eq("id", data.user.id)
+    .single();
+
+  if (!instructor) {
+    await supabase.auth.signOut();
+    return { error: "هذا الحساب غير مسجل كمحاضر في المنظومة." };
+  }
+
+  if (instructor.account_status !== "active") {
+    await supabase.auth.signOut();
+    return {
+      error: "تم تعليق حسابك من قبل إدارة المنصة. يرجى التواصل مع الإدارة.",
+    };
   }
 
   redirect("/admin");
 }
 
-export async function signupAction(prevState: any, formData: FormData) {
+export async function signupAction(prevState: unknown, formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
-  if (!name || !email || !password) {
-    return { error: "يرجى إدخال جميع البيانات المطلوبة." };
+  if (name.length < 2 || name.length > 100) {
+    return { error: "يرجى إدخال اسم صحيح (من 2 إلى 100 حرف)." };
+  }
+
+  if (!EMAIL_REGEX.test(email)) {
+    return { error: "يرجى إدخال بريد إلكتروني صحيح." };
+  }
+
+  if (password.length < 8) {
+    return { error: "كلمة المرور يجب أن تكون 8 أحرف على الأقل." };
   }
 
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
+    options: {
+      data: { name },
+    },
   });
 
   if (error || !data.user) {
-    return { error: error?.message || "فشل إنشاء الحساب." };
+    return { error: "تعذر إنشاء الحساب. قد يكون البريد الإلكتروني مستخدماً مسبقاً." };
   }
 
-  // Insert instructor profile
-  const { error: profileError } = await supabase.from("instructors").insert({
-    id: data.user.id,
-    name,
-  });
+  // The auth.users trigger creates `public.instructors` with `account_status = 'active'`
+  // automatically (self-service SaaS).
+  if (!data.session) {
+    return {
+      error: "تم إنشاء الحساب بنجاح. يرجى تأكيد بريدك الإلكتروني ثم تسجيل الدخول.",
+    };
+  }
 
-  if (profileError) {
-    console.error("Failed to create profile", profileError);
-    // Ignore profile creation error for now, ideally we should retry or handle it
+  const { data: instructor } = await supabase
+    .from("instructors")
+    .select("account_status")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  if (!instructor || instructor.account_status !== "active") {
+    await supabase.auth.signOut();
+    return {
+      error: "تعذر تفعيل جلسة الحساب حالياً. يرجى المحاولة لاحقاً.",
+    };
   }
 
   redirect("/admin");
