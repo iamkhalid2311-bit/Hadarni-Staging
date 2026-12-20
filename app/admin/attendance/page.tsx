@@ -1,24 +1,35 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
+import * as XLSX from "xlsx";
+import {
+  Maximize2,
+  Minimize2,
+  QrCode,
+  Users,
+  X,
+  ArrowRight,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Download,
+} from "lucide-react";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
   closeSessionAction,
-  getInstructorAttendanceInitAction,
   getSessionAttendeesAction,
   getSessionManualCandidatesAction,
   getSessionOtpAction,
+  getSessionsManagementInitAction,
   recordManualAttendanceAction,
   startSessionAction,
-  type InstructorSessionSummary,
+  type InstructorCourseOption,
+  type InstructorSessionRecord,
   type ManualAttendanceCandidate,
 } from "./actions";
-
-interface CourseItem {
-  id: string;
-  title: string;
-}
 
 interface AttendeeItem {
   status: string;
@@ -33,14 +44,26 @@ interface AttendeeItem {
   } | null;
 }
 
-export default function InstructorDashboard() {
-  const [courses, setCourses] = useState<CourseItem[]>([]);
-  const [selectedCourse, setSelectedCourse] = useState("");
-  const [activeSession, setActiveSession] =
-    useState<InstructorSessionSummary | null>(null);
+export default function InstructorSessionsPage() {
+  const [loading, setLoading] = useState(true);
+  const [courses, setCourses] = useState<InstructorCourseOption[]>([]);
+  const [sessions, setSessions] = useState<InstructorSessionRecord[]>([]);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [pageBanner, setPageBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Full-screen QR Presentation state (never auto-opened without course selection or valid deep-link)
+  const [presentingSession, setPresentingSession] = useState<InstructorSessionRecord | null>(null);
   const [otp, setOtp] = useState("");
   const [qrToken, setQrToken] = useState("");
+  const [showLivePanel, setShowLivePanel] = useState(false);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
+  const presentationRef = useRef<HTMLDivElement>(null);
+
+  // Attendees & Manual fallback state (shared between live drawer & historical session viewer)
+  const [viewingHistorySession, setViewingHistorySession] =
+    useState<InstructorSessionRecord | null>(null);
   const [attendees, setAttendees] = useState<AttendeeItem[]>([]);
+  const [loadingAttendees, setLoadingAttendees] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualCandidates, setManualCandidates] = useState<ManualAttendanceCandidate[]>([]);
   const [manualStudentId, setManualStudentId] = useState("");
@@ -48,59 +71,128 @@ export default function InstructorDashboard() {
   const [manualError, setManualError] = useState("");
   const [manualBusy, setManualBusy] = useState(false);
 
-  const supabase = createBrowserSupabaseClient();
+  // Action busy / inline confirmation states (no blocking alert()/confirm())
+  const [startingBusy, setStartingBusy] = useState(false);
+  const [confirmCloseTarget, setConfirmCloseTarget] = useState<InstructorSessionRecord | null>(null);
+  const [closingBusy, setClosingBusy] = useState(false);
+
+  const supabase = useMemo(() => createBrowserSupabaseClient(), []);
+
+  const reloadManagementData = useCallback(
+    async (keepCourseId?: string, deepSessionId?: string) => {
+      const res = await getSessionsManagementInitAction(keepCourseId, deepSessionId);
+      if (res.error) {
+        setPageBanner({ type: "err", text: res.error });
+      }
+      setCourses(res.courses);
+      setSessions(res.sessions);
+      if (keepCourseId !== undefined) {
+        setSelectedCourseId(keepCourseId);
+      } else if (res.initialCourseId) {
+        setSelectedCourseId(res.initialCourseId);
+      }
+      if (res.initialPresentSession) {
+        setPresentingSession(res.initialPresentSession);
+        setOtp(res.otp);
+        setQrToken(res.qrToken);
+      }
+      if (res.initialHistorySession) {
+        setViewingHistorySession(res.initialHistorySession);
+      }
+      setLoading(false);
+    },
+    []
+  );
 
   useEffect(() => {
-    async function init() {
-      const res = await getInstructorAttendanceInitAction();
-      setCourses(res.courses);
-      if (res.activeSession) {
-        setActiveSession(res.activeSession);
-        setOtp(res.otp || "");
-        setQrToken(res.qrToken || "");
-      }
-    }
-    init();
+    const params = new URLSearchParams(window.location.search);
+    const courseParam = params.get("courseId")?.trim() || undefined;
+    const sessionParam = params.get("sessionId")?.trim() || undefined;
+    reloadManagementData(courseParam, sessionParam);
+  }, [reloadManagementData]);
+
+  // Keep fullscreen indicator synced with ESC key / native fullscreen changes
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Real-time listener for attendance (scoped by RLS to instructor's own session)
+  // Dismiss only the slide-over live attendance drawer on Escape without closing QR presentation
   useEffect(() => {
-    if (!activeSession) return;
+    if (!showLivePanel || confirmCloseTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowLivePanel(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showLivePanel, confirmCloseTarget]);
 
+  const observedSessionId = presentingSession?.id ?? viewingHistorySession?.id ?? null;
+
+  // Load attendees when presenting QR or inspecting a session's attendance history
+  useEffect(() => {
+    if (!observedSessionId) return;
+
+    let cancelled = false;
     const loadAttendees = async () => {
-      const res = await getSessionAttendeesAction(activeSession.id);
-      setAttendees((res.attendees as unknown as AttendeeItem[]) || []);
+      setLoadingAttendees(true);
+      const res = await getSessionAttendeesAction(observedSessionId);
+      if (!cancelled) {
+        setAttendees((res.attendees as unknown as AttendeeItem[]) || []);
+        setLoadingAttendees(false);
+      }
     };
     loadAttendees();
 
+    if (!presentingSession) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const channel = supabase
-      .channel(`attendance_changes_${activeSession.id}`)
+      .channel(`attendance_changes_${presentingSession.id}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "attendance",
-          filter: `session_id=eq.${activeSession.id}`,
+          filter: `session_id=eq.${presentingSession.id}`,
         },
         async () => {
-          await loadAttendees();
+          const res = await getSessionAttendeesAction(presentingSession.id);
+          if (!cancelled) {
+            const list = (res.attendees as unknown as AttendeeItem[]) || [];
+            setAttendees(list);
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === presentingSession.id ? { ...s, attendance_count: list.length } : s
+              )
+            );
+          }
         }
       )
       .subscribe();
 
     return () => {
+      cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [activeSession, supabase]);
+  }, [observedSessionId, presentingSession, supabase]);
 
-  // Poll server for current OTP (secret never leaves server)
+  // Poll server for current OTP & rotating QR token while presenting
   useEffect(() => {
-    if (!activeSession?.id) return;
+    if (!presentingSession?.id) return;
 
     let cancelled = false;
     const refreshOtp = async () => {
-      const res = await getSessionOtpAction(activeSession.id);
+      const res = await getSessionOtpAction(presentingSession.id);
       if (!cancelled) {
         if (res.otp) setOtp(res.otp);
         if (res.qrToken) setQrToken(res.qrToken);
@@ -109,50 +201,156 @@ export default function InstructorDashboard() {
 
     refreshOtp();
     const interval = setInterval(refreshOtp, 5000);
-
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [activeSession]);
+  }, [presentingSession]);
 
-  const startSession = async () => {
-    if (!selectedCourse) return alert("اختر المادة أولاً");
+  const globalOpenSession = useMemo(
+    () => sessions.find((s) => s.is_active) ?? null,
+    [sessions]
+  );
 
-    const res = await startSessionAction(selectedCourse);
-    if (res.error || !res.session) {
-      alert(res.error || "حدث خطأ أثناء بدء الجلسة");
+  const selectedCourse = useMemo(
+    () => courses.find((c) => c.id === selectedCourseId) ?? null,
+    [courses, selectedCourseId]
+  );
+
+  const courseSessions = useMemo(
+    () => sessions.filter((s) => s.course_id === selectedCourseId),
+    [sessions, selectedCourseId]
+  );
+
+  const handleStartSession = async () => {
+    if (!selectedCourseId || startingBusy) {
+      if (!selectedCourseId) {
+        setPageBanner({ type: "err", text: "يرجى اختيار المادة أولاً قبل بدء الجلسة." });
+      }
       return;
     }
 
-    setActiveSession(res.session);
+    setStartingBusy(true);
+    setPageBanner(null);
+    try {
+      const res = await startSessionAction(selectedCourseId);
+      if (res.error || !res.session) {
+        setPageBanner({ type: "err", text: res.error || "تعذر بدء الجلسة." });
+        return;
+      }
+
+      const createdRecord: InstructorSessionRecord = {
+        id: res.session.id,
+        course_id: res.session.course_id,
+        course_title: selectedCourse?.title ?? "مادة دراسية",
+        course_code: selectedCourse?.code ?? null,
+        is_active: res.session.is_active,
+        opened_at: res.session.opened_at,
+        closed_at: null,
+        lifecycle_status: "active",
+        attendance_count: 0,
+      };
+
+      setSessions((prev) => [createdRecord, ...prev]);
+      setViewingHistorySession(null);
+      setShowLivePanel(false);
+      setShowManualForm(false);
+      setAttendees([]);
+      setOtp(res.otp || "");
+      setQrToken(res.qrToken || "");
+      setPresentingSession(createdRecord);
+    } finally {
+      setStartingBusy(false);
+    }
+  };
+
+  const handleOpenQrPresentation = async (sessionRecord: InstructorSessionRecord) => {
+    if (sessionRecord.lifecycle_status !== "active") return;
+    setPageBanner(null);
+    setViewingHistorySession(null);
+    setShowLivePanel(false);
+    setShowManualForm(false);
+    setPresentingSession(sessionRecord);
+    const res = await getSessionOtpAction(sessionRecord.id);
+    if (res.error) {
+      setPageBanner({ type: "err", text: res.error });
+      setPresentingSession(null);
+      return;
+    }
     setOtp(res.otp || "");
     setQrToken(res.qrToken || "");
   };
 
-  const closeSession = async () => {
-    if (!activeSession) return;
-    const res = await closeSessionAction(activeSession.id);
-    if (res.error) {
-      alert(res.error);
-      return;
+  const handleToggleBrowserFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await (presentationRef.current ?? document.documentElement).requestFullscreen?.();
+      } else {
+        await document.exitFullscreen?.();
+      }
+    } catch {
+      // Browser fullscreen may be restricted by permissions; viewport presentation remains full-width.
     }
-    setActiveSession(null);
+  };
+
+  const handleExitPresentation = async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // ignore
+      }
+    }
+    setPresentingSession(null);
+    setShowLivePanel(false);
+    setShowManualForm(false);
     setOtp("");
     setQrToken("");
-    setAttendees([]);
-    setShowManualForm(false);
-    setManualCandidates([]);
+    await reloadManagementData(selectedCourseId);
+  };
+
+  const handleConfirmCloseSession = async () => {
+    if (!confirmCloseTarget || closingBusy) return;
+    setClosingBusy(true);
+    try {
+      const targetId = confirmCloseTarget.id;
+      const res = await closeSessionAction(targetId);
+      if (res.error) {
+        setPageBanner({ type: "err", text: res.error });
+        setConfirmCloseTarget(null);
+        return;
+      }
+
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore
+        }
+      }
+
+      if (presentingSession?.id === targetId) {
+        setPresentingSession(null);
+        setShowLivePanel(false);
+        setOtp("");
+        setQrToken("");
+      }
+      setConfirmCloseTarget(null);
+      setPageBanner({ type: "ok", text: "تم إنهاء الجلسة وإغلاق استقبال الحضور بنجاح." });
+      await reloadManagementData(selectedCourseId);
+    } finally {
+      setClosingBusy(false);
+    }
   };
 
   const openManualFallback = async () => {
-    if (!activeSession) return;
+    if (!presentingSession) return;
     if (showManualForm) {
       setShowManualForm(false);
       return;
     }
     setManualError("");
-    const res = await getSessionManualCandidatesAction(activeSession.id);
+    const res = await getSessionManualCandidatesAction(presentingSession.id);
     if (res.error) {
       setManualError(res.error);
     }
@@ -164,7 +362,7 @@ export default function InstructorDashboard() {
 
   const submitManualFallback = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSession || manualBusy) return;
+    if (!presentingSession || manualBusy) return;
     if (!manualStudentId) {
       setManualError("يرجى اختيار الطالب أولاً.");
       return;
@@ -174,7 +372,7 @@ export default function InstructorDashboard() {
     setManualError("");
     try {
       const res = await recordManualAttendanceAction(
-        activeSession.id,
+        presentingSession.id,
         manualStudentId,
         manualReason,
         "manual"
@@ -185,10 +383,16 @@ export default function InstructorDashboard() {
       }
 
       const [attRes, candRes] = await Promise.all([
-        getSessionAttendeesAction(activeSession.id),
-        getSessionManualCandidatesAction(activeSession.id),
+        getSessionAttendeesAction(presentingSession.id),
+        getSessionManualCandidatesAction(presentingSession.id),
       ]);
-      setAttendees((attRes.attendees as unknown as AttendeeItem[]) || []);
+      const list = (attRes.attendees as unknown as AttendeeItem[]) || [];
+      setAttendees(list);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === presentingSession.id ? { ...s, attendance_count: list.length } : s
+        )
+      );
       setManualCandidates(candRes.candidates);
       setManualStudentId("");
       setManualReason("");
@@ -198,174 +402,643 @@ export default function InstructorDashboard() {
     }
   };
 
-  return (
-    <div className="min-h-screen p-8 space-y-8 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-heading font-bold text-blue-600">
-          إدارة الحضور (المُحاضر)
-        </h1>
-      </div>
+  const handleExportSessionAttendance = (sessionRecord: InstructorSessionRecord) => {
+    if (attendees.length === 0) return;
+    const rows = attendees.map((a, idx) => ({
+      "م": idx + 1,
+      "الكود الجامعي": sanitizeSpreadsheetCell(a.students?.student_code ?? ""),
+      "اسم الطالب": sanitizeSpreadsheetCell(a.students?.name ?? ""),
+      "الفرقة": sanitizeSpreadsheetCell(a.students?.academic_year ?? ""),
+      "طريقة التسجيل": a.attendance_source === "manual" ? "يدوي" : "إلكتروني (QR)",
+      "الحالة": a.status === "absent" ? "غياب" : "حاضر",
+      "السبب": sanitizeSpreadsheetCell(a.manual_reason ?? ""),
+      "وقت التسجيل": new Date(a.recorded_at).toLocaleString("ar-EG"),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "الحضور");
+    XLSX.writeFile(
+      wb,
+      `hadarni_session_${sessionRecord.id.slice(0, 8)}_${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
+  };
 
-      {!activeSession ? (
-        <div className="max-w-xl mx-auto">
-          <div className="glass-panel p-8 rounded-3xl space-y-6">
-            <h2 className="text-xl font-bold">بدء جلسة تحضير جديدة</h2>
-            <div>
-              <label className="block mb-2 text-sm font-semibold">
-                اختر المادة / السكشن
-              </label>
-              <select
-                className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3"
-                value={selectedCourse}
-                onChange={(e) => setSelectedCourse(e.target.value)}
-              >
-                <option value="">-- اختر --</option>
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </div>
+  const statusBadge = (status: InstructorSessionRecord["lifecycle_status"]) => {
+    if (status === "active") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          نشطة الآن
+        </span>
+      );
+    }
+    if (status === "expired") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          منتهية الصلاحية (12+ ساعة)
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-3 py-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        منتهية
+      </span>
+    );
+  };
+
+  // ── Full-Viewport QR Presentation Mode (F-03) ──
+  if (presentingSession) {
+    const qrValue = `${typeof window !== "undefined" ? window.location.origin : ""}/attend/${presentingSession.id}${qrToken ? `?qt=${encodeURIComponent(qrToken)}` : ""}`;
+
+    return (
+      <div
+        ref={presentationRef}
+        className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto"
+      >
+        {/* Minimal Presentation Header */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-950/85 px-4 sm:px-6 py-3 backdrop-blur-xl">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              تستقبل الحضور
+            </span>
+            <h1 className="text-lg sm:text-xl font-heading font-extrabold">
+              {presentingSession.course_title}
+              {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={startSession}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3 font-bold transition"
+              type="button"
+              onClick={() => setShowLivePanel((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 dark:text-blue-300 px-3.5 py-2 text-xs sm:text-sm font-bold transition"
             >
-              بدء الجلسة وعرض QR
+              <Users className="h-4 w-4" />
+              <span>الحضور اللحظي ({attendees.length})</span>
             </button>
-            <p className="text-xs opacity-50 text-center">
-              تأكد من رفع شيت الطلاب أولاً من صفحة &quot;الطلاب&quot;
+
+            <button
+              type="button"
+              onClick={handleToggleBrowserFullscreen}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3 py-2 text-xs sm:text-sm font-bold transition"
+              title={isBrowserFullscreen ? "الخروج من ملء الشاشة" : "تكبير ملء الشاشة"}
+            >
+              {isBrowserFullscreen ? (
+                <Minimize2 className="h-4 w-4" />
+              ) : (
+                <Maximize2 className="h-4 w-4" />
+              )}
+              <span className="hidden sm:inline">
+                {isBrowserFullscreen ? "تصغير" : "ملء الشاشة"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExitPresentation}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3.5 py-2 text-xs sm:text-sm font-bold transition"
+            >
+              <ArrowRight className="h-4 w-4" />
+              <span>إدارة الجلسات</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmCloseTarget(presentingSession)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
+            >
+              إنهاء الجلسة
+            </button>
+          </div>
+        </header>
+
+        {/* Primary Full-Viewport Centered QR Display */}
+        <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8 gap-6 sm:gap-8">
+          <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center">
+            <QRCodeSVG
+              value={qrValue}
+              size={512}
+              level="M"
+              style={{ width: "min(78vw, 54vh, 460px)", height: "auto" }}
+            />
+          </div>
+
+          <div className="text-center space-y-2">
+            <p className="text-xs sm:text-sm font-semibold opacity-75">
+              رمز التحقق السريع (يتجدد تلقائياً كل 20 ثانية)
             </p>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Projector View (QR & OTP) */}
-          <div className="glass-panel p-10 rounded-3xl flex flex-col items-center justify-center text-center space-y-8 bg-blue-500/5">
-            <h2 className="text-2xl font-bold text-red-500 animate-pulse">
-              الجلسة قيد التشغيل
-            </h2>
-            <div className="p-4 bg-white rounded-2xl shadow-xl">
-              <QRCodeSVG
-                value={`${typeof window !== "undefined" ? window.location.origin : ""}/attend/${activeSession.id}${qrToken ? `?qt=${encodeURIComponent(qrToken)}` : ""}`}
-                size={300}
-              />
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm opacity-70">رمز الدخول (يتغير كل 20 ثانية)</p>
-              <div className="text-6xl font-mono font-bold tracking-[0.2em] text-blue-600">
-                {otp}
-              </div>
-            </div>
-            <button
-              onClick={closeSession}
-              className="mt-8 bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-xl font-bold transition shadow-lg shadow-red-500/25"
+            <div
+              dir="ltr"
+              className="inline-block rounded-2xl bg-blue-600/10 border border-blue-500/20 px-8 py-3 font-mono text-5xl sm:text-7xl font-black tracking-[0.25em] text-blue-600 dark:text-blue-400"
             >
-              إنهاء الجلسة وإغلاق التحضير
-            </button>
+              {otp || "----"}
+            </div>
           </div>
+        </main>
 
-          {/* Real-time Attendees List */}
-          <div className="glass-panel p-8 rounded-3xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <h2 className="text-2xl font-bold">المحضر اللحظي</h2>
+        {/* Collapsible Live Attendance Drawer (never permanently shrinks the QR) */}
+        {showLivePanel && (
+          <aside
+            aria-label="سجل الحضور اللحظي"
+            className="fixed inset-y-0 left-0 z-50 w-full max-w-md border-r border-black/10 dark:border-white/15 bg-background/95 backdrop-blur-xl shadow-2xl flex flex-col"
+          >
+            <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 px-5 py-4">
+              <div>
+                <h2 className="text-lg font-extrabold">المحضر اللحظي</h2>
+                <p className="text-xs opacity-70">{attendees.length} طالب مسجل</p>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={openManualFallback}
-                  className="bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 px-3 py-1 rounded-full text-xs font-bold transition"
+                  className="rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition"
                 >
-                  {showManualForm ? "إخفاء التسجيل اليدوي" : "تسجيل يدوي (احتياطي)"}
+                  {showManualForm ? "إخفاء اليدوي" : "تسجيل يدوي"}
                 </button>
-                <span className="bg-green-500/20 text-green-600 px-4 py-1 rounded-full font-bold">
-                  {attendees.length} طالب
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLivePanel(false)}
+                  aria-label="إغلاق لوحة الحضور"
+                  className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
             </div>
 
-            {showManualForm && (
-              <form
-                onSubmit={submitManualFallback}
-                className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-3"
-              >
-                <div className="text-xs font-bold opacity-80">
-                  مسار الحضور اليدوي الموثق (يتطلب سبباً واضحاً)
-                </div>
-                {manualError && (
-                  <p className="text-xs font-bold text-red-600">{manualError}</p>
-                )}
-                <select
-                  value={manualStudentId}
-                  onChange={(e) => setManualStudentId(e.target.value)}
-                  className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
-                  required
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {showManualForm && (
+                <form
+                  onSubmit={submitManualFallback}
+                  className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-3"
                 >
-                  <option value="">-- اختر الطالب المقيد بالمادة --</option>
-                  {manualCandidates.map((c) => (
+                  <div className="text-xs font-bold opacity-80">
+                    تسجيل حضور يدوي موثق (يتطلب سبباً واضحاً)
+                  </div>
+                  {manualError && (
+                    <p role="alert" className="text-xs font-bold text-red-600 dark:text-red-400">
+                      {manualError}
+                    </p>
+                  )}
+                  <div>
+                    <label htmlFor="manual-student-select" className="sr-only">
+                      اختيار الطالب
+                    </label>
+                    <select
+                      id="manual-student-select"
+                      value={manualStudentId}
+                      onChange={(e) => setManualStudentId(e.target.value)}
+                      className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
+                      required
+                    >
+                      <option value="">-- اختر الطالب المقيد بالمادة --</option>
+                      {manualCandidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.student_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="manual-reason-input" className="sr-only">
+                      سبب التسجيل اليدوي
+                    </label>
+                    <input
+                      id="manual-reason-input"
+                      type="text"
+                      value={manualReason}
+                      onChange={(e) => setManualReason(e.target.value)}
+                      placeholder="السبب (مثال: تعطل هاتف الطالب)"
+                      minLength={3}
+                      maxLength={300}
+                      required
+                      className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={manualBusy}
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-xl py-2 text-sm font-bold transition disabled:opacity-50"
+                  >
+                    {manualBusy ? "جاري التسجيل..." : "تأكيد التسجيل اليدوي"}
+                  </button>
+                </form>
+              )}
+
+              {loadingAttendees ? (
+                <p className="text-center text-sm opacity-60 py-8">جاري تحميل الحضور...</p>
+              ) : attendees.length === 0 ? (
+                <p className="text-center opacity-55 py-10 italic text-sm">
+                  في انتظار مسح الطلاب للرمز...
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {attendees.map((att, i) => (
+                    <div
+                      key={att.students?.id || i}
+                      className="flex items-center justify-between p-3.5 bg-green-500/10 border border-green-500/20 rounded-xl"
+                    >
+                      <div>
+                        <p className="font-bold text-sm">
+                          {att.students?.name || "طالب غير معروف"}
+                        </p>
+                        <p className="text-xs opacity-70">
+                          {att.students?.student_code}
+                          {att.students?.academic_year ? ` | ${att.students.academic_year}` : ""}
+                        </p>
+                        {att.attendance_source === "manual" && att.manual_reason && (
+                          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                            السبب: {att.manual_reason}
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={
+                          att.attendance_source === "manual"
+                            ? "text-amber-600 dark:text-amber-400 font-bold text-xs"
+                            : "text-emerald-600 dark:text-emerald-400 font-bold text-xs"
+                        }
+                      >
+                        {att.attendance_source === "manual"
+                          ? att.status === "absent"
+                            ? "غياب (يدوي)"
+                            : "يدوي"
+                          : "حاضر"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* Inline End Session Confirmation Modal */}
+        {confirmCloseTarget && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          >
+            <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
+              <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
+              <p className="text-sm opacity-80 leading-relaxed">
+                هل تريد إنهاء جلسة مادة <strong>{confirmCloseTarget.course_title}</strong>؟ سيتوقف استقبال حضور جديد فوراً مع حفظ السجلات المسجلة ({attendees.length} طالب).
+              </p>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={closingBusy}
+                  onClick={() => setConfirmCloseTarget(null)}
+                  className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={closingBusy}
+                  onClick={handleConfirmCloseSession}
+                  className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+                >
+                  {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Default Sessions Management Console (F-02) ──
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-heading font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+            إدارة الجلسات والتحضير
+          </h1>
+          <p className="mt-2 text-sm opacity-75">
+            اختر المادة أولاً لاستعراض جلساتها السابقة أو بدء جلسة جديدة وعرض QR على كامل الشاشة.
+          </p>
+        </div>
+      </div>
+
+      {pageBanner && (
+        <div
+          role="alert"
+          className={`p-4 rounded-2xl border text-sm font-bold ${
+            pageBanner.type === "ok"
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
+          }`}
+        >
+          {pageBanner.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="glass-panel rounded-3xl p-12 text-center opacity-70 font-semibold">
+          جاري تحميل المواد والجلسات...
+        </div>
+      ) : courses.length === 0 ? (
+        <div className="glass-panel rounded-3xl p-10 text-center space-y-4">
+          <p className="text-lg font-bold">لا توجد مواد دراسية نشطة حالياً</p>
+          <p className="text-sm opacity-70">
+            أضف مادتك الأولى وارفع قائمة الطلاب لتتمكن من بدء جلسات الحضور.
+          </p>
+          <Link
+            href="/admin/courses"
+            className="inline-block rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 text-sm font-bold transition"
+          >
+            الانتقال إلى المواد الدراسية
+          </Link>
+        </div>
+      ) : (
+        <>
+          {/* Global Open Session Notice (single-active-session constraint awareness) */}
+          {globalOpenSession && (
+            <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
+                  {globalOpenSession.lifecycle_status === "active"
+                    ? `توجد جلسة نشطة حالياً لمادة: ${globalOpenSession.course_title}`
+                    : `توجد جلسة منتهية الصلاحية لم تُغلق بعد لمادة: ${globalOpenSession.course_title}`}
+                </p>
+                <p className="text-xs opacity-80">
+                  يسمح النظام بجلسة مفتوحة واحدة في كل مرة لكل محاضر لضمان دقة التحضير.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {globalOpenSession.lifecycle_status === "active" && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenQrPresentation(globalOpenSession)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    عرض شاشة QR
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setConfirmCloseTarget(globalOpenSession)}
+                  className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold transition"
+                >
+                  إنهاء الجلسة
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Course Selection Card */}
+          <section className="glass-panel rounded-3xl p-6 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <div className="md:col-span-2 space-y-2">
+                <label htmlFor="session-course-select" className="block text-sm font-bold">
+                  اختر المادة الدراسية
+                </label>
+                <select
+                  id="session-course-select"
+                  value={selectedCourseId}
+                  onChange={(e) => {
+                    setSelectedCourseId(e.target.value);
+                    setViewingHistorySession(null);
+                    setPageBanner(null);
+                  }}
+                  className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-semibold"
+                >
+                  <option value="">-- اختر المادة لعرض جلساتها --</option>
+                  {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.student_code})
+                      {c.title}
+                      {c.code ? ` (${c.code})` : ""}
                     </option>
                   ))}
                 </select>
-                <input
-                  type="text"
-                  value={manualReason}
-                  onChange={(e) => setManualReason(e.target.value)}
-                  placeholder="السبب (مثال: تعطل هاتف الطالب أو إعادة ربط الجهاز)"
-                  minLength={3}
-                  maxLength={300}
-                  required
-                  className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={manualBusy}
-                  className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-xl py-2 text-sm font-bold transition disabled:opacity-50"
-                >
-                  {manualBusy ? "جاري التسجيل..." : "تأكيد التسجيل اليدوي"}
-                </button>
-              </form>
-            )}
+              </div>
 
-            <div className="overflow-y-auto max-h-[500px] pr-2 space-y-3">
-              {attendees.map((att, i) => (
-                <div
-                  key={att.students?.id || i}
-                  className="flex items-center justify-between p-4 bg-green-500/10 border border-green-500/20 rounded-xl transition-all duration-500 animate-in fade-in slide-in-from-right-4"
+              <div>
+                <button
+                  type="button"
+                  onClick={handleStartSession}
+                  disabled={!selectedCourseId || startingBusy || Boolean(globalOpenSession)}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-3 px-4 text-sm font-bold transition"
                 >
-                  <div>
-                    <p className="font-bold">
-                      {att.students?.name || "طالب غير معروف"}
-                    </p>
-                    <p className="text-sm opacity-70">
-                      {att.students?.student_code} | {att.students?.academic_year}
-                    </p>
-                    {att.attendance_source === "manual" && att.manual_reason && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                        السبب: {att.manual_reason}
-                      </p>
-                    )}
-                  </div>
-                  <div
-                    className={
-                      att.attendance_source === "manual"
-                        ? "text-amber-600 dark:text-amber-400 font-bold text-sm"
-                        : "text-green-500"
-                    }
-                  >
-                    {att.attendance_source === "manual"
-                      ? att.status === "absent"
-                        ? "غياب (يدوي)"
-                        : "حضور يدوي ✔️"
-                      : "تم التحضير ✔️"}
-                  </div>
+                  <QrCode className="h-4 w-4" />
+                  <span>{startingBusy ? "جاري إنشاء الجلسة..." : "بدء جلسة جديدة"}</span>
+                </button>
+              </div>
+            </div>
+
+            {selectedCourse && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/10 dark:border-white/10 pt-4 text-xs">
+                <span className="opacity-75">
+                  المادة المحددة: <strong>{selectedCourse.title}</strong> ({courseSessions.length} جلسة مسجلة)
+                </span>
+                <Link
+                  href={`/admin/courses/${selectedCourse.id}`}
+                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                >
+                  إدارة طلاب وإعدادات المادة &larr;
+                </Link>
+              </div>
+            )}
+          </section>
+
+          {/* Selected Course Sessions List */}
+          {selectedCourseId ? (
+            <section className="glass-panel rounded-3xl p-6 space-y-4">
+              <h2 className="text-xl font-bold">جلسات المادة</h2>
+
+              {courseSessions.length === 0 ? (
+                <div className="py-10 text-center opacity-60 text-sm">
+                  لا توجد جلسات مسجلة لهذه المادة حتى الآن. اضغط على &quot;بدء جلسة جديدة&quot; للبدء.
                 </div>
-              ))}
-              {attendees.length === 0 && (
-                <p className="text-center opacity-50 py-10 italic">
-                  في انتظار تسجيل الطلاب...
-                </p>
+              ) : (
+                <div className="space-y-3">
+                  {courseSessions.map((sess) => (
+                    <div
+                      key={sess.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03]"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {statusBadge(sess.lifecycle_status)}
+                          <span className="text-xs font-bold opacity-75">
+                            الحضور المسجل: {sess.attendance_count}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-4 text-xs opacity-70">
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3.5 w-3.5" />
+                            بدأت: {new Date(sess.opened_at).toLocaleString("ar-EG")}
+                          </span>
+                          {sess.closed_at && (
+                            <span>
+                              أُغلقت: {new Date(sess.closed_at).toLocaleString("ar-EG")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {sess.lifecycle_status === "active" && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQrPresentation(sess)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition"
+                          >
+                            <QrCode className="h-4 w-4" />
+                            عرض QR
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setViewingHistorySession(sess)}
+                          className="rounded-xl border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 px-3.5 py-2 text-xs font-bold transition"
+                        >
+                          سجل الحضور
+                        </button>
+                        {sess.is_active && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCloseTarget(sess)}
+                            className="rounded-xl bg-red-600/15 hover:bg-red-600/25 text-red-600 dark:text-red-400 px-3.5 py-2 text-xs font-bold transition"
+                          >
+                            {sess.lifecycle_status === "expired" ? "إغلاق المنتهية" : "إنهاء"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
+            </section>
+          ) : (
+            <div className="glass-panel rounded-3xl p-10 text-center opacity-70 text-sm">
+              يرجى اختيار مادة من القائمة أعلاه لاستعراض جلساتها أو بدء جلسة جديدة.
+            </div>
+          )}
+
+          {/* Session Attendance Records Inspector (for any ended/expired/active session) */}
+          {viewingHistorySession && (
+            <section className="glass-panel rounded-3xl p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-4">
+                <div>
+                  <h2 className="text-lg font-extrabold">
+                    سجل حضور الجلسة — {viewingHistorySession.course_title}
+                  </h2>
+                  <p className="text-xs opacity-70">
+                    {new Date(viewingHistorySession.opened_at).toLocaleString("ar-EG")} • {attendees.length} سجل
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={attendees.length === 0}
+                    onClick={() => handleExportSessionAttendance(viewingHistorySession)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3.5 py-2 text-xs font-bold transition"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    تصدير Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewingHistorySession(null)}
+                    aria-label="إغلاق سجل الجلسة"
+                    className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {loadingAttendees ? (
+                <p className="py-6 text-center text-sm opacity-60">جاري تحميل السجلات...</p>
+              ) : attendees.length === 0 ? (
+                <p className="py-8 text-center text-sm opacity-60">
+                  لا توجد سجلات حضور مسجلة في هذه الجلسة.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right text-sm">
+                    <thead className="text-xs bg-black/5 dark:bg-white/5">
+                      <tr>
+                        <th className="px-4 py-2.5">الكود</th>
+                        <th className="px-4 py-2.5">الطالب</th>
+                        <th className="px-4 py-2.5">المصدر</th>
+                        <th className="px-4 py-2.5">الحالة</th>
+                        <th className="px-4 py-2.5">التوقيت</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {attendees.map((att, idx) => (
+                        <tr
+                          key={att.students?.id || idx}
+                          className="border-b border-black/5 dark:border-white/5 last:border-0"
+                        >
+                          <td className="px-4 py-2.5 font-mono font-bold">
+                            {att.students?.student_code || "-"}
+                          </td>
+                          <td className="px-4 py-2.5 font-semibold">
+                            {att.students?.name || "طالب غير معروف"}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs">
+                            {att.attendance_source === "manual"
+                              ? `يدوي${att.manual_reason ? ` (${att.manual_reason})` : ""}`
+                              : "إلكتروني"}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs font-bold">
+                            {att.status === "absent" ? "غياب" : "حاضر"}
+                          </td>
+                          <td className="px-4 py-2.5 text-xs opacity-75">
+                            {new Date(att.recorded_at).toLocaleString("ar-EG")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {/* Confirm End Session Modal */}
+      {confirmCloseTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
+            <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
+            <p className="text-sm opacity-80 leading-relaxed">
+              هل أنت متأكد من إغلاق جلسة مادة <strong>{confirmCloseTarget.course_title}</strong>؟
+              لا يمكن إعادة فتح الجلسة بعد إغلاقها، وستبقى جميع سجلات الحضور محفوظة.
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={closingBusy}
+                onClick={() => setConfirmCloseTarget(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={closingBusy}
+                onClick={handleConfirmCloseSession}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
+              </button>
             </div>
           </div>
         </div>

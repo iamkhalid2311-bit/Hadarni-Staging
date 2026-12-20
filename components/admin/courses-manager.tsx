@@ -1,0 +1,387 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Archive,
+  ArchiveRestore,
+  Edit3,
+  QrCode,
+  Trash2,
+  FolderOpen,
+} from "lucide-react";
+import {
+  deleteCourseSafeAction,
+  setCourseArchivedAction,
+  updateCourseAction,
+} from "@/app/admin/actions";
+
+export interface ManagedCourseItem {
+  id: string;
+  title: string;
+  code: string | null;
+  archived_at: string | null;
+  created_at: string;
+  enrollments_count: number;
+  sessions_count: number;
+  has_active_session: boolean;
+}
+
+export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
+  const router = useRouter();
+  const [tab, setTab] = useState<"active" | "archived">("active");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const [editingCourse, setEditingCourse] = useState<ManagedCourseItem | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCode, setEditCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "archive" | "restore" | "delete";
+    course: ManagedCourseItem;
+  } | null>(null);
+
+  const activeCourses = useMemo(
+    () => courses.filter((c) => c.archived_at === null),
+    [courses]
+  );
+  const archivedCourses = useMemo(
+    () => courses.filter((c) => c.archived_at !== null),
+    [courses]
+  );
+  const displayed = tab === "active" ? activeCourses : archivedCourses;
+
+  const openEditModal = (course: ManagedCourseItem) => {
+    setBanner(null);
+    setEditTitle(course.title);
+    setEditCode(course.code ?? "");
+    setEditingCourse(course);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCourse || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await updateCourseAction(editingCourse.id, editTitle, editCode);
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setEditingCourse(null);
+      setBanner({ type: "ok", text: "تم تحديث بيانات المادة بنجاح." });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExecuteConfirm = async () => {
+    if (!confirmAction || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const { type, course } = confirmAction;
+      if (type === "archive" || type === "restore") {
+        const res = await setCourseArchivedAction(course.id, type === "archive");
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmAction(null);
+          return;
+        }
+        setBanner({
+          type: "ok",
+          text:
+            type === "archive"
+              ? `تمت أرشفة مادة "${course.title}" مع الحفاظ على كافة السجلات التاريخية.`
+              : `تمت استعادة مادة "${course.title}" إلى المواد النشطة.`,
+        });
+      } else {
+        const res = await deleteCourseSafeAction(course.id);
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmAction(null);
+          return;
+        }
+        setBanner({ type: "ok", text: `تم حذف مادة "${course.title}" بنجاح.` });
+      }
+      setConfirmAction(null);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-2xl bg-black/5 dark:bg-white/5 p-1 border border-black/10 dark:border-white/10">
+          <button
+            type="button"
+            onClick={() => setTab("active")}
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+              tab === "active"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "hover:bg-black/5 dark:hover:bg-white/5"
+            }`}
+          >
+            المواد النشطة ({activeCourses.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("archived")}
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+              tab === "archived"
+                ? "bg-amber-600 text-white shadow-sm"
+                : "hover:bg-black/5 dark:hover:bg-white/5"
+            }`}
+          >
+            الأرشيف ({archivedCourses.length})
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          role="alert"
+          className={`p-4 rounded-2xl border text-sm font-bold ${
+            banner.type === "ok"
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      {/* Course Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {displayed.map((course) => (
+          <div
+            key={course.id}
+            className="glass-panel p-5 rounded-2xl flex flex-col justify-between space-y-4"
+          >
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-lg font-extrabold leading-snug">{course.title}</h3>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {course.code && (
+                    <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs px-2.5 py-1 rounded-md font-bold">
+                      {course.code}
+                    </span>
+                  )}
+                  {course.archived_at && (
+                    <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1 rounded-md font-bold">
+                      مؤرشفة
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-75">
+                <span>
+                  الطلاب المقيدون: <strong>{course.enrollments_count}</strong>
+                </span>
+                <span>
+                  الجلسات: <strong>{course.sessions_count}</strong>
+                </span>
+                {course.has_active_session && (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                    • جلسة نشطة الآن
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href={`/admin/courses/${course.id}`}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 py-2 px-3 text-xs font-bold transition"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>التفاصيل والطلاب</span>
+                </Link>
+                {!course.archived_at ? (
+                  <Link
+                    href={`/admin/attendance?courseId=${course.id}`}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 text-xs font-bold transition"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>الجلسات</span>
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ type: "restore", course })}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-3 text-xs font-bold transition"
+                  >
+                    <ArchiveRestore className="h-3.5 w-3.5" />
+                    <span>استعادة</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(course)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline py-1"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>تعديل</span>
+                </button>
+
+                <div className="flex items-center gap-3">
+                  {!course.archived_at && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction({ type: "archive", course })}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline py-1"
+                    >
+                      <Archive className="h-3.5 w-3.5" />
+                      <span>أرشفة</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ type: "delete", course })}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-red-600 dark:text-red-400 hover:underline py-1"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>حذف</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {displayed.length === 0 && (
+          <div className="md:col-span-2 text-center p-12 border border-dashed border-black/15 dark:border-white/20 rounded-2xl">
+            <p className="opacity-60 font-semibold text-sm">
+              {tab === "active"
+                ? "لا توجد مواد نشطة حالياً. أضف مادتك الأولى للبدء."
+                : "لا توجد مواد مؤرشفة."}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Edit Course Modal */}
+      {editingCourse && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
+          >
+            <h3 className="text-lg font-extrabold">تعديل بيانات المادة</h3>
+            <div className="space-y-2">
+              <label htmlFor="edit-course-title" className="block text-xs font-bold">
+                اسم المادة
+              </label>
+              <input
+                id="edit-course-title"
+                type="text"
+                required
+                minLength={2}
+                maxLength={150}
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="edit-course-code" className="block text-xs font-bold">
+                كود المادة (اختياري)
+              </label>
+              <input
+                id="edit-course-code"
+                type="text"
+                maxLength={30}
+                value={editCode}
+                onChange={(e) => setEditCode(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingCourse(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {busy ? "جاري الحفظ..." : "حفظ التعديلات"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Archive / Restore / Safe Delete Confirmation Modal */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
+            <h3 className="text-lg font-extrabold">
+              {confirmAction.type === "archive"
+                ? `تأكيد أرشفة "${confirmAction.course.title}"`
+                : confirmAction.type === "restore"
+                  ? `استعادة "${confirmAction.course.title}"`
+                  : `تأكيد حذف "${confirmAction.course.title}"`}
+            </h3>
+            <p className="text-sm opacity-80 leading-relaxed">
+              {confirmAction.type === "archive"
+                ? "ستختفي المادة من قائمة المواد النشطة والجلسات الجديدة، لكنها ستبقى محفوظة بكامل طلابها وسجلات حضورها التاريخية ويمكنك استعادتها في أي وقت."
+                : confirmAction.type === "restore"
+                  ? "ستعود المادة إلى قائمة المواد النشطة لتتمكن من بدء جلسات جديدة لها."
+                  : "يسمح النظام بالحذف النهائي فقط للمواد التي لا تحتوي على طلاب مقيدين أو جلسات أو سجلات حضور تاريخية. في حال وجود سجلات، استخدم خيار الأرشفة بدلاً من الحذف."}
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmAction(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleExecuteConfirm}
+                className={`rounded-xl px-5 py-2 text-sm font-bold text-white disabled:opacity-50 ${
+                  confirmAction.type === "delete"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : confirmAction.type === "archive"
+                      ? "bg-amber-600 hover:bg-amber-700"
+                      : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                {busy ? "جاري التنفيذ..." : "تأكيد"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

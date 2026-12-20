@@ -21,6 +21,41 @@ export interface InstructorSessionSummary {
   opened_at: string;
 }
 
+export interface InstructorCourseOption {
+  id: string;
+  title: string;
+  code: string | null;
+}
+
+export interface InstructorSessionRecord {
+  id: string;
+  course_id: string;
+  course_title: string;
+  course_code: string | null;
+  is_active: boolean;
+  opened_at: string;
+  closed_at: string | null;
+  lifecycle_status: "active" | "ended" | "expired";
+  attendance_count: number;
+}
+
+const MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
+
+function computeLifecycleStatus(session: {
+  is_active: boolean;
+  opened_at: string;
+  closed_at: string | null;
+}): "active" | "ended" | "expired" {
+  if (!session.is_active || session.closed_at !== null) {
+    return "ended";
+  }
+  const openedMs = new Date(session.opened_at).getTime();
+  if (Number.isNaN(openedMs) || Date.now() - openedMs > MAX_SESSION_AGE_MS) {
+    return "expired";
+  }
+  return "active";
+}
+
 async function getSessionDisplayTokensInternal(
   sessionId: string,
   instructorId: string
@@ -91,6 +126,117 @@ export async function getInstructorAttendanceInitAction() {
     activeSession: activeSession as InstructorSessionSummary,
     otp: tokens.otp ?? "",
     qrToken: tokens.qrToken ?? "",
+  };
+}
+
+export async function getSessionsManagementInitAction(
+  requestedCourseId?: string,
+  requestedSessionId?: string
+): Promise<{
+  error?: string;
+  courses: InstructorCourseOption[];
+  sessions: InstructorSessionRecord[];
+  initialCourseId: string;
+  initialPresentSession: InstructorSessionRecord | null;
+  initialHistorySession: InstructorSessionRecord | null;
+  otp: string;
+  qrToken: string;
+}> {
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    return {
+      error: auth.error,
+      courses: [],
+      sessions: [],
+      initialCourseId: "",
+      initialPresentSession: null,
+      initialHistorySession: null,
+      otp: "",
+      qrToken: "",
+    };
+  }
+
+  const { supabase, userId } = auth.context;
+  const [{ data: courseRows }, { data: sessionRows }] = await Promise.all([
+    supabase
+      .from("courses")
+      .select("id, title, code")
+      .eq("instructor_id", userId)
+      .is("archived_at", null)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("sessions")
+      .select("id, course_id, is_active, opened_at, closed_at, courses(title, code), attendance(count)")
+      .eq("instructor_id", userId)
+      .order("opened_at", { ascending: false })
+      .limit(100),
+  ]);
+
+  const courses: InstructorCourseOption[] = (courseRows ?? []).map((c) => ({
+    id: c.id,
+    title: c.title,
+    code: c.code ?? null,
+  }));
+
+  const sessions: InstructorSessionRecord[] = (sessionRows ?? []).map((row) => {
+    const courseRel = row.courses as unknown as
+      | { title?: string; code?: string | null }
+      | Array<{ title?: string; code?: string | null }>
+      | null;
+    const courseObj = Array.isArray(courseRel) ? courseRel[0] : courseRel;
+    const attRel = row.attendance as unknown as Array<{ count?: number }> | null;
+    return {
+      id: row.id,
+      course_id: row.course_id,
+      course_title: courseObj?.title ?? "مادة دراسية",
+      course_code: courseObj?.code ?? null,
+      is_active: row.is_active,
+      opened_at: row.opened_at,
+      closed_at: row.closed_at,
+      lifecycle_status: computeLifecycleStatus(row),
+      attendance_count: Number(attRel?.[0]?.count ?? 0),
+    };
+  });
+
+  const validCourseIds = new Set(courses.map((c) => c.id));
+  const deepSession =
+    requestedSessionId && isValidUuid(requestedSessionId)
+      ? sessions.find((s) => s.id === requestedSessionId) ?? null
+      : null;
+
+  let initialCourseId = "";
+  if (deepSession && validCourseIds.has(deepSession.course_id)) {
+    initialCourseId = deepSession.course_id;
+  } else if (requestedCourseId && isValidUuid(requestedCourseId) && validCourseIds.has(requestedCourseId)) {
+    initialCourseId = requestedCourseId;
+  }
+
+  let initialPresentSession: InstructorSessionRecord | null = null;
+  let initialHistorySession: InstructorSessionRecord | null = null;
+  let otp = "";
+  let qrToken = "";
+
+  if (deepSession) {
+    if (deepSession.lifecycle_status === "active") {
+      const tokens = await getSessionDisplayTokensInternal(deepSession.id, userId);
+      if (!tokens.error) {
+        initialPresentSession = deepSession;
+        otp = tokens.otp ?? "";
+        qrToken = tokens.qrToken ?? "";
+      }
+    } else {
+      initialHistorySession = deepSession;
+    }
+  }
+
+  return {
+    courses,
+    sessions,
+    initialCourseId,
+    initialPresentSession,
+    initialHistorySession,
+    otp,
+    qrToken,
   };
 }
 
@@ -278,7 +424,8 @@ export async function getSessionManualCandidatesAction(sessionId: string): Promi
         `
         )
         .eq("course_id", sessionCheck.courseId)
-        .eq("instructor_id", userId),
+        .eq("instructor_id", userId)
+        .is("removed_at", null),
       supabase
         .from("attendance")
         .select("student_id")
@@ -359,9 +506,13 @@ export async function recordManualAttendanceAction(
     if (msg.includes("SESSION_CLOSED")) {
       return { error: "لا يمكن التسجيل اليدوي في جلسة مغلقة." };
     }
+    if (msg.includes("COURSE_ARCHIVED")) {
+      return { error: "لا يمكن تسجيل الحضور اليدوي لمادة مؤرشفة." };
+    }
     if (
       msg.includes("SESSION_NOT_OWNED") ||
       msg.includes("STUDENT_NOT_OWNED") ||
+      msg.includes("UNAUTHORIZED_COURSE") ||
       msg.includes("UNAUTHORIZED_INSTRUCTOR")
     ) {
       return { error: "غير مصرح لك بتسجيل حضور هذا الطالب في هذه الجلسة." };

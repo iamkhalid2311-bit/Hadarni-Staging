@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -23,15 +24,30 @@ export async function loginAction(prevState: unknown, formData: FormData) {
     return { error: "فشل تسجيل الدخول. تأكد من البريد الإلكتروني وكلمة المرور." };
   }
 
-  const { data: instructor } = await supabase
-    .from("instructors")
-    .select("id, account_status")
-    .eq("id", data.user.id)
-    .single();
+  // Distinguish Platform Administrator from ordinary Instructors without conflating roles
+  const admin = createAdminSupabaseClient();
+  const [{ data: platformAdmin }, { data: instructor }] = await Promise.all([
+    admin
+      .from("platform_admins")
+      .select("user_id, is_active, revoked_at")
+      .eq("user_id", data.user.id)
+      .eq("is_active", true)
+      .is("revoked_at", null)
+      .maybeSingle(),
+    supabase
+      .from("instructors")
+      .select("id, account_status")
+      .eq("id", data.user.id)
+      .maybeSingle(),
+  ]);
+
+  if (platformAdmin) {
+    redirect("/platform");
+  }
 
   if (!instructor) {
     await supabase.auth.signOut();
-    return { error: "هذا الحساب غير مسجل كمحاضر في المنظومة." };
+    return { error: "هذا الحساب غير مسجل في المنظومة." };
   }
 
   if (instructor.account_status !== "active") {

@@ -24,22 +24,64 @@ import {
 
 const MAX_SESSION_AGE_HOURS = 12;
 const MAX_SESSION_AGE_MS = MAX_SESSION_AGE_HOURS * 60 * 60 * 1000;
+const CLOCK_SKEW_TOLERANCE_MS = 10 * 1000;
 const CHALLENGE_TTL_MS = 40 * 1000;
 const COOLDOWN_SECONDS = 30;
 const EXTENDED_COOLDOWN_AFTER = 5;
 const EXTENDED_COOLDOWN_SECONDS = 120;
 const ATTEMPT_DECAY_SECONDS = 600;
 
-function isSessionCurrentlyOpen(session: {
-  is_active: boolean;
-  opened_at: string;
-  closed_at: string | null;
-}): boolean {
-  if (!session.is_active || session.closed_at !== null) return false;
+type SessionValidityResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "NOT_FOUND" | "INSTRUCTOR_SUSPENDED" | "MANUALLY_ENDED" | "EXPIRED";
+      error: string;
+    };
+
+function evaluateSessionValidity(
+  session: {
+    is_active: boolean;
+    opened_at: string;
+    closed_at: string | null;
+  } | null,
+  instructorAccountStatus: string | null | undefined,
+  nowMs: number = Date.now()
+): SessionValidityResult {
+  if (!session) {
+    return {
+      ok: false,
+      reason: "NOT_FOUND",
+      error: "رابط الجلسة غير صالح أو الجلسة غير موجودة.",
+    };
+  }
+  if (instructorAccountStatus !== "active") {
+    return {
+      ok: false,
+      reason: "INSTRUCTOR_SUSPENDED",
+      error: "الجلسة غير متاحة حالياً بسبب تعليق حساب المحاضر.",
+    };
+  }
+  if (!session.is_active || session.closed_at !== null) {
+    return {
+      ok: false,
+      reason: "MANUALLY_ENDED",
+      error: "تم إغلاق هذه الجلسة من قِبل المحاضر وهي غير متاحة للتسجيل.",
+    };
+  }
   const openedMs = new Date(session.opened_at).getTime();
-  if (Number.isNaN(openedMs)) return false;
-  const now = Date.now();
-  return openedMs <= now && now - openedMs <= MAX_SESSION_AGE_MS;
+  if (
+    Number.isNaN(openedMs) ||
+    openedMs > nowMs + CLOCK_SKEW_TOLERANCE_MS ||
+    nowMs - openedMs > MAX_SESSION_AGE_MS
+  ) {
+    return {
+      ok: false,
+      reason: "EXPIRED",
+      error: "انتهت صلاحية هذه الجلسة لتجاوز المدة القصوى المسموح بها.",
+    };
+  }
+  return { ok: true };
 }
 
 function extractCourseTitle(coursesData: unknown): string {
@@ -53,15 +95,31 @@ function extractCourseTitle(coursesData: unknown): string {
   return courses?.title ?? "";
 }
 
-function extractAccountStatus(instructorsData: unknown): string | null {
-  const inst = instructorsData as
-    | { account_status?: string }
-    | Array<{ account_status?: string }>
-    | null;
-  if (Array.isArray(inst)) {
-    return inst[0]?.account_status ?? null;
+async function fetchSessionWithInstructorStatus(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  sessionId: string
+) {
+  const { data: session, error: sessionError } = await admin
+    .from("sessions")
+    .select("id, course_id, instructor_id, is_active, opened_at, closed_at, courses(title)")
+    .eq("id", sessionId)
+    .maybeSingle();
+
+  if (sessionError || !session) {
+    return { session: null, instructorStatus: null as string | null, sessionError };
   }
-  return inst?.account_status ?? null;
+
+  const { data: instructorRow, error: instructorError } = await admin
+    .from("instructors")
+    .select("account_status")
+    .eq("id", session.instructor_id)
+    .maybeSingle();
+
+  return {
+    session,
+    instructorStatus: instructorError ? null : (instructorRow?.account_status ?? null),
+    sessionError: instructorError,
+  };
 }
 
 function resolveActiveCooldownMs(
@@ -102,24 +160,20 @@ export async function getSessionMetadata(sessionId: string) {
   }
 
   const admin = createAdminSupabaseClient();
-  const { data: session, error } = await admin
-    .from("sessions")
-    .select(
-      "id, is_active, opened_at, closed_at, courses(title), instructors!inner(account_status)"
-    )
-    .eq("id", sessionId)
-    .maybeSingle();
+  const { session, instructorStatus, sessionError } =
+    await fetchSessionWithInstructorStatus(admin, sessionId);
 
-  if (
-    error ||
-    !session ||
-    extractAccountStatus(session.instructors) !== "active" ||
-    !isSessionCurrentlyOpen(session)
-  ) {
-    return { error: "الجلسة غير متاحة أو تم إغلاقها." };
+  if (sessionError) {
+    console.error("[getSessionMetadata] Session lookup failed:", sessionError.message);
+    return { error: "تعذر التحقق من حالة الجلسة حالياً.", sessionUnavailable: true };
   }
 
-  return { courseTitle: extractCourseTitle(session.courses) };
+  const validity = evaluateSessionValidity(session, instructorStatus);
+  if (!validity.ok) {
+    return { error: validity.error, reason: validity.reason, sessionUnavailable: true };
+  }
+
+  return { courseTitle: extractCourseTitle(session?.courses) };
 }
 
 export async function getSessionOptions(
@@ -171,15 +225,9 @@ export async function getSessionOptions(
   const admin = createAdminSupabaseClient();
 
   // 1. Load session (with instructor status) and isolated secret in parallel
-  const [{ data: session, error: sessionError }, { data: secretRow }] =
+  const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
     await Promise.all([
-      admin
-        .from("sessions")
-        .select(
-          "id, course_id, instructor_id, is_active, opened_at, closed_at, courses(title), instructors!inner(account_status)"
-        )
-        .eq("id", sessionId)
-        .maybeSingle(),
+      fetchSessionWithInstructorStatus(admin, sessionId),
       admin
         .from("session_secrets")
         .select("secret_key, instructor_id")
@@ -187,13 +235,14 @@ export async function getSessionOptions(
         .maybeSingle(),
     ]);
 
-  if (
-    sessionError ||
-    !session ||
-    extractAccountStatus(session.instructors) !== "active" ||
-    !isSessionCurrentlyOpen(session)
-  ) {
-    return { error: "الجلسة غير متاحة أو تم إغلاقها." };
+  if (sessionError) {
+    console.error("[getSessionOptions] Session lookup failed:", sessionError.message);
+    return { error: "تعذر التحقق من حالة الجلسة حالياً." };
+  }
+
+  const validity = evaluateSessionValidity(session, instructorStatus);
+  if (!validity.ok || !session) {
+    return { error: validity.ok ? "الجلسة غير متاحة." : validity.error };
   }
 
   if (!secretRow?.secret_key || secretRow.instructor_id !== session.instructor_id) {
@@ -260,6 +309,7 @@ export async function getSessionOptions(
       .eq("course_id", session.course_id)
       .eq("student_id", student.id)
       .eq("instructor_id", session.instructor_id)
+      .is("removed_at", null)
       .maybeSingle(),
     admin
       .from("attendance")
@@ -415,27 +465,27 @@ export async function submitAttendance(
   const admin = createAdminSupabaseClient();
 
   // 1. Load session (with instructor status) and isolated secret
-  const [{ data: session }, { data: secretRow }] = await Promise.all([
-    admin
-      .from("sessions")
-      .select(
-        "id, course_id, instructor_id, is_active, opened_at, closed_at, instructors!inner(account_status)"
-      )
-      .eq("id", sessionId)
-      .maybeSingle(),
-    admin
-      .from("session_secrets")
-      .select("secret_key, instructor_id")
-      .eq("session_id", sessionId)
-      .maybeSingle(),
-  ]);
+  const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
+    await Promise.all([
+      fetchSessionWithInstructorStatus(admin, sessionId),
+      admin
+        .from("session_secrets")
+        .select("secret_key, instructor_id")
+        .eq("session_id", sessionId)
+        .maybeSingle(),
+    ]);
 
-  if (
-    !session ||
-    extractAccountStatus(session.instructors) !== "active" ||
-    !isSessionCurrentlyOpen(session)
-  ) {
-    return { success: false, error: "الجلسة مغلقة أو غير متاحة." };
+  if (sessionError) {
+    console.error("[submitAttendance] Session lookup failed:", sessionError.message);
+    return { success: false, error: "تعذر التحقق من حالة الجلسة حالياً." };
+  }
+
+  const validity = evaluateSessionValidity(session, instructorStatus);
+  if (!validity.ok || !session) {
+    return {
+      success: false,
+      error: validity.ok ? "الجلسة غير متاحة." : validity.error,
+    };
   }
 
   if (!secretRow?.secret_key || secretRow.instructor_id !== session.instructor_id) {

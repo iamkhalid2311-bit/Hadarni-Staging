@@ -1,30 +1,67 @@
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import Link from "next/link";
+import { redirect } from "next/navigation";
+import { requireActiveInstructor } from "@/lib/auth";
 import { CreateCourseForm } from "@/components/admin/create-course-form";
+import { CoursesManager, type ManagedCourseItem } from "@/components/admin/courses-manager";
 
 export default async function CoursesPage() {
-  const supabase = await createServerSupabaseClient();
-  const { data: userData } = await supabase.auth.getUser();
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    redirect("/login");
+  }
 
-  if (!userData?.user) return null;
+  const { supabase, userId } = auth.context;
 
-  // Fetch Courses with Enrollment Counts
-  const { data: courses } = await supabase
-    .from("courses")
-    .select(`
+  const [{ data: courses }, { data: activeEnrollments }] = await Promise.all([
+    supabase
+      .from("courses")
+      .select(
+        `
       id,
       title,
       code,
-      course_enrollments (count)
-    `)
-    .eq("instructor_id", userData.user.id)
-    .order("created_at", { ascending: false });
+      archived_at,
+      created_at,
+      sessions (id, is_active)
+    `
+      )
+      .eq("instructor_id", userId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("course_enrollments")
+      .select("course_id")
+      .eq("instructor_id", userId)
+      .is("removed_at", null),
+  ]);
+
+  const activeEnrollmentCounts = new Map<string, number>();
+  for (const row of activeEnrollments ?? []) {
+    activeEnrollmentCounts.set(
+      row.course_id,
+      (activeEnrollmentCounts.get(row.course_id) ?? 0) + 1
+    );
+  }
+
+  const items: ManagedCourseItem[] = (courses ?? []).map((c) => {
+    const sessionsRel = (c.sessions as unknown as Array<{ id: string; is_active: boolean }> | null) ?? [];
+    return {
+      id: c.id,
+      title: c.title,
+      code: c.code ?? null,
+      archived_at: c.archived_at ?? null,
+      created_at: c.created_at,
+      enrollments_count: activeEnrollmentCounts.get(c.id) ?? 0,
+      sessions_count: sessionsRel.length,
+      has_active_session: sessionsRel.some((s) => s.is_active),
+    };
+  });
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
       <div>
         <h1 className="text-3xl font-heading font-extrabold tracking-tight">المواد الدراسية</h1>
-        <p className="mt-2 text-sm opacity-70">إدارة موادك وإضافة مواد جديدة للمنظومة.</p>
+        <p className="mt-2 text-sm opacity-70">
+          إضافة المواد الدراسية، تعديل بياناتها، استعراض الطلاب والجلسات، والأرشفة الآمنة.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -32,35 +69,8 @@ export default async function CoursesPage() {
           <CreateCourseForm />
         </div>
 
-        <div className="lg:col-span-2 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {courses?.map((course) => (
-              <div key={course.id} className="glass-panel p-6 rounded-2xl flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-lg font-bold">{course.title}</h3>
-                    {course.code && <span className="bg-blue-500/10 text-blue-600 text-xs px-2 py-1 rounded-md font-bold">{course.code}</span>}
-                  </div>
-                  <p className="text-sm opacity-70">
-                    عدد الطلاب المسجلين: <span className="font-bold">{course.course_enrollments[0]?.count || 0}</span> طالب
-                  </p>
-                </div>
-                
-                <Link 
-                  href="/admin/attendance"
-                  className="block text-center w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-sm font-bold transition"
-                >
-                  إدارة الجلسات &rarr;
-                </Link>
-              </div>
-            ))}
-
-            {(!courses || courses.length === 0) && (
-              <div className="md:col-span-2 text-center p-12 border border-dashed border-white/20 rounded-2xl">
-                <p className="opacity-60 font-semibold">لا يوجد مواد حالياً. أضف مادتك الأولى للبدء.</p>
-              </div>
-            )}
-          </div>
+        <div className="lg:col-span-2">
+          <CoursesManager courses={items} />
         </div>
       </div>
     </div>

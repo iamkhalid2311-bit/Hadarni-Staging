@@ -17,7 +17,8 @@
 7. [supabase/migrations/20261212_r2_3_2_final_security_corrections.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/migrations/20261212_r2_3_2_final_security_corrections.sql) — ترقية R2.3.2 (إلغاء جميع صلاحيات `PUBLIC` و`anon` على كافة الجداول والأعمدة وجميع دوال `public`، مع قفل الصلاحيات الافتراضية).
 8. [supabase/migrations/20261212_r2_3_3_final_security_closure.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/migrations/20261212_r2_3_3_final_security_closure.sql) — ترقية الإغلاق النهائي R2.3.3 (`ALTER DEFAULT PRIVILEGES` العالمية وعلى مستوى `public` لجميع الأدوار المالكة، وتنظيف صلاحيات الـ Views/Sequences/Functions غير التابعة للـ Extensions).
 9. [supabase/migrations/20261218_r2_3_9_supabase_cloud_grants_and_claims.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/migrations/20261218_r2_3_9_supabase_cloud_grants_and_claims.sql) — ترقية التوافق مع Supabase Cloud (`GRANT` صريح لـ `service_role` على الجداول الـ 13 ودعم `request.jwt.claims` الحديث في PostgREST v12+ ومفاتيح `sb_secret_*`).
-10. [supabase/schema/04_verify_bootstrap.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/schema/04_verify_bootstrap.sql) — فحص ما بعد الإنشاء (للقراءة فقط).
+10. [supabase/migrations/20261220_r3_1_course_enrollment_soft_removal.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/migrations/20261220_r3_1_course_enrollment_soft_removal.sql) — ترقية R3.1 (إضافة `removed_at TIMESTAMPTZ NULL` على `course_enrollments`، إعادة التفعيل عند إعادة القيد، وحظر التسجيل للقيود المُزالة مع حفظ الحضور التاريخي).
+11. [supabase/schema/04_verify_bootstrap.sql](file:///c:/Users/khali/Desktop/hadarny/supabase/schema/04_verify_bootstrap.sql) — فحص ما بعد الإنشاء (للقراءة فقط).
 
 ### مثال عبر `psql` (محلياً أو Staging)
 ```bash
@@ -30,6 +31,7 @@ psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212_r2_3_
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212_r2_3_2_final_security_corrections.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212_r2_3_3_final_security_closure.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218_r2_3_9_supabase_cloud_grants_and_claims.sql
+psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220_r3_1_course_enrollment_soft_removal.sql
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/schema/04_verify_bootstrap.sql
 ```
 

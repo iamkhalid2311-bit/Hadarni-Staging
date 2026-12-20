@@ -1,0 +1,875 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import * as XLSX from "xlsx";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRight,
+  Download,
+  Edit3,
+  QrCode,
+  Trash2,
+  UserMinus,
+} from "lucide-react";
+import {
+  deleteCourseSafeAction,
+  setCourseArchivedAction,
+  updateCourseAction,
+} from "@/app/admin/actions";
+import {
+  editStudentProfileAction,
+  reactivateStudentEnrollmentAction,
+  removeStudentFromCourseAction,
+  resetFingerprintAction,
+  updateStudentNotesAction,
+} from "@/app/admin/students/actions";
+import { sanitizeSpreadsheetCell } from "@/lib/utils";
+
+export interface CourseStudentDetail {
+  student_id: string;
+  student_code: string;
+  name: string;
+  academic_year: string | null;
+  serial_number: string | null;
+  section_group: string | null;
+  notes: string | null;
+  has_device_bound: boolean;
+  is_active: boolean;
+  enrolled_at: string;
+  removed_at?: string | null;
+  attendance_count: number;
+}
+
+export interface CourseSessionDetail {
+  id: string;
+  is_active: boolean;
+  opened_at: string;
+  closed_at: string | null;
+  attendance_count: number;
+}
+
+interface CourseDetailsPanelProps {
+  course: {
+    id: string;
+    title: string;
+    code: string | null;
+    archived_at: string | null;
+    created_at: string;
+  };
+  students: CourseStudentDetail[];
+  removedStudents?: CourseStudentDetail[];
+  sessions: CourseSessionDetail[];
+}
+
+export function CourseDetailsPanel({
+  course,
+  students,
+  removedStudents = [],
+  sessions,
+}: CourseDetailsPanelProps) {
+  const router = useRouter();
+  const [tab, setTab] = useState<"students" | "sessions" | "settings">("students");
+  const [search, setSearch] = useState("");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Course-scoped note editing
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [noteInput, setNoteInput] = useState("");
+
+  // Student profile editing modal
+  const [editingStudent, setEditingStudent] = useState<CourseStudentDetail | null>(null);
+  const [stuName, setStuName] = useState("");
+  const [stuCode, setStuCode] = useState("");
+  const [stuYear, setStuYear] = useState("");
+
+  // Course settings form
+  const [courseTitle, setCourseTitle] = useState(course.title);
+  const [courseCode, setCourseCode] = useState(course.code ?? "");
+
+  // Confirmation modal (remove/reactivate enrollment / reset fingerprint / archive / delete course)
+  const [confirmModal, setConfirmModal] = useState<
+    | { kind: "remove_enrollment"; student: CourseStudentDetail }
+    | { kind: "reactivate_enrollment"; student: CourseStudentDetail }
+    | { kind: "reset_fp"; student: CourseStudentDetail }
+    | { kind: "archive" }
+    | { kind: "restore" }
+    | { kind: "delete_course" }
+    | null
+  >(null);
+  const [showRemovedStudents, setShowRemovedStudents] = useState(false);
+
+  const filteredStudents = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.student_code.toLowerCase().includes(q) ||
+        (s.academic_year && s.academic_year.toLowerCase().includes(q)) ||
+        (s.section_group && s.section_group.toLowerCase().includes(q))
+    );
+  }, [students, search]);
+
+  const handleExportStudents = () => {
+    if (filteredStudents.length === 0) return;
+    const rows = filteredStudents.map((s, idx) => ({
+      "م": idx + 1,
+      "الكود الجامعي": sanitizeSpreadsheetCell(s.student_code),
+      "اسم الطالب": sanitizeSpreadsheetCell(s.name),
+      "الفرقة": sanitizeSpreadsheetCell(s.academic_year ?? ""),
+      "المجموعة": sanitizeSpreadsheetCell(s.section_group ?? ""),
+      "الحالة": s.is_active ? "نشط" : "معطّل",
+      "مرات الحضور بالمادة": s.attendance_count,
+      "ملاحظات المادة": sanitizeSpreadsheetCell(s.notes ?? ""),
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "طلاب المادة");
+    XLSX.writeFile(
+      wb,
+      `hadarni_course_${course.id.slice(0, 8)}_${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
+  };
+
+  const handleSaveCourseNote = async (studentId: string) => {
+    if (busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await updateStudentNotesAction(studentId, noteInput, course.id);
+      if ("error" in res && res.error) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setEditingNoteId(null);
+      setBanner({ type: "ok", text: "تم حفظ ملاحظة الطالب لهذه المادة." });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveStudentProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudent || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await editStudentProfileAction(editingStudent.student_id, {
+        name: stuName,
+        student_code: stuCode,
+        academic_year: stuYear,
+      });
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setEditingStudent(null);
+      setBanner({ type: "ok", text: "تم تحديث بيانات الطالب بنجاح." });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await updateCourseAction(course.id, courseTitle, courseCode);
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setBanner({ type: "ok", text: "تم حفظ إعدادات المادة." });
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmModal || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      if (confirmModal.kind === "remove_enrollment") {
+        const res = await removeStudentFromCourseAction(
+          course.id,
+          confirmModal.student.student_id
+        );
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmModal(null);
+          return;
+        }
+        setBanner({
+          type: "ok",
+          text: res.softRemoved
+            ? `تمت إزالة "${confirmModal.student.name}" من هذه المادة مع حفظ سجل الحضور التاريخي وبقاء قيده في المواد الأخرى.`
+            : `تمت إزالة قيد "${confirmModal.student.name}" من هذه المادة مع بقاء ملفه في موادك الأخرى.`,
+        });
+        setConfirmModal(null);
+        router.refresh();
+      } else if (confirmModal.kind === "reactivate_enrollment") {
+        const res = await reactivateStudentEnrollmentAction(
+          course.id,
+          confirmModal.student.student_id
+        );
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmModal(null);
+          return;
+        }
+        setBanner({
+          type: "ok",
+          text: `تمت إعادة قيد "${confirmModal.student.name}" في هذه المادة بنجاح.`,
+        });
+        setConfirmModal(null);
+        router.refresh();
+      } else if (confirmModal.kind === "reset_fp") {
+        const res = await resetFingerprintAction(confirmModal.student.student_id);
+        if ("error" in res && res.error) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmModal(null);
+          return;
+        }
+        setBanner({
+          type: "ok",
+          text: res.message || "تمت إعادة ضبط بصمة الجهاز.",
+        });
+        setConfirmModal(null);
+        router.refresh();
+      } else if (confirmModal.kind === "archive" || confirmModal.kind === "restore") {
+        const res = await setCourseArchivedAction(course.id, confirmModal.kind === "archive");
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmModal(null);
+          return;
+        }
+        setBanner({
+          type: "ok",
+          text:
+            confirmModal.kind === "archive"
+              ? "تمت أرشفة المادة مع حفظ كافة السجلات التاريخية."
+              : "تمت استعادة المادة إلى المواد النشطة.",
+        });
+        setConfirmModal(null);
+        router.refresh();
+      } else if (confirmModal.kind === "delete_course") {
+        const res = await deleteCourseSafeAction(course.id);
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+          setConfirmModal(null);
+          return;
+        }
+        router.push("/admin/courses");
+        router.refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header Summary */}
+      <div className="glass-panel rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-2">
+          <Link
+            href="/admin/courses"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            <ArrowRight className="h-3.5 w-3.5" />
+            <span>العودة إلى المواد الدراسية</span>
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-heading font-extrabold">{course.title}</h1>
+            {course.code && (
+              <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs px-2.5 py-1 rounded-md font-bold">
+                {course.code}
+              </span>
+            )}
+            {course.archived_at && (
+              <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1 rounded-md font-bold">
+                مؤرشفة
+              </span>
+            )}
+          </div>
+          <p className="text-xs opacity-75">
+            {students.length} طالب مقيد • {sessions.length} جلسة حضور مسجلة
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {!course.archived_at && (
+            <Link
+              href={`/admin/attendance?courseId=${course.id}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-xs sm:text-sm font-bold transition"
+            >
+              <QrCode className="h-4 w-4" />
+              <span>إدارة الجلسات</span>
+            </Link>
+          )}
+          <Link
+            href="/admin/students"
+            className="inline-flex items-center gap-2 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 px-4 py-2.5 text-xs sm:text-sm font-bold transition"
+          >
+            رفع كشف Excel
+          </Link>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("students")}
+          className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            tab === "students"
+              ? "bg-blue-600 text-white"
+              : "glass-panel hover:bg-black/5 dark:hover:bg-white/10"
+          }`}
+        >
+          الطلاب المقيدون ({students.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("sessions")}
+          className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            tab === "sessions"
+              ? "bg-blue-600 text-white"
+              : "glass-panel hover:bg-black/5 dark:hover:bg-white/10"
+          }`}
+        >
+          الجلسات والسجلات ({sessions.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("settings")}
+          className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            tab === "settings"
+              ? "bg-blue-600 text-white"
+              : "glass-panel hover:bg-black/5 dark:hover:bg-white/10"
+          }`}
+        >
+          إعدادات المادة
+        </button>
+      </div>
+
+      {banner && (
+        <div
+          role="alert"
+          className={`p-4 rounded-2xl border text-sm font-bold ${
+            banner.type === "ok"
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      {/* Tab 1: Course-specific Students */}
+      {tab === "students" && (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <label htmlFor="course-student-search" className="sr-only">
+              بحث في طلاب المادة
+            </label>
+            <input
+              id="course-student-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="بحث بالاسم أو الكود أو الفرقة أو المجموعة..."
+              className="flex-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm"
+            />
+            <button
+              type="button"
+              onClick={handleExportStudents}
+              disabled={filteredStudents.length === 0}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-5 py-2.5 text-sm font-bold transition"
+            >
+              <Download className="h-4 w-4" />
+              <span>تصدير Excel ({filteredStudents.length})</span>
+            </button>
+          </div>
+
+          <div className="glass-panel rounded-2xl overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead className="text-xs bg-black/5 dark:bg-white/5">
+                <tr>
+                  <th className="px-4 py-3">الكود</th>
+                  <th className="px-4 py-3">اسم الطالب</th>
+                  <th className="px-4 py-3">الفرقة / المجموعة</th>
+                  <th className="px-4 py-3">الحالة العامة</th>
+                  <th className="px-4 py-3">الحضور</th>
+                  <th className="px-4 py-3">ملاحظات المادة</th>
+                  <th className="px-4 py-3 text-center">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStudents.map((s) => (
+                  <tr
+                    key={s.student_id}
+                    className="border-b border-black/5 dark:border-white/5 last:border-0"
+                  >
+                    <td className="px-4 py-3 font-mono font-bold">{s.student_code}</td>
+                    <td className="px-4 py-3 font-semibold">{s.name}</td>
+                    <td className="px-4 py-3 text-xs opacity-80">
+                      {[s.academic_year, s.section_group].filter(Boolean).join(" • ") || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        title="الحالة العامة لملف الطالب عبر جميع المواد (تُدار من صفحة إدارة الطلاب)"
+                        className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${
+                          s.is_active
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-red-500/15 text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {s.is_active ? "نشط" : "معطّل عام"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-bold">{s.attendance_count}</td>
+                    <td className="px-4 py-3 max-w-[220px]">
+                      {editingNoteId === s.student_id ? (
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={noteInput}
+                            onChange={(e) => setNoteInput(e.target.value)}
+                            maxLength={500}
+                            className="flex-1 rounded-lg border border-black/15 dark:border-white/15 bg-black/5 dark:bg-white/5 px-2 py-1 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveCourseNote(s.student_id)}
+                            className="text-emerald-600 text-xs font-bold hover:underline"
+                          >
+                            حفظ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteId(null)}
+                            className="text-red-500 text-xs font-bold hover:underline"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNoteId(s.student_id);
+                            setNoteInput(s.notes ?? "");
+                          }}
+                          className="text-right text-xs hover:text-blue-500 block truncate max-w-full"
+                        >
+                          {s.notes || <span className="opacity-45 italic">إضافة ملاحظة للمادة...</span>}
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStudent(s);
+                            setStuName(s.name);
+                            setStuCode(s.student_code);
+                            setStuYear(s.academic_year ?? "");
+                          }}
+                          className="rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2.5 py-1 text-xs font-bold"
+                        >
+                          تعديل
+                        </button>
+                        {s.has_device_bound && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmModal({ kind: "reset_fp", student: s })}
+                            className="rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2.5 py-1 text-xs font-bold"
+                          >
+                            ريست بصمة
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmModal({ kind: "remove_enrollment", student: s })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-2.5 py-1 text-xs font-bold"
+                        >
+                          <UserMinus className="h-3.5 w-3.5" />
+                          <span>إزالة من المادة</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+
+                {filteredStudents.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-10 text-center opacity-60">
+                      لا يوجد طلاب مطابقون للعرض في هذه المادة.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {removedStudents.length > 0 && (
+            <div className="glass-panel rounded-2xl p-4 space-y-3 border border-amber-500/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold">
+                    الطلاب المُزالون من المادة ({removedStudents.length})
+                  </h2>
+                  <p className="text-xs opacity-70">
+                    تمت إزالة قيدهم من هذه المادة مع حفظ سجلات حضورهم التاريخية، ولا يؤثر ذلك على موادهم الأخرى.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRemovedStudents((prev) => !prev)}
+                  className="rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 px-3.5 py-1.5 text-xs font-bold transition"
+                >
+                  {showRemovedStudents ? "إخفاء القائمة" : "عرض وإعادة القيد"}
+                </button>
+              </div>
+
+              {showRemovedStudents && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right text-xs">
+                    <thead className="bg-black/5 dark:bg-white/5">
+                      <tr>
+                        <th className="px-3 py-2">الكود</th>
+                        <th className="px-3 py-2">الاسم</th>
+                        <th className="px-3 py-2">الحضور التاريخي</th>
+                        <th className="px-3 py-2">تاريخ الإزالة</th>
+                        <th className="px-3 py-2 text-center">إجراء</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {removedStudents.map((rs) => (
+                        <tr
+                          key={rs.student_id}
+                          className="border-b border-black/5 dark:border-white/5 last:border-0"
+                        >
+                          <td className="px-3 py-2.5 font-mono font-bold">{rs.student_code}</td>
+                          <td className="px-3 py-2.5 font-semibold">{rs.name}</td>
+                          <td className="px-3 py-2.5 font-bold">{rs.attendance_count}</td>
+                          <td className="px-3 py-2.5 opacity-75">
+                            {rs.removed_at
+                              ? new Date(rs.removed_at).toLocaleDateString("ar-EG")
+                              : "—"}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmModal({ kind: "reactivate_enrollment", student: rs })
+                              }
+                              className="rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 px-3 py-1 font-bold transition"
+                            >
+                              إعادة قيد بالمادة
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Tab 2: Course Sessions & History */}
+      {tab === "sessions" && (
+        <section className="glass-panel rounded-3xl p-6 space-y-4">
+          {sessions.length === 0 ? (
+            <p className="text-center opacity-60 py-8 text-sm">
+              لا توجد جلسات حضور مسجلة لهذه المادة حتى الآن.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {sessions.map((s) => {
+                const expired =
+                  s.is_active &&
+                  s.closed_at === null &&
+                  Date.now() - new Date(s.opened_at).getTime() > 12 * 3600 * 1000;
+                return (
+                  <div
+                    key={s.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-black/10 dark:border-white/10"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                            !s.is_active || s.closed_at
+                              ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                              : expired
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {!s.is_active || s.closed_at
+                            ? "منتهية"
+                            : expired
+                              ? "منتهية الصلاحية"
+                              : "نشطة"}
+                        </span>
+                        <span className="text-xs font-bold opacity-75">
+                          الحضور: {s.attendance_count}
+                        </span>
+                      </div>
+                      <p className="text-xs opacity-70">
+                        فتحت: {new Date(s.opened_at).toLocaleString("ar-EG")}
+                        {s.closed_at
+                          ? ` • أُغلقت: ${new Date(s.closed_at).toLocaleString("ar-EG")}`
+                          : ""}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/admin/attendance?courseId=${course.id}&sessionId=${s.id}`}
+                      className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition text-center"
+                    >
+                      {s.is_active && !expired ? "فتح عرض QR" : "عرض سجل الجلسة"}
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Tab 3: Course Settings (Edit, Archive/Restore, Safe Delete) */}
+      {tab === "settings" && (
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={handleSaveSettings} className="glass-panel rounded-3xl p-6 space-y-4">
+            <h2 className="text-lg font-extrabold flex items-center gap-2">
+              <Edit3 className="h-4 w-4" />
+              <span>تعديل معلومات المادة</span>
+            </h2>
+            <div className="space-y-2">
+              <label htmlFor="settings-course-title" className="block text-xs font-bold">
+                اسم المادة
+              </label>
+              <input
+                id="settings-course-title"
+                type="text"
+                required
+                minLength={2}
+                maxLength={150}
+                value={courseTitle}
+                onChange={(e) => setCourseTitle(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="settings-course-code" className="block text-xs font-bold">
+                كود المادة
+              </label>
+              <input
+                id="settings-course-code"
+                type="text"
+                maxLength={30}
+                value={courseCode}
+                onChange={(e) => setCourseCode(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-2.5 text-sm font-bold disabled:opacity-50"
+            >
+              {busy ? "جاري الحفظ..." : "حفظ التغييرات"}
+            </button>
+          </form>
+
+          <div className="glass-panel rounded-3xl p-6 space-y-4">
+            <h2 className="text-lg font-extrabold">الأرشفة والحذف الآمن</h2>
+            <p className="text-xs opacity-75 leading-relaxed">
+              تُخفي الأرشفة المادة من المواد النشطة دون المساس بسجلات الحضور أو القيود التاريخية. أما الحذف النهائي فمُتاح فقط عند خلو المادة من الطلاب والجلسات.
+            </p>
+            <div className="space-y-3 pt-2">
+              {course.archived_at ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal({ kind: "restore" })}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 text-sm font-bold"
+                >
+                  <ArchiveRestore className="h-4 w-4" />
+                  <span>استعادة المادة من الأرشيف</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal({ kind: "archive" })}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2.5 text-sm font-bold"
+                >
+                  <Archive className="h-4 w-4" />
+                  <span>أرشفة المادة</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setConfirmModal({ kind: "delete_course" })}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 py-2.5 text-sm font-bold"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>حذف المادة نهائياً</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Edit Student Modal */}
+      {editingStudent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={handleSaveStudentProfile}
+            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
+          >
+            <h3 className="text-lg font-extrabold">تعديل بيانات الطالب</h3>
+            <div className="space-y-2">
+              <label htmlFor="edit-stu-name" className="block text-xs font-bold">
+                اسم الطالب
+              </label>
+              <input
+                id="edit-stu-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={stuName}
+                onChange={(e) => setStuName(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="edit-stu-code" className="block text-xs font-bold">
+                الكود الجامعي
+              </label>
+              <input
+                id="edit-stu-code"
+                type="text"
+                required
+                minLength={2}
+                maxLength={50}
+                value={stuCode}
+                onChange={(e) => setStuCode(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-mono"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="edit-stu-year" className="block text-xs font-bold">
+                الفرقة الدراسية (اختياري)
+              </label>
+              <input
+                id="edit-stu-year"
+                type="text"
+                maxLength={50}
+                value={stuYear}
+                onChange={(e) => setStuYear(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingStudent(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {busy ? "جاري الحفظ..." : "حفظ"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Action Modal */}
+      {confirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
+            <h3 className="text-lg font-extrabold">
+              {confirmModal.kind === "remove_enrollment"
+                ? `إزالة "${confirmModal.student.name}" من المادة`
+                : confirmModal.kind === "reactivate_enrollment"
+                  ? `إعادة قيد "${confirmModal.student.name}" في المادة`
+                  : confirmModal.kind === "reset_fp"
+                    ? `إعادة ضبط بصمة "${confirmModal.student.name}"`
+                    : confirmModal.kind === "archive"
+                      ? "تأكيد أرشفة المادة"
+                      : confirmModal.kind === "restore"
+                        ? "تأكيد استعادة المادة"
+                        : "تأكيد حذف المادة"}
+            </h3>
+            <p className="text-sm opacity-80 leading-relaxed">
+              {confirmModal.kind === "remove_enrollment"
+                ? "سيتم إلغاء قيد الطالب من هذه المادة فقط مع بقاء ملفه وقيده في المواد الأخرى وحالته العامة كما هي. وإذا كانت له سجلات حضور تاريخية في هذه المادة فسيُحفظ سجل الحضور وتُلغى أهليته في هذه المادة فقط."
+                : confirmModal.kind === "reactivate_enrollment"
+                  ? "سيتم تفعيل قيد الطالب في هذه المادة مجدداً دون تكرار، مع الاحتفاظ بسجلات حضوره التاريخية السابقة."
+                  : confirmModal.kind === "reset_fp"
+                    ? "سيتمكن الطالب من تسجيل الحضور من جهاز جديد عند مسح QR القادم."
+                    : confirmModal.kind === "archive"
+                      ? "ستُحفظ كافة بيانات الطلاب وسجلات الحضور التاريخية مع إخفاء المادة من قائمة المواد النشطة."
+                      : confirmModal.kind === "restore"
+                        ? "ستعود المادة إلى قائمة المواد النشطة."
+                        : "يتم الحذف النهائي فقط إذا لم يكن للمادة أي طلاب أو جلسات أو سجلات حضور."}
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmModal(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleConfirmAction}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {busy ? "جاري التنفيذ..." : "تأكيد"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

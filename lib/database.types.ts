@@ -41,6 +41,7 @@ export interface CourseEnrollmentRow {
   section_group: string | null;
   notes: string | null;
   enrolled_at: string;
+  removed_at: string | null;
 }
 
 export interface SessionRow {

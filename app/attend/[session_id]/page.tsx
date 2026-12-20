@@ -26,6 +26,7 @@ export default function StudentAttendPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [hasCheckedUrl, setHasCheckedUrl] = useState(false);
+  const [sessionUnavailableError, setSessionUnavailableError] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -47,8 +48,12 @@ export default function StudentAttendPage() {
 
     getSessionMetadata(session_id).then((res) => {
       if (res.error) {
+        if ("sessionUnavailable" in res && res.sessionUnavailable) {
+          setSessionUnavailableError(res.error);
+        }
         setErrorMsg(res.error);
       } else if (res.courseTitle) {
+        setSessionUnavailableError("");
         setCourseTitle(res.courseTitle);
       }
     });
@@ -183,6 +188,22 @@ export default function StudentAttendPage() {
     );
   }
 
+  if (sessionUnavailableError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+        <div
+          role="alert"
+          className="glass-panel p-6 sm:p-8 rounded-3xl text-center max-w-md w-full border-red-500/30 bg-red-500/10 space-y-4"
+        >
+          <h1 className="text-2xl font-heading font-bold text-red-600 dark:text-red-400">
+            تعذر فتح جلسة الحضور
+          </h1>
+          <p className="text-sm font-semibold leading-relaxed">{sessionUnavailableError}</p>
+        </div>
+      </div>
+    );
+  }
+
   const remainingCooldownSec = Math.max(
     0,
     Math.ceil((cooldownTime - nowMs) / 1000)
@@ -199,7 +220,10 @@ export default function StudentAttendPage() {
         </div>
 
         {errorMsg && (
-          <div className="bg-red-500/20 text-red-600 border border-red-500/30 p-3 rounded-xl text-sm mb-6 font-semibold">
+          <div
+            role="alert"
+            className="bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/30 p-3 rounded-xl text-sm mb-6 font-semibold"
+          >
             {errorMsg}
           </div>
         )}
@@ -207,10 +231,11 @@ export default function StudentAttendPage() {
         {!isCodeSaved ? (
           <form onSubmit={handleSaveCode} className="space-y-4">
             <div>
-              <label className="block mb-2 text-sm font-bold">
+              <label htmlFor="student-code-input" className="block mb-2 text-sm font-bold">
                 الكود الجامعي
               </label>
               <input
+                id="student-code-input"
                 type="text"
                 required
                 className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-center text-xl font-bold tracking-widest"

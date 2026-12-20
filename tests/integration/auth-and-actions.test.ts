@@ -40,7 +40,7 @@ const state = {
       created_at: string;
     }
   >(),
-  enrollments: new Array<{ course_id: string; student_id: string; instructor_id: string; notes: string | null }>(),
+  enrollments: new Array<{ course_id: string; student_id: string; instructor_id: string; notes: string | null; removed_at: string | null }>(),
   sessions: new Map<string, { id: string; course_id: string; instructor_id: string; is_active: boolean; opened_at?: string; closed_at?: string | null }>(),
   secrets: new Map<string, { session_id: string; instructor_id: string; secret_key: string }>(),
   attendance: new Array<{ id: string; session_id: string; course_id: string; student_id: string; instructor_id: string; status: string; attendance_source: string; manual_reason: string | null }>(),
@@ -115,13 +115,19 @@ vi.mock("@/lib/supabase/server", () => ({
             is_active: existing?.is_active ?? true,
             created_at: new Date().toISOString(),
           });
-          if (!state.enrollments.some((e) => e.course_id === course.id && e.student_id === id)) {
+          const existingEnroll = state.enrollments.find(
+            (e) => e.course_id === course.id && e.student_id === id
+          );
+          if (!existingEnroll) {
             state.enrollments.push({
               course_id: course.id,
               student_id: id,
               instructor_id: state.user.id,
               notes: null,
+              removed_at: null,
             });
+          } else {
+            existingEnroll.removed_at = null;
           }
         }
         return { data: stuList.length, error: null };

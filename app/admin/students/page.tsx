@@ -1,47 +1,57 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import * as XLSX from "xlsx";
+import { sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
   deleteStudentAction,
+  editStudentProfileAction,
+  fetchStudentsData,
+  removeStudentFromCourseAction,
   resetFingerprintAction,
+  toggleStudentActiveAction,
   updateStudentNotesAction,
   uploadStudentsAction,
-  fetchStudentsData,
+  type InstructorStudentItem,
 } from "./actions";
 
-type Student = {
-  id: string;
-  student_code: string;
-  name: string;
-  academic_year: string | null;
-  has_device_bound: boolean;
-  is_active: boolean;
-  notes: string | null;
-  created_at: string;
-};
-
 type Course = { id: string; title: string };
-
-type SortKey = "name" | "student_code" | "academic_year" | "created_at";
+type SortKey = "name" | "student_code" | "academic_year" | "course_title" | "created_at";
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState<Student[]>([]);
+  const [students, setStudents] = useState<InstructorStudentItem[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState("");
+  const [filterCourseId, setFilterCourseId] = useState("all");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState("");
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Sort & Search
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortAsc, setSortAsc] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Notes editing
-  const [editingNotes, setEditingNotes] = useState<string | null>(null);
+  // Course-scoped Notes editing (`studentId:courseId`)
+  const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const [notesValue, setNotesValue] = useState("");
 
-  // Loading
+  // Student profile editing modal
+  const [editingStudent, setEditingStudent] = useState<InstructorStudentItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCode, setEditCode] = useState("");
+  const [editYear, setEditYear] = useState("");
+
+  // Inline confirmation modal (no blocking confirm/alert)
+  const [confirmModal, setConfirmModal] = useState<
+    | { kind: "reset"; student: InstructorStudentItem }
+    | { kind: "remove_course"; student: InstructorStudentItem }
+    | { kind: "delete"; student: InstructorStudentItem }
+    | { kind: "toggle_global_active"; student: InstructorStudentItem }
+    | null
+  >(null);
+  const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadData = async () => {
@@ -56,22 +66,24 @@ export default function StudentsPage() {
     loadData();
   }, []);
 
-  // Filtered & Sorted students
   const filteredStudents = useMemo(() => {
     let result = [...students];
 
-    // Search filter
+    if (filterCourseId !== "all") {
+      result = result.filter((s) => s.course_id === filterCourseId);
+    }
+
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       result = result.filter(
         (s) =>
           s.name.toLowerCase().includes(q) ||
           s.student_code.toLowerCase().includes(q) ||
+          s.course_title.toLowerCase().includes(q) ||
           (s.academic_year && s.academic_year.toLowerCase().includes(q))
       );
     }
 
-    // Sort
     result.sort((a, b) => {
       const aVal = (a[sortKey] || "").toString().toLowerCase();
       const bVal = (b[sortKey] || "").toString().toLowerCase();
@@ -81,7 +93,7 @@ export default function StudentsPage() {
     });
 
     return result;
-  }, [students, searchQuery, sortKey, sortAsc]);
+  }, [students, filterCourseId, searchQuery, sortKey, sortAsc]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -92,7 +104,6 @@ export default function StudentsPage() {
     }
   };
 
-  // ── Excel Upload ──
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedCourse) {
@@ -102,6 +113,7 @@ export default function StudentsPage() {
 
     setIsUploading(true);
     setUploadMsg("");
+    setBanner(null);
     const reader = new FileReader();
     reader.onload = async (evt) => {
       try {
@@ -125,7 +137,7 @@ export default function StudentsPage() {
             serial_number: String(row["م"] || row["م."] || row["Serial"] || "").trim(),
             section_group: String(row["المجموعة/السكشن"] || row["المجموعة"] || "").trim(),
           }))
-          .filter((e) => e.student_code && e.student_code !== "undefined");
+          .filter((item) => item.student_code && item.student_code !== "undefined");
 
         const res = await uploadStudentsAction(selectedCourse, studentsData, enrollmentsData);
         if (res.error) {
@@ -139,23 +151,23 @@ export default function StudentsPage() {
         setUploadMsg("حدث خطأ أثناء معالجة الملف: " + message);
       } finally {
         setIsUploading(false);
-        // Reset input
         e.target.value = "";
       }
     };
     reader.readAsBinaryString(file);
   };
 
-  // ── Export to Excel ──
   const handleExport = () => {
     if (filteredStudents.length === 0) return;
     const exportData = filteredStudents.map((s, i) => ({
       "م": i + 1,
-      "الكود الجامعي": s.student_code,
-      "اسم الطالب": s.name,
-      "الفرقة": s.academic_year || "",
-      "الحالة": s.is_active ? "نشط" : "غير نشط",
-      "ملاحظات": s.notes || "",
+      "المادة": sanitizeSpreadsheetCell(s.course_title),
+      "الكود الجامعي": sanitizeSpreadsheetCell(s.student_code),
+      "اسم الطالب": sanitizeSpreadsheetCell(s.name),
+      "الفرقة": sanitizeSpreadsheetCell(s.academic_year || ""),
+      "المجموعة": sanitizeSpreadsheetCell(s.section_group || ""),
+      "الحالة": s.is_active ? "نشط" : "معطّل",
+      "ملاحظات": sanitizeSpreadsheetCell(s.notes || ""),
     }));
     const ws = XLSX.utils.json_to_sheet(exportData);
     const wb = XLSX.utils.book_new();
@@ -163,41 +175,129 @@ export default function StudentsPage() {
     XLSX.writeFile(wb, `hadarni_students_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  // ── Delete Student ──
-  const handleDelete = async (id: string, code: string, name: string) => {
-    if (!confirm(`هل أنت متأكد من حذف الطالب "${name}" (${code})؟ سيتم حذف جميع بيانات حضوره أيضاً.`)) return;
-    const res = await deleteStudentAction(id);
-    if (res.error) {
-      alert(res.error);
-    } else {
-      setStudents((prev) => prev.filter((s) => s.id !== id));
+  const handleSaveNotes = async (student: InstructorStudentItem) => {
+    if (busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await updateStudentNotesAction(student.id, notesValue, student.course_id);
+      if (res.error) {
+        setBanner({ type: "err", text: res.error });
+      } else {
+        setStudents((prev) =>
+          prev.map((row) =>
+            row.id === student.id && row.course_id === student.course_id
+              ? { ...row, notes: notesValue.trim() || null }
+              : row
+          )
+        );
+        setEditingNoteKey(null);
+        setBanner({
+          type: "ok",
+          text: `تم حفظ ملاحظة الطالب "${student.name}" لمادة "${student.course_title}".`,
+        });
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
-  // ── Reset Fingerprint ──
-  const handleReset = async (id: string, name: string) => {
-    if (!confirm(`هل تريد إعادة ضبط بصمة جهاز الطالب "${name}"؟ سيتمكن من التسجيل من جهاز جديد.`)) return;
-    const res = await resetFingerprintAction(id);
-    if (res.error) {
-      alert(res.error);
-    } else {
-      alert(res.message);
-      setStudents((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, has_device_bound: false } : s))
-      );
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStudent || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await editStudentProfileAction(editingStudent.id, {
+        name: editName,
+        student_code: editCode,
+        academic_year: editYear,
+      });
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setEditingStudent(null);
+      setBanner({ type: "ok", text: "تم تحديث بيانات الطالب بنجاح." });
+      await loadData();
+    } finally {
+      setBusy(false);
     }
   };
 
-  // ── Save Notes ──
-  const handleSaveNotes = async (id: string) => {
-    const res = await updateStudentNotesAction(id, notesValue);
-    if (res.error) {
-      alert(res.error);
-    } else {
+  const handleToggleActive = async (student: InstructorStudentItem) => {
+    if (busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await toggleStudentActiveAction(student.id, !student.is_active);
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
       setStudents((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, notes: notesValue } : s))
+        prev.map((row) =>
+          row.id === student.id ? { ...row, is_active: !student.is_active } : row
+        )
       );
-      setEditingNotes(null);
+      setBanner({
+        type: "ok",
+        text: student.is_active
+          ? `تم تعطيل الطالب "${student.name}".`
+          : `تم تفعيل الطالب "${student.name}".`,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExecuteConfirm = async () => {
+    if (!confirmModal || busy) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const { kind, student } = confirmModal;
+      if (kind === "reset") {
+        const res = await resetFingerprintAction(student.id);
+        if (res.error) {
+          setBanner({ type: "err", text: res.error });
+        } else {
+          setStudents((prev) =>
+            prev.map((s) => (s.id === student.id ? { ...s, has_device_bound: false } : s))
+          );
+          setBanner({ type: "ok", text: res.message || "تمت إعادة ضبط بصمة الجهاز." });
+        }
+      } else if (kind === "remove_course") {
+        const res = await removeStudentFromCourseAction(student.course_id, student.id);
+        if ("error" in res) {
+          setBanner({ type: "err", text: res.error });
+        } else {
+          setStudents((prev) =>
+            prev.filter(
+              (s) => !(s.id === student.id && s.course_id === student.course_id)
+            )
+          );
+          setBanner({
+            type: "ok",
+            text: res.softRemoved
+              ? `تمت إزالة قيد "${student.name}" من مادة "${student.course_title}" مع حفظ سجل الحضور التاريخي وبقاء قيده في موادك الأخرى.`
+              : `تمت إزالة قيد "${student.name}" من مادة "${student.course_title}" مع بقاء ملفه في موادك الأخرى.`,
+          });
+        }
+      } else if (kind === "toggle_global_active") {
+        await handleToggleActive(student);
+      } else if (kind === "delete") {
+        const res = await deleteStudentAction(student.id);
+        if (res.error) {
+          setBanner({ type: "err", text: res.error });
+        } else {
+          setStudents((prev) => prev.filter((s) => s.id !== student.id));
+          setBanner({ type: "ok", text: `تم حذف ملف الطالب "${student.name}" بنجاح.` });
+        }
+      }
+      setConfirmModal(null);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -208,10 +308,11 @@ export default function StudentsPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      {/* Page Header */}
       <div>
         <h1 className="text-3xl font-heading font-extrabold tracking-tight">إدارة الطلاب</h1>
-        <p className="mt-2 text-sm opacity-70">رفع الشيتات، استعراض وتصدير وإدارة بيانات الطلاب.</p>
+        <p className="mt-2 text-sm opacity-70">
+          رفع كشوف الطلاب، تصفية كل مادة، تعديل البيانات والملاحظات الخاصة بكل مقرر، وإدارة القيود بأمان.
+        </p>
       </div>
 
       {/* Upload Section */}
@@ -221,47 +322,100 @@ export default function StudentsPage() {
           اختر المادة ثم ارفع ملف Excel يحتوي على أعمدة: الكود الجامعي، اسم الطالب، الفرقة.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <select
-            className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm"
-            value={selectedCourse}
-            onChange={(e) => setSelectedCourse(e.target.value)}
-          >
-            <option value="">-- اختر المادة --</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-          <input
-            type="file"
-            accept=".xlsx, .xls, .csv"
-            onChange={handleFileUpload}
-            disabled={isUploading || !selectedCourse}
-            className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 text-sm disabled:opacity-50"
-          />
+          <div>
+            <label htmlFor="upload-course-select" className="sr-only">
+              المادة المستهدفة لرفع الكشف
+            </label>
+            <select
+              id="upload-course-select"
+              className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm"
+              value={selectedCourse}
+              onChange={(e) => setSelectedCourse(e.target.value)}
+            >
+              <option value="">-- اختر المادة --</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="upload-excel-input" className="sr-only">
+              ملف شيت الطلاب Excel
+            </label>
+            <input
+              id="upload-excel-input"
+              type="file"
+              accept=".xlsx, .xls, .csv"
+              onChange={handleFileUpload}
+              disabled={isUploading || !selectedCourse}
+              className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 text-sm disabled:opacity-50"
+            />
+          </div>
         </div>
         {isUploading && <p className="text-blue-500 font-bold text-sm">جاري رفع ومعالجة البيانات...</p>}
         {uploadMsg && (
-          <p className={`text-sm font-semibold ${uploadMsg.includes("خطأ") || uploadMsg.includes("فشل") ? "text-red-500" : "text-green-500"}`}>
+          <p
+            role="alert"
+            className={`text-sm font-semibold ${
+              uploadMsg.includes("خطأ") || uploadMsg.includes("فشل") || uploadMsg.includes("غير صالح")
+                ? "text-red-500"
+                : "text-emerald-600 dark:text-emerald-400"
+            }`}
+          >
             {uploadMsg}
           </p>
         )}
       </div>
 
-      {/* Toolbar: Search + Export */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+      {banner && (
+        <div
+          role="alert"
+          className={`p-4 rounded-2xl border text-sm font-bold ${
+            banner.type === "ok"
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      {/* Toolbar: Search + Course Filter + Export */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+        <label htmlFor="students-search-input" className="sr-only">
+          بحث في الطلاب
+        </label>
         <input
-          type="text"
-          placeholder="بحث بالاسم أو الكود أو الفرقة..."
+          id="students-search-input"
+          type="search"
+          placeholder="بحث بالاسم أو الكود أو المادة أو الفرقة..."
           className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
+        <label htmlFor="students-course-filter" className="sr-only">
+          تصفية حسب المادة
+        </label>
+        <select
+          id="students-course-filter"
+          value={filterCourseId}
+          onChange={(e) => setFilterCourseId(e.target.value)}
+          className="bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm font-semibold"
+        >
+          <option value="all">جميع المواد ({courses.length})</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
         <button
+          type="button"
           onClick={handleExport}
           disabled={filteredStudents.length === 0}
-          className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-6 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap"
+          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap"
         >
           تصدير Excel ({filteredStudents.length})
         </button>
@@ -277,13 +431,13 @@ export default function StudentsPage() {
           <table className="w-full text-sm text-right">
             <thead className="text-xs uppercase bg-black/5 dark:bg-white/5">
               <tr>
-                <th className="px-4 py-3 w-12">#</th>
+                <th className="px-4 py-3 w-10">#</th>
                 <th
                   className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("student_code")}
                 >
                   <SortIcon field="student_code" />
-                  الكود الجامعي
+                  الكود
                 </th>
                 <th
                   className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
@@ -294,102 +448,160 @@ export default function StudentsPage() {
                 </th>
                 <th
                   className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
+                  onClick={() => handleSort("course_title")}
+                >
+                  <SortIcon field="course_title" />
+                  المادة
+                </th>
+                <th
+                  className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("academic_year")}
                 >
                   <SortIcon field="academic_year" />
                   الفرقة
                 </th>
-                <th className="px-4 py-3">بصمة الجهاز</th>
-                <th className="px-4 py-3">ملاحظات</th>
+                <th className="px-4 py-3">الحالة العامة / البصمة</th>
+                <th className="px-4 py-3">ملاحظات المادة</th>
                 <th className="px-4 py-3 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody>
-              {filteredStudents.map((s, idx) => (
-                <tr
-                  key={s.id}
-                  className="border-b border-black/5 dark:border-white/5 last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
-                >
-                  <td className="px-4 py-3 opacity-50 text-xs">{idx + 1}</td>
-                  <td className="px-4 py-3 font-mono font-bold">{s.student_code}</td>
-                  <td className="px-4 py-3 font-semibold">{s.name}</td>
-                  <td className="px-4 py-3">{s.academic_year || "-"}</td>
-                  <td className="px-4 py-3">
-                    {s.has_device_bound ? (
-                      <span className="bg-green-500/10 text-green-600 px-2 py-1 rounded-md text-xs font-bold">
-                        مسجل
-                      </span>
-                    ) : (
-                      <span className="bg-gray-500/10 text-gray-500 px-2 py-1 rounded-md text-xs font-bold">
-                        غير مسجل
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 max-w-[200px]">
-                    {editingNotes === s.id ? (
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg px-2 py-1 text-xs"
-                          value={notesValue}
-                          onChange={(e) => setNotesValue(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleSaveNotes(s.id)}
-                          autoFocus
-                        />
-                        <button
-                          onClick={() => handleSaveNotes(s.id)}
-                          className="text-green-600 text-xs font-bold hover:underline"
-                        >
-                          حفظ
-                        </button>
-                        <button
-                          onClick={() => setEditingNotes(null)}
-                          className="text-red-500 text-xs font-bold hover:underline"
-                        >
-                          إلغاء
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        className="cursor-pointer hover:text-blue-500 text-xs block truncate"
-                        title={s.notes || "اضغط لإضافة ملاحظة"}
-                        onClick={() => {
-                          setEditingNotes(s.id);
-                          setNotesValue(s.notes || "");
-                        }}
+              {filteredStudents.map((s, idx) => {
+                const rowKey = `${s.id}:${s.course_id}`;
+                return (
+                  <tr
+                    key={rowKey}
+                    className="border-b border-black/5 dark:border-white/5 last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
+                  >
+                    <td className="px-4 py-3 opacity-50 text-xs">{idx + 1}</td>
+                    <td className="px-4 py-3 font-mono font-bold">{s.student_code}</td>
+                    <td className="px-4 py-3 font-semibold">{s.name}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <Link
+                        href={`/admin/courses/${s.course_id}`}
+                        className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
                       >
-                        {s.notes || <span className="opacity-40 italic">إضافة ملاحظة...</span>}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-center gap-2">
-                      {s.has_device_bound && (
+                        {s.course_title}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-xs">{s.academic_year || "—"}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
-                          onClick={() => handleReset(s.id, s.name)}
-                          className="bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 px-3 py-1.5 rounded-lg text-xs font-bold transition"
-                          title="إعادة ضبط بصمة الجهاز"
+                          type="button"
+                          disabled={busy}
+                          title="الحالة العامة للطالب عبر جميع المواد"
+                          onClick={() =>
+                            setConfirmModal({ kind: "toggle_global_active", student: s })
+                          }
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold transition ${
+                            s.is_active
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-red-500/15 text-red-600 dark:text-red-400"
+                          }`}
                         >
-                          ريست
+                          {s.is_active ? "نشط" : "معطّل عام"}
+                        </button>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-xs font-bold ${
+                            s.has_device_bound
+                              ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                              : "bg-gray-500/10 text-gray-500"
+                          }`}
+                        >
+                          {s.has_device_bound ? "بصمة مربوطة" : "بلا بصمة"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 max-w-[210px]">
+                      {editingNoteKey === rowKey ? (
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg px-2 py-1 text-xs"
+                            value={notesValue}
+                            maxLength={500}
+                            onChange={(e) => setNotesValue(e.target.value)}
+                            onKeyDown={(e) => e.key === "Enter" && handleSaveNotes(s)}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveNotes(s)}
+                            className="text-emerald-600 text-xs font-bold hover:underline"
+                          >
+                            حفظ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteKey(null)}
+                            className="text-red-500 text-xs font-bold hover:underline"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-right hover:text-blue-500 text-xs block truncate max-w-full"
+                          title={s.notes || "اضغط لإضافة ملاحظة خاصة بهذه المادة"}
+                          onClick={() => {
+                            setEditingNoteKey(rowKey);
+                            setNotesValue(s.notes || "");
+                          }}
+                        >
+                          {s.notes || <span className="opacity-45 italic">إضافة ملاحظة...</span>}
                         </button>
                       )}
-                      <button
-                        onClick={() => handleDelete(s.id, s.student_code, s.name)}
-                        className="bg-red-500/10 text-red-600 hover:bg-red-500/20 px-3 py-1.5 rounded-lg text-xs font-bold transition"
-                        title="حذف الطالب"
-                      >
-                        حذف
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStudent(s);
+                            setEditName(s.name);
+                            setEditCode(s.student_code);
+                            setEditYear(s.academic_year ?? "");
+                          }}
+                          className="bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                        >
+                          تعديل
+                        </button>
+                        {s.has_device_bound && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmModal({ kind: "reset", student: s })}
+                            className="bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                          >
+                            ريست
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmModal({ kind: "remove_course", student: s })}
+                          className="bg-orange-500/10 text-orange-700 dark:text-orange-300 hover:bg-orange-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                        >
+                          إزالة من المادة
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmModal({ kind: "delete", student: s })}
+                          className="bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
 
               {!loading && filteredStudents.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center opacity-50">
-                    {searchQuery
-                      ? "لا توجد نتائج مطابقة للبحث."
+                  <td colSpan={8} className="px-6 py-12 text-center opacity-50">
+                    {searchQuery || filterCourseId !== "all"
+                      ? "لا توجد نتائج مطابقة للبحث أو التصفية."
                       : "لا يوجد طلاب مسجلين حتى الآن. ارفع شيت Excel لإضافة طلاب."}
                   </td>
                 </tr>
@@ -399,13 +611,143 @@ export default function StudentsPage() {
         )}
       </div>
 
-      {/* Summary */}
       {!loading && students.length > 0 && (
         <div className="text-sm opacity-60 text-center">
-          إجمالي الطلاب: <span className="font-bold">{students.length}</span>
-          {searchQuery && (
-            <span> | نتائج البحث: <span className="font-bold">{filteredStudents.length}</span></span>
+          إجمالي القيود: <span className="font-bold">{students.length}</span>
+          {(searchQuery || filterCourseId !== "all") && (
+            <span>
+              {" "}
+              | المعروض: <span className="font-bold">{filteredStudents.length}</span>
+            </span>
           )}
+        </div>
+      )}
+
+      {/* Edit Student Profile Modal */}
+      {editingStudent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <form
+            onSubmit={handleSaveProfile}
+            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
+          >
+            <h3 className="text-lg font-extrabold">تعديل بيانات الطالب</h3>
+            <div className="space-y-2">
+              <label htmlFor="modal-stu-name" className="block text-xs font-bold">
+                اسم الطالب
+              </label>
+              <input
+                id="modal-stu-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="modal-stu-code" className="block text-xs font-bold">
+                الكود الجامعي
+              </label>
+              <input
+                id="modal-stu-code"
+                type="text"
+                required
+                minLength={2}
+                maxLength={50}
+                value={editCode}
+                onChange={(e) => setEditCode(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-mono"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="modal-stu-year" className="block text-xs font-bold">
+                الفرقة الدراسية (اختياري)
+              </label>
+              <input
+                id="modal-stu-year"
+                type="text"
+                maxLength={50}
+                value={editYear}
+                onChange={(e) => setEditYear(e.target.value)}
+                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingStudent(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {busy ? "جاري الحفظ..." : "حفظ"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirmation Modal */}
+      {confirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
+            <h3 className="text-lg font-extrabold">
+              {confirmModal.kind === "reset"
+                ? `إعادة ضبط بصمة "${confirmModal.student.name}"`
+                : confirmModal.kind === "remove_course"
+                  ? `إزالة "${confirmModal.student.name}" من "${confirmModal.student.course_title}"`
+                  : confirmModal.kind === "toggle_global_active"
+                    ? confirmModal.student.is_active
+                      ? `تعطيل ملف "${confirmModal.student.name}" العام`
+                      : `إعادة تفعيل ملف "${confirmModal.student.name}" العام`
+                    : `حذف ملف "${confirmModal.student.name}" نهائياً`}
+            </h3>
+            <p className="text-sm opacity-80 leading-relaxed">
+              {confirmModal.kind === "reset"
+                ? "سيتمكن الطالب من التسجيل من جهاز جديد عند مسح رمز QR القادم."
+                : confirmModal.kind === "remove_course"
+                  ? "سيتم إلغاء قيد الطالب من هذه المادة فقط مع بقاء ملفه وقيده وحالته العامة في بقية المواد. إذا وُجدت له سجلات حضور تاريخية في هذه المادة فسيتم حفظها وأرشفة قيده فيها دون التأثير على أي مادة أخرى."
+                  : confirmModal.kind === "toggle_global_active"
+                    ? confirmModal.student.is_active
+                      ? `تحذير: هذا الإجراء يعطّل حساب الطالب العام عبر جميع موادك الدراسية وليس هذه المادة فقط. إذا كنت تريد إزالته من مادة "${confirmModal.student.course_title}" فقط دون التأثير على باقي المواد، اختر «إزالة من المادة».`
+                      : "سيعيد هذا الإجراء تفعيل الطالب عبر جميع موادك الدراسية المقيد بها."
+                    : "سيتم حذف ملف الطالب إذا لم يكن له أي سجل حضور تاريخي. في حال وجود حضور سابق، سيحفظ النظام السجلات ويرفض الحذف."}
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmModal(null)}
+                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleExecuteConfirm}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+              >
+                {busy ? "جاري التنفيذ..." : "تأكيد"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

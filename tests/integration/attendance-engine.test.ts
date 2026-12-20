@@ -72,7 +72,7 @@ const dbState = {
       device_fingerprint: string | null;
     }
   >(),
-  enrollments: new Array<{ course_id: string; student_id: string; instructor_id: string }>(),
+  enrollments: new Array<{ course_id: string; student_id: string; instructor_id: string; removed_at: string | null }>(),
   attendance: new Array<{ id: string; session_id: string; student_id: string; instructor_id: string }>(),
   challenges: new Map<
     string,
@@ -268,7 +268,8 @@ vi.mock("@/lib/supabase/admin", () => ({
           (e) =>
             e.course_id === sess.course_id &&
             e.student_id === stu.id &&
-            e.instructor_id === sess.instructor_id
+            e.instructor_id === sess.instructor_id &&
+            e.removed_at === null
         );
         if (!enrolled) return { data: "NOT_ENROLLED", error: null };
         if (stu.device_fingerprint && stu.device_fingerprint !== args.p_device_hash) {
@@ -342,6 +343,9 @@ vi.mock("@/lib/supabase/admin", () => ({
             },
           }));
           return applyFilters(rows);
+        }
+        if (table === "instructors") {
+          return applyFilters(Array.from(dbState.instructors.values()));
         }
         if (table === "session_secrets") {
           return applyFilters(Array.from(dbState.secrets.values()));
@@ -506,8 +510,8 @@ describe("Attendance Engine Security & Remediation (R2)", () => {
       device_fingerprint: null,
     });
     dbState.enrollments.push(
-      { course_id: COURSE_A, student_id: STUDENT_1, instructor_id: INSTRUCTOR_A },
-      { course_id: COURSE_A, student_id: STUDENT_2, instructor_id: INSTRUCTOR_A }
+      { course_id: COURSE_A, student_id: STUDENT_1, instructor_id: INSTRUCTOR_A, removed_at: null },
+      { course_id: COURSE_A, student_id: STUDENT_2, instructor_id: INSTRUCTOR_A, removed_at: null }
     );
   });
 
