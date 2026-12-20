@@ -116,6 +116,7 @@ export async function startSessionAction(courseId: string) {
 
   if (rpcError || !session?.id) {
     const errMsg = rpcError?.message ?? "";
+    console.error("[startSessionAction] Atomic RPC rejected:", errMsg || "NO_SESSION_RETURNED");
     if (errMsg.includes("ACTIVE_SESSION_ALREADY_EXISTS")) {
       return { error: "توجد جلسة حضور نشطة حالياً؛ يرجى إغلاقها قبل بدء جلسة جديدة." };
     }
@@ -128,7 +129,6 @@ export async function startSessionAction(courseId: string) {
     if (errMsg.includes("UNAUTHORIZED_INSTRUCTOR")) {
       return { error: "غير مصرح لك. يرجى تسجيل الدخول." };
     }
-    console.error("[startSessionAction] Atomic RPC failed:", rpcError?.message);
     return { error: "حدث خطأ أثناء بدء الجلسة." };
   }
 
