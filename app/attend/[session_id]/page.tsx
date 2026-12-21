@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import {
+  checkFirstEnrollmentStatusAction,
   getSessionMetadata,
   getSessionOptions,
   registerStudentWebAuthnAction,
@@ -37,7 +38,9 @@ export default function StudentAttendPage() {
   const [cooldownTime, setCooldownTime] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [qrToken, setQrToken] = useState<string | null>(null);
+  const qrTokenRef = useRef<string | null>(null);
   const [hasContinuation, setHasContinuation] = useState(false);
+  const hasContinuationRef = useRef(false);
   const [requiresQrRescan, setRequiresQrRescan] = useState(false);
   const [hasCheckedUrl, setHasCheckedUrl] = useState(false);
   const [sessionUnavailableError, setSessionUnavailableError] = useState("");
@@ -64,6 +67,7 @@ export default function StudentAttendPage() {
     type: "ok" | "err";
     text: string;
   } | null>(null);
+  const [enrollmentSuccessNotice, setEnrollmentSuccessNotice] = useState("");
 
   const [requiresRecoveryAuth, setRequiresRecoveryAuth] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
@@ -82,8 +86,10 @@ export default function StudentAttendPage() {
     const params = new URLSearchParams(window.location.search);
     const qt = params.get("qt")?.trim() ?? "";
     if (qt) {
+      qrTokenRef.current = qt;
       setQrToken(qt);
     } else {
+      qrTokenRef.current = null;
       setQrToken(null);
       setErrorMsg("يرجى مسح رمز QR الظاهر على شاشة المحاضر.");
     }
@@ -120,9 +126,9 @@ export default function StudentAttendPage() {
       if (!trimmed || !hasCheckedUrl) return;
 
       // After valid admission, use continuation authorization rather than retrying stale URL `qt`
-      const tokenToSend = hasContinuation ? null : qrToken;
+      const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
 
-      if (!tokenToSend && !hasContinuation) {
+      if (!tokenToSend && !hasContinuationRef.current) {
         setOptions([]);
         setChallengeId("");
         setTiming(null);
@@ -144,6 +150,7 @@ export default function StudentAttendPage() {
       }
 
       if ("continuationExpiresAtMs" in res && res.continuationExpiresAtMs) {
+        hasContinuationRef.current = true;
         setHasContinuation(true);
         setRequiresQrRescan(false);
       }
@@ -160,6 +167,7 @@ export default function StudentAttendPage() {
       }
 
       if ("requiresQrRescan" in res && res.requiresQrRescan) {
+        hasContinuationRef.current = false;
         setHasContinuation(false);
         setRequiresQrRescan(true);
         setOptions([]);
@@ -222,6 +230,7 @@ export default function StudentAttendPage() {
         setTiming(null);
         setWebAuthnAuthOptions(null);
         setUnsupportedFallbackNotice(false);
+        setEnrollmentStatus("approved");
         setEnrollmentFeedback(null);
         setWebAuthnRegOptions(res.webauthnRegistrationOptions);
         if (res.courseTitle) setCourseTitle(res.courseTitle);
@@ -248,7 +257,7 @@ export default function StudentAttendPage() {
         if (res.courseTitle) setCourseTitle(res.courseTitle);
       }
     },
-    [session_id, qrToken, hasContinuation, hasCheckedUrl]
+    [session_id, hasCheckedUrl]
   );
 
   // Initial load on code save
@@ -257,7 +266,7 @@ export default function StudentAttendPage() {
     fetchOptions(studentCode);
   }, [hasCheckedUrl, isCodeSaved, studentCode, success, fetchOptions]);
 
-  // Poll cleanly while waiting on instructor first-enrollment approval
+  // Lightweight poll while waiting on instructor first-enrollment approval
   useEffect(() => {
     if (
       !hasCheckedUrl ||
@@ -271,17 +280,66 @@ export default function StudentAttendPage() {
       return;
     }
 
-    const timer = setInterval(() => {
-      if (!isPausedForInteractionRef.current) {
-        fetchOptions(studentCode);
-      }
-    }, 5000);
+    let cancelled = false;
+    const pollApprovalStatus = async () => {
+      if (cancelled || isPausedForInteractionRef.current) return;
+      const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
+      const res = await checkFirstEnrollmentStatusAction(
+        session_id,
+        studentCode,
+        tokenToSend
+      );
+      if (cancelled) return;
 
-    return () => clearInterval(timer);
+      if (!res.ok) {
+        if (res.requiresQrRescan) {
+          hasContinuationRef.current = false;
+          setHasContinuation(false);
+          setRequiresQrRescan(true);
+          setRequiresFirstEnrollmentApproval(false);
+        }
+        setEnrollmentFeedback({ type: "err", text: res.error });
+        return;
+      }
+
+      if (res.continuationExpiresAtMs) {
+        hasContinuationRef.current = true;
+        setHasContinuation(true);
+        setRequiresQrRescan(false);
+      }
+
+      if (res.requiresRecoveryAuthorization) {
+        await fetchOptions(studentCode);
+        return;
+      }
+
+      if (res.status === "approved" || res.recoveryApproved || res.hasActiveCredential) {
+        setEnrollmentStatus("approved");
+        setEnrollmentFeedback({
+          type: "ok",
+          text: "تمت موافقة المحاضر! جاري تجهيز خطوة ربط الجهاز...",
+        });
+        await fetchOptions(studentCode);
+        return;
+      }
+
+      if (res.status === "rejected" || res.status === "expired") {
+        setEnrollmentStatus(res.status);
+        setEnrollmentFeedback(null);
+      }
+    };
+
+    const timer = setInterval(pollApprovalStatus, 2500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [
     hasCheckedUrl,
     isCodeSaved,
     studentCode,
+    session_id,
     success,
     requiresFirstEnrollmentApproval,
     enrollmentStatus,
@@ -347,6 +405,8 @@ export default function StudentAttendPage() {
     if (!trimmed) return;
     setStudentCode(trimmed);
     setErrorMsg("");
+    setEnrollmentSuccessNotice("");
+    hasContinuationRef.current = false;
     setHasContinuation(false);
     setRequiresQrRescan(false);
     localStorage.setItem("hadarni_student_code", trimmed);
@@ -355,14 +415,15 @@ export default function StudentAttendPage() {
 
   const handleRequestFirstEnrollmentApproval = async () => {
     if (enrollmentBusy) return;
-    const tokenToSend = hasContinuation ? null : qrToken;
-    if (!tokenToSend && !hasContinuation) {
+    const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
+    if (!tokenToSend && !hasContinuationRef.current) {
       setErrorMsg("يرجى إعادة مسح رمز QR الظاهر على الشاشة أولاً.");
       return;
     }
 
     setEnrollmentBusy(true);
     setEnrollmentFeedback(null);
+    setEnrollmentSuccessNotice("");
     setErrorMsg("");
     try {
       const res = await requestFirstEnrollmentApprovalAction(
@@ -372,6 +433,7 @@ export default function StudentAttendPage() {
       );
       if ("error" in res) {
         if (res.requiresQrRescan) {
+          hasContinuationRef.current = false;
           setHasContinuation(false);
           setRequiresQrRescan(true);
         }
@@ -381,6 +443,7 @@ export default function StudentAttendPage() {
         }
         return;
       }
+      hasContinuationRef.current = true;
       setHasContinuation(true);
       setEnrollmentStatus(res.status);
       setEnrollmentFeedback({ type: "ok", text: res.message });
@@ -394,8 +457,8 @@ export default function StudentAttendPage() {
 
   const handleRegisterDeviceWebAuthn = async () => {
     if (!webAuthnRegOptions || webAuthnRegistering) return;
-    const tokenToSend = hasContinuation ? null : qrToken;
-    if (!tokenToSend && !hasContinuation) {
+    const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
+    if (!tokenToSend && !hasContinuationRef.current) {
       setRequiresQrRescan(true);
       setErrorMsg("يرجى إعادة مسح رمز QR الظاهر على الشاشة.");
       return;
@@ -404,6 +467,7 @@ export default function StudentAttendPage() {
     setWebAuthnRegistering(true);
     isPausedForInteractionRef.current = true;
     setErrorMsg("");
+    setEnrollmentSuccessNotice("");
     try {
       const attestation = await performWebAuthnRegistration(webAuthnRegOptions);
       const res = await registerStudentWebAuthnAction(
@@ -416,6 +480,7 @@ export default function StudentAttendPage() {
       if ("error" in res) {
         setErrorMsg(res.error);
         if (res.requiresQrRescan) {
+          hasContinuationRef.current = false;
           setHasContinuation(false);
           setRequiresQrRescan(true);
           return;
@@ -429,11 +494,23 @@ export default function StudentAttendPage() {
         return;
       }
       setWebAuthnRegOptions(null);
+      setEnrollmentStatus("consumed");
+      setEnrollmentSuccessNotice(
+        "تم تسجيل مفتاح الجهاز بنجاح! اختر رمز التحضور الظاهر على الشاشة لإكمال الحضور."
+      );
       await fetchOptions(studentCode, { forceRefresh: true });
     } catch (err) {
       const errName = err instanceof Error ? err.name : "";
       if (errName === "NotAllowedError") {
-        setErrorMsg("تم إلغاء التحقق من البصمة أو قفل الشاشة. يرجى المحاولة مرة أخرى لربط الجهاز.");
+        setErrorMsg(
+          "تم إلغاء التحقق من البصمة أو انتهت نافذة التوثيق. يمكنك الضغط على الزر لإعادة المحاولة."
+        );
+      } else if (errName === "InvalidStateError") {
+        setErrorMsg("يوجد مفتاح مسجل مسبقاً لهذا الحساب على هذا الجهاز.");
+      } else if (errName === "SecurityError") {
+        setErrorMsg("خطأ في نطاق الأمان (Origin / RP ID). تأكد من فتح الرابط الرسمي للموقع.");
+      } else if (errName === "NotSupportedError") {
+        setErrorMsg("المتصفح أو الجهاز لا يدعم إنشاء مفتاح WebAuthn بالخصائص المطلوبة.");
       } else {
         setErrorMsg("تعذر تسجيل مفتاح الجهاز. تأكد من تفعيل قفل الشاشة أو البصمة في المتصفح.");
       }
@@ -649,6 +726,7 @@ export default function StudentAttendPage() {
               <button
                 onClick={() => {
                   setIsCodeSaved(false);
+                  hasContinuationRef.current = false;
                   setHasContinuation(false);
                   setRequiresQrRescan(false);
                   setOptions([]);
@@ -664,6 +742,7 @@ export default function StudentAttendPage() {
                   setShowRecoveryForm(false);
                   setRecoveryFeedback(null);
                   setEnrollmentFeedback(null);
+                  setEnrollmentSuccessNotice("");
                   setErrorMsg("");
                 }}
                 className="text-red-500 underline text-xs"
@@ -688,8 +767,22 @@ export default function StudentAttendPage() {
                   لحماية حسابك ومنع تسجيل أي هاتف بالإنابة عنك، يتطلب ربط جهازك لأول مرة موافقة مباشرة من محاضر المادة لهذه الجلسة.
                 </p>
                 {enrollmentStatus === "pending" && (
-                  <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-bold text-blue-700 dark:text-blue-300">
-                    تم إرسال طلبك للمحاضر وبانتظار الاعتماد... سيتم تحديث الشاشة تلقائياً فور الموافقة.
+                  <div className="space-y-2">
+                    <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-bold text-blue-700 dark:text-blue-300">
+                      طلب تسجيل جهازك قيد انتظار موافقة المحاضر... سيتم تحديث الشاشة تلقائياً فور الاعتماد دون الحاجة لإعادة مسح QR.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => fetchOptions(studentCode)}
+                      className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      تحديث الحالة الآن
+                    </button>
+                  </div>
+                )}
+                {enrollmentStatus === "approved" && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    تمت موافقة المحاضر! جاري تجهيز تحدي ربط الجهاز...
                   </div>
                 )}
                 {enrollmentStatus === "rejected" && (
@@ -714,7 +807,7 @@ export default function StudentAttendPage() {
                     {enrollmentFeedback.text}
                   </div>
                 )}
-                {enrollmentStatus !== "pending" && (
+                {enrollmentStatus !== "pending" && enrollmentStatus !== "approved" && (
                   <button
                     type="button"
                     disabled={enrollmentBusy}
@@ -729,6 +822,9 @@ export default function StudentAttendPage() {
               </div>
             ) : webAuthnRegOptions ? (
               <div className="space-y-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 text-center">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                  تمت موافقة المحاضر — جاهز لتسجيل الجهاز
+                </div>
                 <h2 className="text-base font-extrabold text-blue-600 dark:text-blue-300">
                   توثيق وربط الجهاز (مرة واحدة)
                 </h2>
@@ -744,11 +840,19 @@ export default function StudentAttendPage() {
                   onClick={handleRegisterDeviceWebAuthn}
                   className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
                 >
-                  {webAuthnRegistering ? "جاري ربط الجهاز..." : "ربط هذا الجهاز والمتابعة"}
+                  {webAuthnRegistering ? "جاري تسجيل مفتاح الجهاز..." : "ربط هذا الجهاز والمتابعة"}
                 </button>
               </div>
             ) : options.length > 0 ? (
               <div className="space-y-4">
+                {enrollmentSuccessNotice && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                  >
+                    {enrollmentSuccessNotice}
+                  </div>
+                )}
                 {unsupportedFallbackNotice && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
                     متصفحك الحالي لا يدعم التوثيق البيومتري للأجهزة (WebAuthn). سيعمل التحقق عبر رمز QR وربط المتصفح، ولحماية أعلى يُنصح باستخدام Chrome أو Safari.

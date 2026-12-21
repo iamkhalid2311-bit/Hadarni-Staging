@@ -995,12 +995,12 @@ export async function decideFirstEnrollmentRequestAction(
 
   const row = Array.isArray(data) ? data[0] : data;
   const rawOutcome = String(row?.outcome ?? "");
-  const outcome: "APPROVED" | "REJECTED" | "EXPIRED" =
-    rawOutcome === "REJECTED"
-      ? "REJECTED"
-      : rawOutcome === "EXPIRED"
-        ? "EXPIRED"
-        : "APPROVED";
+  if (!row || (rawOutcome !== "APPROVED" && rawOutcome !== "REJECTED" && rawOutcome !== "EXPIRED")) {
+    console.error("[decideFirstEnrollmentRequestAction] Unexpected RPC response:", data);
+    return { error: "لم يرجع الخادم تأكيد حالة الطلب. يرجى تحديث القائمة والتحقق." };
+  }
+
+  const outcome: "APPROVED" | "REJECTED" | "EXPIRED" = rawOutcome;
 
   revalidatePath("/admin/security");
   revalidatePath("/admin/attendance");

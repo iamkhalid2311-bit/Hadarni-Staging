@@ -16,6 +16,7 @@ import {
 import {
   decideFirstEnrollmentRequestAction,
   decideRecoveryRequestAction,
+  getInstructorEnrollmentRequestsAction,
   getInstructorSecurityDashboardAction,
   getSessionSecurityReportAction,
   getStudentTrustHistoryAction,
@@ -174,6 +175,10 @@ export function SecurityDashboardPanel({
   const [verificationNote, setVerificationNote] = useState("");
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [enrollmentDecisionBusyId, setEnrollmentDecisionBusyId] = useState<string | null>(null);
+  const [enrollmentInlineFeedback, setEnrollmentInlineFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   // Student trust history modal
   const [trustDetail, setTrustDetail] = useState<StudentTrustHistoryDetail | null>(null);
@@ -202,6 +207,33 @@ export function SecurityDashboardPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  // Auto-refresh enrollment tab while open requests are pending or waiting for student registration
+  useEffect(() => {
+    if (tab !== "enrollment") return;
+    const hasOpen = data.enrollmentRequests.some(
+      (r) => r.status === "pending" || r.status === "approved"
+    );
+    if (!hasOpen) return;
+
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      if (cancelled || enrollmentDecisionBusyId) return;
+      const res = await getInstructorEnrollmentRequestsAction();
+      if (!cancelled && res.ok) {
+        const pendingCount = res.requests.filter((r) => r.status === "pending").length;
+        setData((prev) => ({
+          ...prev,
+          enrollmentRequests: res.requests,
+          metrics: { ...prev.metrics, pendingEnrollments: pendingCount },
+        }));
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [tab, data.enrollmentRequests, enrollmentDecisionBusyId]);
 
   const loadSessionReport = async (sessId: string) => {
     if (!sessId) return;
@@ -256,22 +288,64 @@ export function SecurityDashboardPanel({
     if (enrollmentDecisionBusyId) return;
     setEnrollmentDecisionBusyId(requestId);
     setBanner(null);
+    setEnrollmentInlineFeedback(null);
     try {
       const res = await decideFirstEnrollmentRequestAction(requestId, decision);
       if ("error" in res) {
         setBanner({ type: "err", text: res.error });
+        setEnrollmentInlineFeedback({ type: "err", text: res.error });
         return;
       }
-      setBanner({
-        type: "ok",
-        text:
-          res.outcome === "APPROVED"
-            ? "تمت الموافقة على طلب التسجيل الأول بنجاح (متاح لمدة 3 دقائق)."
-            : res.outcome === "EXPIRED"
-              ? "انتهت مهلة الطلب قبل الاعتماد."
-              : "تم رفض طلب التسجيل الأول وتوثيق القرار في سجل التدقيق.",
+
+      const nextStatus =
+        res.outcome === "APPROVED"
+          ? ("approved" as const)
+          : res.outcome === "EXPIRED"
+            ? ("expired" as const)
+            : ("rejected" as const);
+
+      setData((prev) => {
+        const updated = prev.enrollmentRequests.map((item) =>
+          item.id === requestId
+            ? {
+                ...item,
+                status: nextStatus,
+                expires_at: res.expiresAt ?? item.expires_at,
+                reviewed_at: new Date().toISOString(),
+              }
+            : item
+        );
+        return {
+          ...prev,
+          enrollmentRequests: updated,
+          metrics: {
+            ...prev.metrics,
+            pendingEnrollments: updated.filter((r) => r.status === "pending").length,
+          },
+        };
       });
-      await reloadDashboard();
+
+      const okMsg =
+        res.outcome === "APPROVED"
+          ? "تمت الموافقة — بانتظار إتمام الطالب لتسجيل الجهاز (متاح لمدة 3 دقائق)."
+          : res.outcome === "EXPIRED"
+            ? "انتهت مهلة الطلب قبل الاعتماد."
+            : "تم رفض طلب التسجيل الأول وتوثيق القرار في سجل التدقيق.";
+
+      setBanner({ type: "ok", text: okMsg });
+      setEnrollmentInlineFeedback({ type: "ok", text: okMsg });
+
+      const fresh = await getInstructorEnrollmentRequestsAction();
+      if (fresh.ok) {
+        setData((prev) => ({
+          ...prev,
+          enrollmentRequests: fresh.requests,
+          metrics: {
+            ...prev.metrics,
+            pendingEnrollments: fresh.requests.filter((r) => r.status === "pending").length,
+          },
+        }));
+      }
     } finally {
       setEnrollmentDecisionBusyId(null);
     }
@@ -835,6 +909,18 @@ export function SecurityDashboardPanel({
       {/* TAB 2B: FIRST WEBAUTHN ENROLLMENT APPROVAL REQUESTS */}
       {tab === "enrollment" && (
         <section className="space-y-4">
+          {enrollmentInlineFeedback && (
+            <div
+              role="alert"
+              className={`p-4 rounded-2xl border text-sm font-bold ${
+                enrollmentInlineFeedback.type === "ok"
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
+              }`}
+            >
+              {enrollmentInlineFeedback.text}
+            </div>
+          )}
           {data.enrollmentRequests.length === 0 ? (
             <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
               لا توجد طلبات تسجيل أولى لأجهزة الطلاب حالياً.
@@ -855,17 +941,19 @@ export function SecurityDashboardPanel({
                       className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                         req.status === "pending"
                           ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                          : req.status === "approved" || req.status === "consumed"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-red-500/15 text-red-600 dark:text-red-300"
+                          : req.status === "approved"
+                            ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                            : req.status === "consumed"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-red-500/15 text-red-600 dark:text-red-300"
                       }`}
                     >
                       {req.status === "pending"
                         ? "بانتظار موافقة المحاضر"
                         : req.status === "approved"
-                          ? "موافق عليه (بانتظار إتمام الربط)"
+                          ? "تمت الموافقة — بانتظار تسجيل الطالب"
                           : req.status === "consumed"
-                            ? "تم التسجيل واستهلاك الموافقة"
+                            ? "تم تسجيل الجهاز بنجاح واستهلاك الموافقة"
                             : req.status === "expired"
                               ? "منتهي الصلاحية"
                               : req.status === "revoked"
@@ -894,7 +982,9 @@ export function SecurityDashboardPanel({
                       onClick={() => handleDecideEnrollment(req.id, "approved")}
                       className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
                     >
-                      موافقة على التسجيل
+                      {enrollmentDecisionBusyId === req.id
+                        ? "جاري الاعتماد..."
+                        : "موافقة على التسجيل"}
                     </button>
                     <button
                       type="button"
@@ -902,7 +992,7 @@ export function SecurityDashboardPanel({
                       onClick={() => handleDecideEnrollment(req.id, "rejected")}
                       className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
                     >
-                      رفض
+                      {enrollmentDecisionBusyId === req.id ? "جاري الرفض..." : "رفض"}
                     </button>
                   </div>
                 )}

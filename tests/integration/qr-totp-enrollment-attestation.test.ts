@@ -1022,6 +1022,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  checkFirstEnrollmentStatusAction,
   getSessionOptions,
   registerStudentWebAuthnAction,
   requestFirstEnrollmentApprovalAction,
@@ -1362,6 +1363,100 @@ describe("Hadarni Unified QR/TOTP, Challenge Race, Enrollment Governance & Attes
     expect(parsedAndroid.ok).toBe(true);
     if (parsedAndroid.ok) {
       expect(parsedAndroid.attestationStatus).toBe("unsupported_format");
+    }
+  });
+
+  it("Enrollment Polling, Duplicate Approval Clicks & Post-QR Expiry Flow (#41-#46): handles polling without rate-limit exhaustion, duplicate clicks, rejection, and attendance challenge after registration", async () => {
+    const t0 = 60_000_000 * 30_000 + 5_000;
+    vi.useFakeTimers();
+    vi.setSystemTime(t0);
+    for (const sid of [SESSION_A1, SESSION_A2, SESSION_B1]) {
+      envState.sessions.get(sid)!.opened_at = new Date(t0).toISOString();
+    }
+
+    const secretA1 = envState.sessions.get(SESSION_A1)!.secret_key;
+    const qrA1 = generateQrToken(secretA1, SESSION_A1, t0);
+
+    // 1. Student enters with valid QR -> continuation issued -> requests enrollment
+    const init = await getSessionOptions(SESSION_A1, "A001", qrA1, { webAuthnSupported: true });
+    expect(init.requiresFirstEnrollmentApproval).toBe(true);
+    const reqRes = await requestFirstEnrollmentApprovalAction(SESSION_A1, "A001", null);
+    expect("success" in reqRes && reqRes.success).toBe(true);
+    if (!("success" in reqRes)) return;
+
+    // 2. Advance past 60s QR expiry and poll status 25 times -> must NOT hit opts_stu rate limit
+    vi.setSystemTime(t0 + 80_000);
+    for (let i = 0; i < 25; i++) {
+      const poll = await checkFirstEnrollmentStatusAction(SESSION_A1, "A001", null);
+      expect(poll.ok).toBe(true);
+      if (poll.ok) {
+        expect(poll.status).toBe("pending");
+      }
+    }
+
+    // 3. Instructor sees pending request and approves once; duplicate click returns clear error
+    envState.authRole = "authenticated";
+    envState.authUserId = INSTRUCTOR_A;
+    const listBefore = await getInstructorEnrollmentRequestsAction(SESSION_A1);
+    expect(listBefore.ok && listBefore.requests.some((r) => r.id === reqRes.requestId && r.status === "pending")).toBe(true);
+
+    const firstClick = await decideFirstEnrollmentRequestAction(reqRes.requestId, "approved");
+    expect(firstClick).toMatchObject({ success: true, outcome: "APPROVED" });
+
+    const duplicateClick = await decideFirstEnrollmentRequestAction(reqRes.requestId, "approved");
+    expect("error" in duplicateClick).toBe(true);
+
+    // 4. Student poll immediately detects approved without page reload or QR rescan
+    const pollApproved = await checkFirstEnrollmentStatusAction(SESSION_A1, "A001", null);
+    expect(pollApproved.ok && pollApproved.status).toBe("approved");
+
+    // 5. Student fetches registration challenge (bound 1-to-1) and completes registration
+    const regOpts = await getSessionOptions(SESSION_A1, "A001", null, { webAuthnSupported: true });
+    expect(regOpts.requiresWebAuthnRegistration).toBe(true);
+    expect(regOpts.enrollmentRequestId).toBe(reqRes.requestId);
+
+    const cred = buildRegistrationPayload({ challenge: regOpts.webauthnRegistrationOptions!.challenge });
+    const regRes = await registerStudentWebAuthnAction(
+      SESSION_A1,
+      "A001",
+      null,
+      regOpts.webauthnRegistrationOptions!.challengeId,
+      cred.payload
+    );
+    expect(regRes).toEqual({ success: true });
+
+    // 6. Immediately fetches OTP + auth challenge + completes attendance submission
+    const postRegOpts = await getSessionOptions(SESSION_A1, "A001", null, { webAuthnSupported: true, forceRefresh: true });
+    expect(postRegOpts.options).toHaveLength(4);
+    expect(postRegOpts.challengeId).toBeTruthy();
+    expect(postRegOpts.webauthnAuthOptions?.allowCredentials[0]?.id).toBe(cred.credentialId);
+
+    const otpNow = generateTOTP(secretA1, getCurrentTimeStep(Date.now()));
+    const attendRes = await submitAttendance(SESSION_A1, "A001", otpNow, postRegOpts.challengeId!, null, {
+      challengeId: postRegOpts.webauthnAuthOptions!.challengeId,
+      response: buildAssertion({
+        credentialId: cred.credentialId,
+        privateKey: cred.privateKey,
+        challenge: postRegOpts.webauthnAuthOptions!.challenge,
+        signCount: 2,
+      }),
+    });
+    expect(attendRes).toEqual({ success: true });
+
+    // 7. Rejected request for Student A2 cannot register
+    envState.cookieOwner = "browser-2";
+    const freshQrA2 = generateQrToken(secretA1, SESSION_A1, Date.now());
+    const initA2 = await getSessionOptions(SESSION_A1, "A002", freshQrA2, { webAuthnSupported: true });
+    expect(initA2.requiresFirstEnrollmentApproval).toBe(true);
+    const reqA2 = await requestFirstEnrollmentApprovalAction(SESSION_A1, "A002", null);
+    if ("success" in reqA2 && reqA2.requestId) {
+      const rejRes = await decideFirstEnrollmentRequestAction(reqA2.requestId, "rejected");
+      expect(rejRes).toMatchObject({ success: true, outcome: "REJECTED" });
+      const pollRejected = await checkFirstEnrollmentStatusAction(SESSION_A1, "A002", null);
+      expect(pollRejected.ok && pollRejected.status).toBe("rejected");
+      const blockedOpts = await getSessionOptions(SESSION_A1, "A002", null, { webAuthnSupported: true });
+      expect(blockedOpts.requiresFirstEnrollmentApproval).toBe(true);
+      expect(blockedOpts.requiresWebAuthnRegistration).toBeUndefined();
     }
   });
 });

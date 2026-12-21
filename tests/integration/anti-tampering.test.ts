@@ -1635,7 +1635,7 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
     expect(dashB.studentTrustList.map((s) => s.student_id)).toEqual([STUDENT_B1]);
 
     // Trigger student rate limit cleanly under Instructor A
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 31; i++) {
       await getSessionOptions(SESSION_A, "STU100", qrA, { webAuthnSupported: true });
     }
     state.currentAuthUserId = INSTRUCTOR_A;

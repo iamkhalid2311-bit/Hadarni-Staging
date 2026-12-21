@@ -209,6 +209,40 @@ BEGIN
     RAISE EXCEPTION 'FAIL_REGISTER: Expected non-null credential id';
   END IF;
 
+  -- E2) Attendance challenge issuance + reuse + force-new update (verifies non-ambiguous expires_at)
+  DECLARE
+    v_att_ch1 RECORD;
+    v_att_ch2 RECORD;
+    v_att_ch3 RECORD;
+  BEGIN
+    SELECT * INTO v_att_ch1 FROM public.get_or_create_attendance_challenge_atomic(
+      v_sess_a, v_stu_a1, v_inst_a, 100, 100,
+      'hash_qr_0123456789abcdef0123456789abcdef0123456789abcdef',
+      NOW() + INTERVAL '45 seconds', FALSE
+    );
+    IF v_att_ch1.challenge_id IS NULL OR v_att_ch1.reused THEN
+      RAISE EXCEPTION 'FAIL_ATT_CH1: Expected fresh attendance challenge';
+    END IF;
+
+    SELECT * INTO v_att_ch2 FROM public.get_or_create_attendance_challenge_atomic(
+      v_sess_a, v_stu_a1, v_inst_a, 100, 100,
+      'hash_qr_0123456789abcdef0123456789abcdef0123456789abcdef',
+      NOW() + INTERVAL '45 seconds', FALSE
+    );
+    IF v_att_ch2.challenge_id IS DISTINCT FROM v_att_ch1.challenge_id OR NOT v_att_ch2.reused THEN
+      RAISE EXCEPTION 'FAIL_ATT_CH2: Expected reused attendance challenge';
+    END IF;
+
+    SELECT * INTO v_att_ch3 FROM public.get_or_create_attendance_challenge_atomic(
+      v_sess_a, v_stu_a1, v_inst_a, 101, 100,
+      'hash_qr_0123456789abcdef0123456789abcdef0123456789abcdef',
+      NOW() + INTERVAL '45 seconds', TRUE
+    );
+    IF v_att_ch3.challenge_id IS NULL OR v_att_ch3.challenge_id = v_att_ch1.challenge_id THEN
+      RAISE EXCEPTION 'FAIL_ATT_CH3: Expected replaced attendance challenge on force_new';
+    END IF;
+  END;
+
   -- F) Issue continuation authorization, test identity mismatch, and verify session close auto-revokes
   v_cont_id := public.issue_student_session_authorization_atomic(
     v_sess_a, v_stu_a1, v_inst_a,

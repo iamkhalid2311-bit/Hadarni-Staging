@@ -74,6 +74,8 @@ export default function InstructorSessionsPage() {
   >([]);
   const [enrollmentDecisionBusyId, setEnrollmentDecisionBusyId] = useState<string | null>(null);
   const [enrollmentPanelError, setEnrollmentPanelError] = useState("");
+  const [enrollmentPanelSuccess, setEnrollmentPanelSuccess] = useState("");
+  const enrollmentPollEpochRef = useRef(0);
 
   // Attendees & Manual fallback state (shared between live drawer & historical session viewer)
   const [viewingHistorySession, setViewingHistorySession] =
@@ -217,8 +219,8 @@ export default function InstructorSessionsPage() {
     const refreshOtp = async () => {
       const res = await getSessionOtpAction(presentingSession.id);
       if (cancelled) return;
-      if (res.otp) setOtp(res.otp);
-      if (res.qrToken) setQrToken(res.qrToken);
+      if ("otp" in res && res.otp) setOtp(res.otp);
+      if ("qrToken" in res && res.qrToken) setQrToken(res.qrToken);
       if ("timing" in res && res.timing) {
         projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
         setProjectorTiming(res.timing);
@@ -256,10 +258,11 @@ export default function InstructorSessionsPage() {
     return () => clearInterval(tick);
   }, [presentingSession?.id, projectorTiming]);
 
-  // Poll pending first-time WebAuthn enrollment approval requests while presenting
+  // Poll first-time WebAuthn enrollment approval requests while presenting
   const loadEnrollmentRequests = useCallback(async (sessionId: string) => {
+    const startEpoch = enrollmentPollEpochRef.current;
     const res = await getInstructorEnrollmentRequestsAction(sessionId);
-    if (res.ok) {
+    if (res.ok && enrollmentPollEpochRef.current === startEpoch) {
       setEnrollmentRequests(res.requests);
       setEnrollmentPanelError("");
     }
@@ -268,12 +271,15 @@ export default function InstructorSessionsPage() {
   useEffect(() => {
     if (!presentingSession?.id) {
       setEnrollmentRequests([]);
+      setEnrollmentPanelSuccess("");
+      setEnrollmentPanelError("");
       return;
     }
     let cancelled = false;
     const poll = async () => {
+      const startEpoch = enrollmentPollEpochRef.current;
       const res = await getInstructorEnrollmentRequestsAction(presentingSession.id);
-      if (!cancelled && res.ok) {
+      if (!cancelled && res.ok && enrollmentPollEpochRef.current === startEpoch) {
         setEnrollmentRequests(res.requests);
       }
     };
@@ -290,14 +296,44 @@ export default function InstructorSessionsPage() {
     decision: "approved" | "rejected"
   ) => {
     if (!presentingSession || enrollmentDecisionBusyId) return;
+    enrollmentPollEpochRef.current += 1;
     setEnrollmentDecisionBusyId(requestId);
     setEnrollmentPanelError("");
+    setEnrollmentPanelSuccess("");
     try {
       const res = await decideFirstEnrollmentRequestAction(requestId, decision);
       if ("error" in res) {
         setEnrollmentPanelError(res.error);
+        await loadEnrollmentRequests(presentingSession.id);
         return;
       }
+
+      const nextStatus =
+        res.outcome === "APPROVED"
+          ? "approved"
+          : res.outcome === "EXPIRED"
+            ? "expired"
+            : "rejected";
+
+      setEnrollmentRequests((prev) =>
+        prev.map((item) =>
+          item.id === requestId
+            ? {
+                ...item,
+                status: nextStatus,
+                expires_at: res.expiresAt ?? item.expires_at,
+                reviewed_at: new Date().toISOString(),
+              }
+            : item
+        )
+      );
+      setEnrollmentPanelSuccess(
+        res.outcome === "APPROVED"
+          ? "تمت الموافقة — بانتظار إتمام الطالب لتسجيل الجهاز (صالحة 3 دقائق)."
+          : res.outcome === "EXPIRED"
+            ? "انتهت مهلة هذا الطلب قبل الاعتماد."
+            : "تم رفض طلب التسجيل الأول وتوثيقه."
+      );
       await loadEnrollmentRequests(presentingSession.id);
     } finally {
       setEnrollmentDecisionBusyId(null);
@@ -374,13 +410,13 @@ export default function InstructorSessionsPage() {
     setShowManualForm(false);
     setPresentingSession(sessionRecord);
     const res = await getSessionOtpAction(sessionRecord.id);
-    if (res.error) {
+    if ("error" in res && res.error) {
       setPageBanner({ type: "err", text: res.error });
       setPresentingSession(null);
       return;
     }
-    setOtp(res.otp || "");
-    setQrToken(res.qrToken || "");
+    setOtp("otp" in res ? res.otp || "" : "");
+    setQrToken("qrToken" in res ? res.qrToken || "" : "");
     if ("timing" in res && res.timing) {
       projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
       setProjectorTiming(res.timing);
@@ -563,6 +599,17 @@ export default function InstructorSessionsPage() {
   if (presentingSession) {
     const qrValue = buildAttendanceQrUrl(presentingSession.id, qrToken);
     const pendingEnrollmentRequests = enrollmentRequests.filter((r) => r.status === "pending");
+    const statusPriority: Record<string, number> = {
+      pending: 0,
+      approved: 1,
+      consumed: 2,
+      expired: 3,
+      rejected: 4,
+      revoked: 5,
+    };
+    const visibleEnrollmentRequests = [...enrollmentRequests].sort(
+      (a, b) => (statusPriority[a.status] ?? 9) - (statusPriority[b.status] ?? 9)
+    );
 
     return (
       <div
@@ -695,48 +742,86 @@ export default function InstructorSessionsPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {pendingEnrollmentRequests.length > 0 && (
+              {visibleEnrollmentRequests.length > 0 && (
                 <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
-                      طلبات ربط الجهاز لأول مرة ({pendingEnrollmentRequests.length})
+                      طلبات ربط الجهاز لأول مرة (معلّق: {pendingEnrollmentRequests.length})
                     </span>
                   </div>
+                  {enrollmentPanelSuccess && (
+                    <p
+                      role="status"
+                      className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      {enrollmentPanelSuccess}
+                    </p>
+                  )}
                   {enrollmentPanelError && (
-                    <p role="alert" className="text-xs font-bold text-red-600 dark:text-red-400">
+                    <p
+                      role="alert"
+                      className="rounded-lg bg-red-500/15 border border-red-500/30 px-2.5 py-1.5 text-xs font-bold text-red-600 dark:text-red-400"
+                    >
                       {enrollmentPanelError}
                     </p>
                   )}
                   <div className="space-y-2">
-                    {pendingEnrollmentRequests.map((req) => (
+                    {visibleEnrollmentRequests.map((req) => (
                       <div
                         key={req.id}
                         className="rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/10 p-3 space-y-2"
                       >
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-extrabold">{req.student_name}</span>
                           <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
                             {req.student_code}
                           </span>
                         </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={enrollmentDecisionBusyId === req.id}
-                            onClick={() => handleDecideSessionEnrollment(req.id, "approved")}
-                            className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-bold ${
+                              req.status === "pending"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                : req.status === "approved"
+                                  ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                                  : req.status === "consumed"
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-red-500/15 text-red-600 dark:text-red-300"
+                            }`}
                           >
-                            موافقة
-                          </button>
-                          <button
-                            type="button"
-                            disabled={enrollmentDecisionBusyId === req.id}
-                            onClick={() => handleDecideSessionEnrollment(req.id, "rejected")}
-                            className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
-                          >
-                            رفض
-                          </button>
+                            {req.status === "pending"
+                              ? "بانتظار الموافقة"
+                              : req.status === "approved"
+                                ? "تمت الموافقة — بانتظار تسجيل الطالب"
+                                : req.status === "consumed"
+                                  ? "تم تسجيل الجهاز بنجاح"
+                                  : req.status === "expired"
+                                    ? "منتهي الصلاحية"
+                                    : req.status === "revoked"
+                                      ? "ملغى"
+                                      : "مرفوض"}
+                          </span>
                         </div>
+                        {req.status === "pending" && (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={enrollmentDecisionBusyId === req.id}
+                              onClick={() => handleDecideSessionEnrollment(req.id, "approved")}
+                              className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                            >
+                              {enrollmentDecisionBusyId === req.id ? "جاري الاعتماد..." : "موافقة"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={enrollmentDecisionBusyId === req.id}
+                              onClick={() => handleDecideSessionEnrollment(req.id, "rejected")}
+                              className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                            >
+                              {enrollmentDecisionBusyId === req.id ? "..." : "رفض"}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
