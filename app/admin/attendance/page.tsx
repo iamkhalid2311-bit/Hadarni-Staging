@@ -903,6 +903,12 @@ export default function InstructorSessionsPage() {
                         >
                           سجل الحضور
                         </button>
+                        <Link
+                          href={`/admin/security?tab=report&sessionId=${sess.id}`}
+                          className="rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-3.5 py-2 text-xs font-bold transition"
+                        >
+                          تقرير الأمان
+                        </Link>
                         {sess.is_active && (
                           <button
                             type="button"

@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/admin/courses", label: "موادي الدراسية", exact: false },
   { href: "/admin/students", label: "الطلاب", exact: false },
   { href: "/admin/attendance", label: "الجلسات والحضور", exact: false },
+  { href: "/admin/security", label: "الأمان والتنبيهات", exact: false },
   { href: "/admin/analytics", label: "التقارير", exact: false },
 ];
 

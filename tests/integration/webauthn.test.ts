@@ -632,7 +632,14 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
       expectedCredentialId: reg.credentialId,
       publicKeySpki: okReg.publicKeySpki,
     });
-    expect(okAuth).toEqual({ ok: true, credentialId: reg.credentialId, signCount: 2 });
+    expect(okAuth).toMatchObject({
+      ok: true,
+      credentialId: reg.credentialId,
+      signCount: 2,
+      userVerified: true,
+      backupEligible: false,
+      backupState: false,
+    });
 
     // Replay with wrong challenge rejected
     const badChallenge = verifyWebAuthnAuthentication({

@@ -9,6 +9,7 @@ export interface WebAuthnRegistrationResponsePayload {
   clientDataJSON: string;
   attestationObject: string;
   transports?: string[];
+  authenticatorAttachment?: "platform" | "cross-platform" | null;
 }
 
 export interface WebAuthnAuthenticationResponsePayload {
@@ -19,6 +20,14 @@ export interface WebAuthnAuthenticationResponsePayload {
   signature: string;
 }
 
+export type AttestationAssuranceStatus =
+  | "unavailable"
+  | "not_requested"
+  | "unsupported_format"
+  | "validated"
+  | "hardware_backed"
+  | "unknown";
+
 export interface ParsedRegistrationResult {
   ok: true;
   credentialId: string;
@@ -26,12 +35,32 @@ export interface ParsedRegistrationResult {
   algorithm: SupportedWebAuthnAlgorithm;
   signCount: number;
   transports: string[];
+  aaguid: string | null;
+  userVerified: boolean;
+  backupEligible: boolean;
+  backupState: boolean;
+  authenticatorAttachment: "platform" | "cross-platform" | null;
+  attestationFormat: string;
+  attestationStatus: AttestationAssuranceStatus;
+  attestationMetadata: {
+    fmt: string;
+    aaguid: string | null;
+    userVerified: boolean;
+    backupEligible: boolean;
+    backupState: boolean;
+    hasX5c: boolean;
+    selfAttested: boolean;
+    validationNote: string;
+  };
 }
 
 export interface ParsedAuthenticationResult {
   ok: true;
   credentialId: string;
   signCount: number;
+  userVerified: boolean;
+  backupEligible: boolean;
+  backupState: boolean;
 }
 
 export interface WebAuthnVerifyError {
@@ -277,7 +306,109 @@ function verifyRpIdHash(authData: Buffer, expectedRpId: string): boolean {
   return crypto.timingSafeEqual(actualHash, expectedHash);
 }
 
-/** Verifies a WebAuthn registration attestation response and extracts the SPKI public key. */
+function formatAaguid(authBuf: Buffer): string | null {
+  if (authBuf.length < 53) return null;
+  const hex = authBuf.subarray(37, 53).toString("hex");
+  if (hex.length !== 32) return null;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function evaluatePackedAttestation(params: {
+  attStmt: unknown;
+  authBuf: Buffer;
+  clientDataHash: Buffer;
+  credentialSpkiPem: string;
+  credentialAlg: SupportedWebAuthnAlgorithm;
+  backupEligible: boolean;
+  aaguid: string | null;
+}):
+  | {
+      ok: true;
+      attestationStatus: AttestationAssuranceStatus;
+      hasX5c: boolean;
+      selfAttested: boolean;
+      validationNote: string;
+    }
+  | { ok: false; reason: string } {
+  const { attStmt, authBuf, clientDataHash, credentialSpkiPem, credentialAlg, backupEligible, aaguid } =
+    params;
+
+  if (!(attStmt instanceof Map)) {
+    return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+  }
+
+  const alg = attStmt.get("alg");
+  const sig = attStmt.get("sig");
+  if (typeof alg !== "number" || !(sig instanceof Uint8Array) || sig.length === 0) {
+    return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+  }
+
+  if (alg !== -7 && alg !== -257) {
+    return {
+      ok: true,
+      attestationStatus: "unsupported_format",
+      hasX5c: false,
+      selfAttested: false,
+      validationNote: `PACKED_UNSUPPORTED_ALG_${alg}`,
+    };
+  }
+
+  const signedData = Buffer.concat([authBuf, clientDataHash]);
+  const x5c = attStmt.get("x5c");
+
+  if (Array.isArray(x5c) && x5c.length > 0 && x5c[0] instanceof Uint8Array) {
+    try {
+      const leafCert = new crypto.X509Certificate(Buffer.from(x5c[0]));
+      const verifier = crypto.createVerify("SHA256");
+      verifier.update(signedData);
+      verifier.end();
+      if (!verifier.verify(leafCert.publicKey, Buffer.from(sig))) {
+        return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+      }
+
+      const isNonSyncedHardwareEvidence =
+        !backupEligible &&
+        aaguid !== null &&
+        aaguid !== "00000000-0000-0000-0000-000000000000";
+
+      return {
+        ok: true,
+        attestationStatus: isNonSyncedHardwareEvidence ? "hardware_backed" : "validated",
+        hasX5c: true,
+        selfAttested: false,
+        validationNote: isNonSyncedHardwareEvidence
+          ? "PACKED_X5C_NON_SYNCED_SIGNATURE_VERIFIED"
+          : "PACKED_X5C_SIGNATURE_VERIFIED",
+      };
+    } catch {
+      return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+    }
+  }
+
+  if (alg !== credentialAlg) {
+    return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+  }
+
+  try {
+    const verifier = crypto.createVerify("SHA256");
+    verifier.update(signedData);
+    verifier.end();
+    if (!verifier.verify(credentialSpkiPem, Buffer.from(sig))) {
+      return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+    }
+    return {
+      ok: true,
+      attestationStatus: "validated",
+      hasX5c: false,
+      selfAttested: true,
+      validationNote: "PACKED_SELF_ATTESTATION_VERIFIED",
+    };
+  } catch {
+    return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+  }
+}
+
+/** Verifies a WebAuthn registration attestation response and extracts the SPKI public key + assurance metadata. */
 export function verifyWebAuthnRegistration(params: {
   payload: WebAuthnRegistrationResponsePayload;
   expectedChallenge: string;
@@ -317,12 +448,16 @@ export function verifyWebAuthnRegistration(params: {
 
     const flags = authBuf.readUInt8(32);
     const userPresent = (flags & 0x01) !== 0;
+    const userVerified = (flags & 0x04) !== 0;
+    const backupEligible = (flags & 0x08) !== 0;
+    const backupState = (flags & 0x10) !== 0;
     const attestedCredentialIncluded = (flags & 0x40) !== 0;
     if (!userPresent || !attestedCredentialIncluded || authBuf.length < 55) {
       return { ok: false, reason: "MISSING_ATTESTED_CREDENTIAL" };
     }
 
     const signCount = authBuf.readUInt32BE(33);
+    const aaguid = formatAaguid(authBuf);
     const credIdLen = authBuf.readUInt16BE(53);
     if (credIdLen < 12 || credIdLen > 1023 || 55 + credIdLen >= authBuf.length) {
       return { ok: false, reason: "INVALID_CREDENTIAL_ID_LENGTH" };
@@ -345,6 +480,49 @@ export function verifyWebAuthnRegistration(params: {
           .filter((t): t is string => typeof t === "string" && /^[a-z-]{2,32}$/.test(t))
           .slice(0, 6)
       : [];
+    const safeAttachment =
+      payload.authenticatorAttachment === "platform" ||
+      payload.authenticatorAttachment === "cross-platform"
+        ? payload.authenticatorAttachment
+        : null;
+
+    const rawFmt = decodedAtt.get("fmt");
+    const fmt = typeof rawFmt === "string" && rawFmt.trim() ? rawFmt.trim().slice(0, 40) : "none";
+    const attStmt = decodedAtt.get("attStmt");
+    const clientDataHash = crypto.createHash("sha256").update(clientDataBuf).digest();
+
+    let attestationStatus: AttestationAssuranceStatus = "unavailable";
+    let hasX5c = false;
+    let selfAttested = false;
+    let validationNote = "NONE_ATTESTATION";
+
+    if (fmt === "packed") {
+      const packedCheck = evaluatePackedAttestation({
+        attStmt,
+        authBuf,
+        clientDataHash,
+        credentialSpkiPem: spkiPem,
+        credentialAlg: algorithm,
+        backupEligible,
+        aaguid,
+      });
+      if (!packedCheck.ok) {
+        return packedCheck;
+      }
+      attestationStatus = packedCheck.attestationStatus;
+      hasX5c = packedCheck.hasX5c;
+      selfAttested = packedCheck.selfAttested;
+      validationNote = packedCheck.validationNote;
+    } else if (fmt === "none") {
+      attestationStatus = "unavailable";
+      validationNote = "NONE_FORMAT_PROVIDED";
+    } else if (["apple", "android-key", "android-safetynet", "tpm", "fido-u2f"].includes(fmt)) {
+      attestationStatus = "unsupported_format";
+      validationNote = `FORMAT_${fmt.toUpperCase()}_UNVERIFIED_IN_PHASE1`;
+    } else {
+      attestationStatus = "unknown";
+      validationNote = `UNRECOGNIZED_FORMAT_${fmt.toUpperCase()}`;
+    }
 
     return {
       ok: true,
@@ -353,6 +531,23 @@ export function verifyWebAuthnRegistration(params: {
       algorithm,
       signCount,
       transports: safeTransports,
+      aaguid,
+      userVerified,
+      backupEligible,
+      backupState,
+      authenticatorAttachment: safeAttachment,
+      attestationFormat: fmt,
+      attestationStatus,
+      attestationMetadata: {
+        fmt,
+        aaguid,
+        userVerified,
+        backupEligible,
+        backupState,
+        hasX5c,
+        selfAttested,
+        validationNote,
+      },
     };
   } catch (err) {
     return {
@@ -411,6 +606,9 @@ export function verifyWebAuthnAuthentication(params: {
     if ((flags & 0x01) === 0) {
       return { ok: false, reason: "USER_PRESENCE_REQUIRED" };
     }
+    const userVerified = (flags & 0x04) !== 0;
+    const backupEligible = (flags & 0x08) !== 0;
+    const backupState = (flags & 0x10) !== 0;
 
     const signCount = authBuf.readUInt32BE(33);
     const clientDataHash = crypto.createHash("sha256").update(clientDataBuf).digest();
@@ -429,6 +627,9 @@ export function verifyWebAuthnAuthentication(params: {
       ok: true,
       credentialId: presentedId,
       signCount,
+      userVerified,
+      backupEligible,
+      backupState,
     };
   } catch (err) {
     return {

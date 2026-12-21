@@ -27,6 +27,7 @@ export interface ClientRegistrationCredentialPayload {
   clientDataJSON: string;
   attestationObject: string;
   transports?: string[];
+  authenticatorAttachment?: "platform" | "cross-platform" | null;
 }
 
 export interface ClientAuthenticationCredentialPayload {
@@ -84,7 +85,7 @@ export async function performWebAuthnRegistration(
       challenge: base64UrlToBytes(options.challenge),
       pubKeyCredParams: options.pubKeyCredParams,
       timeout: options.timeoutMs,
-      attestation: "none",
+      attestation: "indirect",
       authenticatorSelection: {
         authenticatorAttachment: "platform",
         residentKey: "discouraged",
@@ -101,6 +102,12 @@ export async function performWebAuthnRegistration(
   const response = credential.response as AuthenticatorAttestationResponse;
   const transports =
     typeof response.getTransports === "function" ? response.getTransports() : undefined;
+  const rawAttachment = (credential as { authenticatorAttachment?: unknown })
+    .authenticatorAttachment;
+  const authenticatorAttachment =
+    rawAttachment === "platform" || rawAttachment === "cross-platform"
+      ? rawAttachment
+      : null;
 
   return {
     id: credential.id,
@@ -108,6 +115,7 @@ export async function performWebAuthnRegistration(
     clientDataJSON: bytesToBase64Url(response.clientDataJSON),
     attestationObject: bytesToBase64Url(response.attestationObject),
     transports,
+    authenticatorAttachment,
   };
 }
 

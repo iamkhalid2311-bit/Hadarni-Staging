@@ -6,6 +6,7 @@ import {
   getSessionMetadata,
   getSessionOptions,
   registerStudentWebAuthnAction,
+  requestStudentRecoveryAction,
   submitAttendance,
 } from "@/app/actions/attendance";
 import {
@@ -41,6 +42,14 @@ export default function StudentAttendPage() {
     useState<ClientWebAuthnAuthenticationOptions | null>(null);
   const [webAuthnRegistering, setWebAuthnRegistering] = useState(false);
   const [unsupportedFallbackNotice, setUnsupportedFallbackNotice] = useState(false);
+  const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
+  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  const [recoveryCategory, setRecoveryCategory] = useState<
+    "browser_data_cleared" | "passkey_deleted" | "phone_changed" | "synced_account_lost" | "other"
+  >("passkey_deleted");
+  const [recoveryReason, setRecoveryReason] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryFeedback, setRecoveryFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -99,6 +108,9 @@ export default function StudentAttendPage() {
         setNowMs(Date.now());
         setErrorMsg(res.error || "");
         return;
+      }
+      if ("recoveryStatus" in res) {
+        setRecoveryStatus((res.recoveryStatus as string | null) ?? null);
       }
       if (res.error) {
         setOptions([]);
@@ -201,6 +213,32 @@ export default function StudentAttendPage() {
       }
     } finally {
       setWebAuthnRegistering(false);
+    }
+  };
+
+  const handleRequestRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qrToken || !studentCode.trim() || recoveryBusy) return;
+    setRecoveryBusy(true);
+    setRecoveryFeedback(null);
+    try {
+      const res = await requestStudentRecoveryAction(
+        session_id,
+        studentCode,
+        qrToken,
+        recoveryCategory,
+        recoveryReason
+      );
+      if ("error" in res) {
+        setRecoveryFeedback({ type: "err", text: res.error });
+        return;
+      }
+      setRecoveryStatus("pending");
+      setRecoveryReason("");
+      setShowRecoveryForm(false);
+      setRecoveryFeedback({ type: "ok", text: res.message });
+    } finally {
+      setRecoveryBusy(false);
     }
   };
 
@@ -358,6 +396,9 @@ export default function StudentAttendPage() {
                   setWebAuthnRegOptions(null);
                   setWebAuthnAuthOptions(null);
                   setUnsupportedFallbackNotice(false);
+                  setRecoveryStatus(null);
+                  setShowRecoveryForm(false);
+                  setRecoveryFeedback(null);
                   setErrorMsg("");
                 }}
                 className="text-red-500 underline text-xs"
@@ -424,6 +465,109 @@ export default function StudentAttendPage() {
                   ? "يرجى إعادة مسح رمز QR من شاشة المحاضر."
                   : "جاري التحقق من الجلسة وبيانات الطالب..."}
               </p>
+            )}
+
+            {recoveryFeedback && (
+              <div
+                role="alert"
+                className={`rounded-xl border p-3 text-xs font-semibold ${
+                  recoveryFeedback.type === "ok"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
+                }`}
+              >
+                {recoveryFeedback.text}
+              </div>
+            )}
+
+            {recoveryStatus === "pending" && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                طلب استعادة مفتاح الجهاز الخاص بك قيد المراجعة لدى المحاضر حالياً. إذا كان المفتاح ما زال محفوظاً في جهازك بعد مسح بيانات المتصفح يمكنك المتابعة به مباشرة.
+              </div>
+            )}
+
+            {recoveryStatus === "rejected" && (
+              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-semibold text-red-700 dark:text-red-300">
+                تم رفض آخر طلب استعادة من قِبل المحاضر. يرجى مراجعة المحاضر شخصياً.
+              </div>
+            )}
+
+            {qrToken && (webAuthnAuthOptions || errorMsg) && recoveryStatus !== "pending" && (
+              <div className="border-t border-black/10 dark:border-white/10 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecoveryForm((v) => !v);
+                    setRecoveryFeedback(null);
+                  }}
+                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline block mx-auto"
+                >
+                  {showRecoveryForm
+                    ? "إخفاء نموذج استعادة مفتاح الجهاز"
+                    : "فقدت مفتاح الجهاز أو غيّرت هاتفك؟ طلب استعادة"}
+                </button>
+
+                {showRecoveryForm && (
+                  <form
+                    onSubmit={handleRequestRecovery}
+                    className="mt-3 space-y-3 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-4 text-right"
+                  >
+                    <p className="text-xs font-bold">طلب استعادة مفتاح الجهاز للمحاضر</p>
+                    <p className="text-[11px] opacity-75 leading-relaxed">
+                      ملاحظة: مسح بيانات المتصفح لا يحذف Passkey المحفوظ في نظام الهاتف أو iCloud/Google؛ يُطلب اعتماد المحاضر فقط عند حذف المفتاح فعلياً أو تغيير الهاتف.
+                    </p>
+                    <div>
+                      <label htmlFor="recovery-category-select" className="block text-xs font-bold mb-1">
+                        سبب الحالة
+                      </label>
+                      <select
+                        id="recovery-category-select"
+                        value={recoveryCategory}
+                        onChange={(e) =>
+                          setRecoveryCategory(
+                            e.target.value as
+                              | "browser_data_cleared"
+                              | "passkey_deleted"
+                              | "phone_changed"
+                              | "synced_account_lost"
+                              | "other"
+                          )
+                        }
+                        className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs font-semibold"
+                      >
+                        <option value="passkey_deleted">تم حذف مفتاح المرور (Passkey) من الجهاز</option>
+                        <option value="phone_changed">تم تغيير الهاتف أو الجهاز</option>
+                        <option value="synced_account_lost">فقدان حساب المزامنة السحابي (iCloud/Google)</option>
+                        <option value="browser_data_cleared">مسح بيانات المتصفح والمفتاح لا يظهر</option>
+                        <option value="other">سبب آخر</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="recovery-reason-input" className="block text-xs font-bold mb-1">
+                        توضيح للطالب (يظهر للمحاضر)
+                      </label>
+                      <textarea
+                        id="recovery-reason-input"
+                        required
+                        minLength={5}
+                        maxLength={500}
+                        rows={2}
+                        value={recoveryReason}
+                        onChange={(e) => setRecoveryReason(e.target.value)}
+                        placeholder="اشرح باختصار سبب طلب إعادة ربط الجهاز..."
+                        className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={recoveryBusy}
+                      className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2 text-xs font-bold transition disabled:opacity-50"
+                    >
+                      {recoveryBusy ? "جاري إرسال الطلب..." : "إرسال طلب الاستعادة للمحاضر"}
+                    </button>
+                  </form>
+                )}
+              </div>
             )}
           </div>
         )}

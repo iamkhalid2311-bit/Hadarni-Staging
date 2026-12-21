@@ -2,7 +2,7 @@ import { adminLogoutAction } from "@/app/admin/actions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { BookOpen, Users, QrCode, BarChart3 } from "lucide-react";
+import { BookOpen, Users, QrCode, BarChart3, ShieldAlert } from "lucide-react";
 
 export default async function InstructorOverviewPage() {
   const supabase = await createServerSupabaseClient();
@@ -10,28 +10,54 @@ export default async function InstructorOverviewPage() {
 
   if (!userData?.user) return null;
 
-  const [{ data: instructor }, { count: activeCoursesCount }, { count: studentsCount }, { count: activeSessionsCount }] =
-    await Promise.all([
-      supabase
-        .from("instructors")
-        .select("name")
-        .eq("id", userData.user.id)
-        .single(),
-      supabase
-        .from("courses")
-        .select("id", { count: "exact", head: true })
-        .eq("instructor_id", userData.user.id)
-        .is("archived_at", null),
-      supabase
-        .from("students")
-        .select("id", { count: "exact", head: true })
-        .eq("instructor_id", userData.user.id),
-      supabase
-        .from("sessions")
-        .select("id", { count: "exact", head: true })
-        .eq("instructor_id", userData.user.id)
-        .eq("is_active", true),
-    ]);
+  const [
+    { data: instructor },
+    { count: activeCoursesCount },
+    { count: studentsCount },
+    { count: activeSessionsCount },
+    { data: highEventIds },
+    { data: reviewedEventIds },
+    { count: pendingRecoveriesCount },
+  ] = await Promise.all([
+    supabase
+      .from("instructors")
+      .select("name")
+      .eq("id", userData.user.id)
+      .single(),
+    supabase
+      .from("courses")
+      .select("id", { count: "exact", head: true })
+      .eq("instructor_id", userData.user.id)
+      .is("archived_at", null),
+    supabase
+      .from("students")
+      .select("id", { count: "exact", head: true })
+      .eq("instructor_id", userData.user.id),
+    supabase
+      .from("sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("instructor_id", userData.user.id)
+      .eq("is_active", true),
+    supabase
+      .from("security_events")
+      .select("id")
+      .eq("instructor_id", userData.user.id)
+      .eq("risk_level", "HIGH")
+      .limit(200),
+    supabase
+      .from("security_event_reviews")
+      .select("event_id")
+      .eq("instructor_id", userData.user.id)
+      .limit(500),
+    supabase
+      .from("passkey_recovery_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("instructor_id", userData.user.id)
+      .eq("status", "pending"),
+  ]);
+
+  const reviewedSet = new Set((reviewedEventIds ?? []).map((r) => r.event_id));
+  const unreviewedHighCount = (highEventIds ?? []).filter((e) => !reviewedSet.has(e.id)).length;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
@@ -53,7 +79,7 @@ export default async function InstructorOverviewPage() {
       </section>
 
       {/* Quick Navigation Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Link
           href="/admin/courses"
           className="glass-panel p-5 rounded-2xl hover:border-blue-500/40 transition space-y-2"
@@ -94,6 +120,26 @@ export default async function InstructorOverviewPage() {
             {activeSessionsCount ?? 0}
           </p>
           <p className="text-xs opacity-70">جلسة نشطة حالياً • عرض QR</p>
+        </Link>
+
+        <Link
+          href="/admin/security"
+          className={`glass-panel p-5 rounded-2xl transition space-y-2 ${
+            unreviewedHighCount > 0 || (pendingRecoveriesCount ?? 0) > 0
+              ? "border-red-500/40 bg-red-500/5 hover:border-red-500/70"
+              : "hover:border-red-500/40"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold opacity-75">الأمان والتنبيهات</span>
+            <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
+          </div>
+          <p className="text-3xl font-black text-red-600 dark:text-red-400">
+            {unreviewedHighCount + (pendingRecoveriesCount ?? 0)}
+          </p>
+          <p className="text-xs opacity-70">
+            {unreviewedHighCount} HIGH غير مراجعة • {pendingRecoveriesCount ?? 0} استعادة
+          </p>
         </Link>
 
         <Link

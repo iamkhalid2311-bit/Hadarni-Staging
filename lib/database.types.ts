@@ -113,3 +113,83 @@ export interface PlatformAuditLogRow {
   reason: string | null;
   created_at: string;
 }
+
+export type SecurityRiskLevel = "LOW" | "MEDIUM" | "HIGH";
+
+export type SecurityEventType =
+  | "CREDENTIAL_REGISTERED"
+  | "CREDENTIAL_AUTHENTICATED"
+  | "CREDENTIAL_AUTHENTICATION_FAILED"
+  | "CREDENTIAL_IDENTITY_MISMATCH"
+  | "MULTI_IDENTITY_ATTEMPT"
+  | "CHALLENGE_REPLAY_ATTEMPT"
+  | "SESSION_LOCK_VIOLATION"
+  | "CREDENTIAL_REVOKED"
+  | "RECOVERY_REQUESTED"
+  | "RECOVERY_APPROVED"
+  | "RECOVERY_REJECTED"
+  | "CREDENTIAL_REBOUND"
+  | "RATE_LIMIT_TRIGGERED"
+  | "SUSPICIOUS_ATTENDANCE_ACTIVITY"
+  | "ATTESTATION_UNAVAILABLE"
+  | "ATTESTATION_VALIDATION_FAILED";
+
+export type RecoveryCategory =
+  | "browser_data_cleared"
+  | "passkey_deleted"
+  | "phone_changed"
+  | "synced_account_lost"
+  | "other";
+
+export type RecoveryStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "completed"
+  | "cancelled";
+
+export interface PasskeyRecoveryRequestRow {
+  id: string;
+  instructor_id: string;
+  student_id: string;
+  session_id: string | null;
+  course_id: string | null;
+  previous_credential_row_id: string | null;
+  recovery_category: RecoveryCategory;
+  student_reason: string;
+  status: RecoveryStatus;
+  verification_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  completed_credential_row_id: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SecurityEventRow {
+  id: string;
+  instructor_id: string;
+  student_id: string | null;
+  credential_row_id: string | null;
+  credential_ref: string | null;
+  session_id: string | null;
+  course_id: string | null;
+  recovery_request_id: string | null;
+  event_type: SecurityEventType;
+  risk_level: SecurityRiskLevel;
+  dedupe_key: string | null;
+  summary: string;
+  recommended_action: string | null;
+  context: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SecurityEventReviewRow {
+  id: string;
+  event_id: string;
+  instructor_id: string;
+  reviewed_by: string;
+  review_note: string | null;
+  created_at: string;
+}
