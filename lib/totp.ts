@@ -2,12 +2,24 @@ import crypto from "node:crypto";
 import * as OTPAuth from "otpauth";
 
 // Attendance Engine Reference Specification:
-// SHA-1 | 4 digits | 20s TOTP period | 4 options (1 correct + 3 decoys)
-// 40s challenge TTL | One-time consumption | 30s QR rotation
-export const OTP_PERIOD = 20;
+// SHA-1 | 4 digits | 30s TOTP period | 4 options (1 correct + 3 decoys)
+// 45s max challenge TTL (with <=15s post-boundary grace strictly bound to issued challenge)
+// One-time consumption | 30s QR rotation
+export const OTP_PERIOD = 30;
 export const OTP_DIGITS = 4;
+export const CHALLENGE_TTL_MS = 45 * 1000;
+export const CHALLENGE_POST_BOUNDARY_GRACE_MS = 15 * 1000;
 export const QR_PERIOD = 30;
 export const QR_GRACE_WINDOWS = 1; // Accepts current + 1 immediately prior 30s window (<=60s transition grace)
+
+export interface ServerTimingMetadata {
+  serverNowMs: number;
+  step: number;
+  periodSeconds: number;
+  stepStartedAtMs: number;
+  stepEndsAtMs: number;
+  remainingSeconds: number;
+}
 
 function ensureServer() {
   if (typeof window !== "undefined") {
@@ -40,6 +52,35 @@ export function getRemainingSecondsInStep(nowMs: number = Date.now()): number {
   const periodMs = OTP_PERIOD * 1000;
   const elapsedMs = nowMs % periodMs;
   return Math.max(1, Math.ceil((periodMs - elapsedMs) / 1000));
+}
+
+export function getServerTimingMetadata(nowMs: number = Date.now()): ServerTimingMetadata {
+  const step = getCurrentTimeStep(nowMs);
+  const periodMs = OTP_PERIOD * 1000;
+  const stepStartedAtMs = step * periodMs;
+  const stepEndsAtMs = (step + 1) * periodMs;
+  return {
+    serverNowMs: nowMs,
+    step,
+    periodSeconds: OTP_PERIOD,
+    stepStartedAtMs,
+    stepEndsAtMs,
+    remainingSeconds: getRemainingSecondsInStep(nowMs),
+  };
+}
+
+/**
+ * Computes bounded expiration timestamp for a challenge issued at `issuedAtMs`:
+ * at most CHALLENGE_TTL_MS (45s) total lifetime and at most
+ * CHALLENGE_POST_BOUNDARY_GRACE_MS (15s) beyond the issued step boundary.
+ */
+export function computeChallengeExpiryMs(issuedAtMs: number = Date.now()): number {
+  const step = getCurrentTimeStep(issuedAtMs);
+  const stepEndMs = (step + 1) * OTP_PERIOD * 1000;
+  return Math.min(
+    issuedAtMs + CHALLENGE_TTL_MS,
+    stepEndMs + CHALLENGE_POST_BOUNDARY_GRACE_MS
+  );
 }
 
 export function generateTOTP(secret: string, timeStep?: number): string {
@@ -98,36 +139,39 @@ export function generateDeterministicOptions(
   return options;
 }
 
+/**
+ * Validates submitted OTP strictly against the exact challenge's originally
+ * issued `challengeTimeStep`, bounded to at most CHALLENGE_POST_BOUNDARY_GRACE_MS (15s)
+ * after that step's end and never beyond explicit `challengeExpiresAtMs`.
+ * Never accepts arbitrary ±1 unissued steps.
+ */
 export function validateTOTPForChallenge(
   secret: string,
   token: string,
   challengeTimeStep: number,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  challengeExpiresAtMs?: number
 ): boolean {
   ensureServer();
   if (!/^\d{4}$/.test(token)) return false;
+  if (!Number.isSafeInteger(challengeTimeStep) || challengeTimeStep < 0) return false;
 
-  const currentStep = getCurrentTimeStep(nowMs);
-  if (currentStep < challengeTimeStep || currentStep - challengeTimeStep > 1) {
+  const periodMs = OTP_PERIOD * 1000;
+  const stepStartMs = challengeTimeStep * periodMs;
+  const stepEndMs = (challengeTimeStep + 1) * periodMs;
+  const maxAllowedMs = stepEndMs + CHALLENGE_POST_BOUNDARY_GRACE_MS;
+
+  if (nowMs < stepStartMs || nowMs > maxAllowedMs) {
+    return false;
+  }
+  if (typeof challengeExpiresAtMs === "number" && nowMs > challengeExpiresAtMs) {
     return false;
   }
 
   const expectedForChallenge = generateTOTP(secret, challengeTimeStep);
   const a = Buffer.from(token, "utf8");
   const b = Buffer.from(expectedForChallenge, "utf8");
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
-    return true;
-  }
-
-  if (currentStep !== challengeTimeStep) {
-    const expectedForCurrent = generateTOTP(secret, currentStep);
-    const c = Buffer.from(expectedForCurrent, "utf8");
-    if (a.length === c.length && crypto.timingSafeEqual(a, c)) {
-      return true;
-    }
-  }
-
-  return false;
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 export function getCurrentQrStep(nowMs: number = Date.now()): number {
@@ -165,6 +209,33 @@ export function parseQrTokenStep(token: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+/**
+ * Checks only the cryptographic HMAC signature of a QR token for a given session,
+ * independent of time-window expiry (used solely to distinguish authentic expired
+ * URL tokens from tampered/forged QR tokens during continuation checks).
+ */
+export function verifyQrTokenSignature(
+  secret: string,
+  sessionId: string,
+  token: string
+): boolean {
+  ensureServer();
+  const tokenStep = parseQrTokenStep(token);
+  if (tokenStep === null) return false;
+
+  const trimmed = token.trim();
+  const sig = trimmed.slice(trimmed.indexOf(".") + 1);
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(`qr:${sessionId}:${tokenStep}`)
+    .digest("hex")
+    .slice(0, 16);
+
+  const a = Buffer.from(sig.toLowerCase(), "utf8");
+  const b = Buffer.from(expectedSig.toLowerCase(), "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export function verifyQrToken(
   secret: string,
   sessionId: string,
@@ -175,21 +246,10 @@ export function verifyQrToken(
   const tokenStep = parseQrTokenStep(token);
   if (tokenStep === null) return false;
 
-  const trimmed = token.trim();
-  const sig = trimmed.slice(trimmed.indexOf(".") + 1);
-
   const currentStep = getCurrentQrStep(nowMs);
   if (currentStep < tokenStep || currentStep - tokenStep > QR_GRACE_WINDOWS) {
     return false;
   }
 
-  const expectedSig = crypto
-    .createHmac("sha256", secret)
-    .update(`qr:${sessionId}:${tokenStep}`)
-    .digest("hex")
-    .slice(0, 16);
-
-  const a = Buffer.from(sig.toLowerCase(), "utf8");
-  const b = Buffer.from(expectedSig.toLowerCase(), "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return verifyQrTokenSignature(secret, sessionId, token);
 }

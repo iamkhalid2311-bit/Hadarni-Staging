@@ -387,6 +387,72 @@ export async function getOrCreateDeviceFingerprintHash(): Promise<string> {
   return hmacHash(`device:${rawId}`);
 }
 
+export const CONTINUATION_TTL_SECONDS = 15 * 60;
+
+/**
+ * Derives an identity-and-session-scoped HttpOnly cookie name so multiple student
+ * identities in the same browser never silently overwrite each other's continuation tokens.
+ */
+export function buildContinuationCookieName(sessionId: string, studentId: string): string {
+  return `hadarni_cont_${hmacHash(`cont_name:${sessionId}:${studentId}`).slice(0, 14)}`;
+}
+
+export function generateContinuationToken(): { rawToken: string; tokenHash: string } {
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  return {
+    rawToken,
+    tokenHash: hmacHash(`cont_tok:${rawToken}`),
+  };
+}
+
+export function hashContinuationToken(rawToken: unknown): string | null {
+  if (typeof rawToken !== "string") return null;
+  const trimmed = rawToken.trim();
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(trimmed)) {
+    return null;
+  }
+  return hmacHash(`cont_tok:${trimmed}`);
+}
+
+export async function setContinuationCookie(
+  sessionId: string,
+  studentId: string,
+  rawToken: string,
+  maxAgeSeconds: number = CONTINUATION_TTL_SECONDS
+): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(buildContinuationCookieName(sessionId, studentId), rawToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: `/attend/${sessionId}`,
+    maxAge: maxAgeSeconds,
+  });
+}
+
+export async function readContinuationTokenHash(
+  sessionId: string,
+  studentId: string
+): Promise<string | null> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(buildContinuationCookieName(sessionId, studentId))?.value;
+  return hashContinuationToken(raw);
+}
+
+export async function clearContinuationCookie(
+  sessionId: string,
+  studentId: string
+): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(buildContinuationCookieName(sessionId, studentId), "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: `/attend/${sessionId}`,
+    maxAge: 0,
+  });
+}
+
 /**
  * Multi-instance distributed PostgreSQL rate-limit check.
  * Fails closed if RPC fails.

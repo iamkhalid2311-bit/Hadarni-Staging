@@ -351,6 +351,35 @@ const state = {
     review_note: string | null;
     created_at: string;
   }>(),
+  sessionAuthorizations: new Map<
+    string,
+    {
+      id: string;
+      session_id: string;
+      student_id: string;
+      instructor_id: string;
+      token_hash: string;
+      initial_qr_step: number;
+      initial_qr_token_hash: string;
+      expires_at: string;
+      revoked_at: string | null;
+    }
+  >(),
+  enrollmentRequests: new Array<{
+    id: string;
+    instructor_id: string;
+    student_id: string;
+    session_id: string;
+    course_id: string;
+    status: "pending" | "approved" | "rejected" | "expired" | "consumed" | "revoked";
+    bound_challenge_id: string | null;
+    reviewed_by: string | null;
+    reviewed_at: string | null;
+    review_note: string | null;
+    expires_at: string | null;
+    consumed_at: string | null;
+    created_at: string;
+  }>(),
 };
 
 function getJar() {
@@ -396,6 +425,7 @@ function makeQueryClient(scopedInstructorId: string | null) {
       if (table === "passkey_recovery_requests") return state.recoveryRequests;
       if (table === "security_events") return state.securityEvents;
       if (table === "security_event_reviews") return state.securityReviews;
+      if (table === "webauthn_enrollment_requests") return state.enrollmentRequests;
       return [];
     };
 
@@ -508,6 +538,192 @@ function makeQueryClient(scopedInstructorId: string | null) {
       return { data: id, error: null };
     }
 
+    if (fn === "issue_student_session_authorization_atomic") {
+      const id = crypto.randomUUID();
+      state.sessionAuthorizations.set(id, {
+        id,
+        session_id: String(args.p_session_id),
+        student_id: String(args.p_student_id),
+        instructor_id: String(args.p_instructor_id),
+        token_hash: String(args.p_token_hash),
+        initial_qr_step: Number(args.p_qr_step),
+        initial_qr_token_hash: String(args.p_qr_token_hash),
+        expires_at: String(args.p_expires_at),
+        revoked_at: null,
+      });
+      return { data: id, error: null };
+    }
+
+    if (fn === "verify_student_session_authorization_atomic") {
+      const sa = Array.from(state.sessionAuthorizations.values()).find(
+        (r) => r.token_hash === args.p_token_hash
+      );
+      if (!sa) return { data: [{ status: "NOT_FOUND" }], error: null };
+      if (sa.student_id !== args.p_student_id || sa.instructor_id !== args.p_instructor_id) {
+        return { data: [{ auth_id: sa.id, status: "IDENTITY_MISMATCH" }], error: null };
+      }
+      if (sa.session_id !== args.p_session_id) {
+        return { data: [{ auth_id: sa.id, status: "SESSION_MISMATCH" }], error: null };
+      }
+      if (sa.revoked_at) return { data: [{ auth_id: sa.id, status: "REVOKED" }], error: null };
+      if (new Date(sa.expires_at).getTime() <= Date.now()) {
+        sa.revoked_at = new Date().toISOString();
+        return { data: [{ auth_id: sa.id, status: "EXPIRED" }], error: null };
+      }
+      return {
+        data: [
+          {
+            auth_id: sa.id,
+            status: "VALID",
+            initial_qr_step: sa.initial_qr_step,
+            initial_qr_token_hash: sa.initial_qr_token_hash,
+            expires_at: sa.expires_at,
+          },
+        ],
+        error: null,
+      };
+    }
+
+    if (fn === "revoke_student_session_authorization_atomic") {
+      for (const sa of state.sessionAuthorizations.values()) {
+        if (sa.session_id === args.p_session_id && sa.student_id === args.p_student_id) {
+          sa.revoked_at = new Date().toISOString();
+        }
+      }
+      return { data: 1, error: null };
+    }
+
+    if (fn === "mark_attendance_challenge_in_flight") {
+      return { data: true, error: null };
+    }
+
+    if (fn === "request_first_enrollment_approval_atomic") {
+      const sid = String(args.p_session_id);
+      const stid = String(args.p_student_id);
+      const instId = String(args.p_instructor_id);
+      const hasPrior = state.credentials.some((c) => c.student_id === stid && c.instructor_id === instId);
+      const hasRec = state.recoveryRequests.some((r) => r.student_id === stid && r.instructor_id === instId && r.status === "approved");
+      if (hasPrior && !hasRec) return { data: null, error: { message: "RECOVERY_REQUIRED" } };
+      const existing = state.enrollmentRequests.find(
+        (r) => r.session_id === sid && r.student_id === stid && (r.status === "pending" || r.status === "approved")
+      );
+      if (existing) {
+        return {
+          data: [{ request_id: existing.id, outcome: existing.status === "approved" ? "ALREADY_APPROVED" : "ALREADY_PENDING", expires_at: existing.expires_at }],
+          error: null,
+        };
+      }
+      const id = crypto.randomUUID();
+      const exp = new Date(Date.now() + 600_000).toISOString();
+      const sess = state.sessions.get(sid);
+      state.enrollmentRequests.unshift({
+        id,
+        instructor_id: instId,
+        student_id: stid,
+        session_id: sid,
+        course_id: sess?.course_id ?? COURSE_A,
+        status: "pending",
+        bound_challenge_id: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        review_note: null,
+        expires_at: exp,
+        consumed_at: null,
+        created_at: new Date().toISOString(),
+      });
+      return { data: [{ request_id: id, outcome: "CREATED", expires_at: exp }], error: null };
+    }
+
+    if (fn === "instructor_decide_enrollment_request") {
+      if (!scopedInstructorId || state.currentAuthRole !== "authenticated") {
+        return { data: null, error: { message: "UNAUTHORIZED_INSTRUCTOR" } };
+      }
+      const req = state.enrollmentRequests.find(
+        (r) => r.id === args.p_request_id && r.instructor_id === scopedInstructorId
+      );
+      if (!req) return { data: null, error: { message: "ENROLLMENT_REQUEST_NOT_FOUND" } };
+      if (req.status !== "pending") return { data: null, error: { message: "ENROLLMENT_ALREADY_DECIDED" } };
+      const now = new Date().toISOString();
+      const exp = new Date(Date.now() + Number(args.p_ttl_seconds ?? 180) * 1000).toISOString();
+      req.reviewed_by = scopedInstructorId;
+      req.reviewed_at = now;
+      req.review_note = (args.p_note as string | null) ?? null;
+      if (args.p_decision === "approved") {
+        req.status = "approved";
+        req.expires_at = exp;
+        state.securityEvents.unshift({
+          id: crypto.randomUUID(),
+          instructor_id: scopedInstructorId,
+          student_id: req.student_id,
+          credential_row_id: null,
+          credential_ref: null,
+          session_id: req.session_id,
+          course_id: req.course_id,
+          recovery_request_id: null,
+          event_type: "ENROLLMENT_APPROVED",
+          risk_level: "LOW",
+          dedupe_key: null,
+          summary: "وافق المحاضر على طلب التسجيل الأول لمفتاح WebAuthn.",
+          recommended_action: null,
+          context: {},
+          created_at: now,
+        });
+        return { data: [{ outcome: "APPROVED", student_id: req.student_id, session_id: req.session_id, course_id: req.course_id, expires_at: exp }], error: null };
+      }
+      req.status = "rejected";
+      return { data: [{ outcome: "REJECTED", student_id: req.student_id, session_id: req.session_id, course_id: req.course_id, expires_at: req.expires_at }], error: null };
+    }
+
+    if (fn === "get_or_create_webauthn_challenge_atomic") {
+      const stuId = String(args.p_student_id);
+      const sessId = String(args.p_session_id);
+      const instId = String(args.p_instructor_id);
+      const flow = String(args.p_flow) as "registration" | "authentication";
+      const hasCred = state.credentials.some((c) => c.student_id === stuId && !c.revoked_at);
+      if (flow === "registration" && hasCred) {
+        return { data: null, error: { message: "CREDENTIAL_ALREADY_BOUND" } };
+      }
+      if (flow === "authentication" && !hasCred) {
+        return { data: null, error: { message: "CREDENTIAL_NOT_FOUND" } };
+      }
+      const hasRec = state.recoveryRequests.some(
+        (r) => r.student_id === stuId && r.instructor_id === instId && r.status === "approved"
+      );
+      const hasPrior = state.credentials.some((c) => c.student_id === stuId && c.instructor_id === instId);
+      let enrollReqId: string | null = null;
+      if (flow === "registration") {
+        if (hasPrior && !hasRec) return { data: null, error: { message: "RECOVERY_REQUIRED" } };
+        if (!hasRec) {
+          const req = state.enrollmentRequests.find(
+            (r) => r.session_id === sessId && r.student_id === stuId && r.status === "approved" && !r.consumed_at
+          );
+          if (!req) return { data: null, error: { message: "ENROLLMENT_APPROVAL_REQUIRED" } };
+          enrollReqId = req.id;
+        }
+      }
+      const id = crypto.randomUUID();
+      const ch = String(args.p_challenge);
+      const exp = String(args.p_expires_at);
+      state.webauthnChallenges.set(id, {
+        id,
+        session_id: sessId,
+        student_id: stuId,
+        instructor_id: instId,
+        flow,
+        challenge: ch,
+        expires_at: exp,
+        used_at: null,
+      });
+      if (enrollReqId) {
+        const req = state.enrollmentRequests.find((r) => r.id === enrollReqId)!;
+        req.bound_challenge_id = id;
+      }
+      return {
+        data: [{ challenge_id: id, challenge: ch, expires_at: exp, reused: false, enrollment_request_id: enrollReqId }],
+        error: null,
+      };
+    }
+
     if (fn === "create_webauthn_challenge_atomic") {
       const stuId = String(args.p_student_id);
       const flow = String(args.p_flow) as "registration" | "authentication";
@@ -544,8 +760,15 @@ function makeQueryClient(scopedInstructorId: string | null) {
       ) {
         return { data: [], error: null };
       }
+      const boundReq =
+        ch.flow === "registration"
+          ? state.enrollmentRequests.find((r) => r.bound_challenge_id === ch.id) ?? null
+          : null;
       ch.used_at = new Date().toISOString();
-      return { data: [{ challenge: ch.challenge, expires_at: ch.expires_at }], error: null };
+      return {
+        data: [{ challenge: ch.challenge, expires_at: ch.expires_at, enrollment_request_id: boundReq?.id ?? null }],
+        error: null,
+      };
     }
 
     if (fn === "mark_webauthn_credential_auth_failed") {
@@ -581,6 +804,16 @@ function makeQueryClient(scopedInstructorId: string | null) {
       const approvedRec = state.recoveryRequests.find(
         (r) => r.student_id === studentId && r.instructor_id === instId && r.status === "approved"
       );
+      const enrollReq = args.p_enrollment_request_id
+        ? state.enrollmentRequests.find((r) => r.id === args.p_enrollment_request_id)
+        : null;
+      if (!approvedRec) {
+        if (!enrollReq || enrollReq.status !== "approved" || enrollReq.consumed_at || enrollReq.bound_challenge_id !== args.p_webauthn_challenge_id) {
+          return { data: null, error: { message: "ENROLLMENT_APPROVAL_REQUIRED" } };
+        }
+        enrollReq.status = "consumed";
+        enrollReq.consumed_at = new Date().toISOString();
+      }
       const prevRevoked = state.credentials.find(
         (c) => c.student_id === studentId && c.instructor_id === instId && c.revoked_at
       );
@@ -674,6 +907,34 @@ function makeQueryClient(scopedInstructorId: string | null) {
         });
       }
       return { data: "VERIFIED", error: null };
+    }
+
+    if (fn === "get_or_create_attendance_challenge_atomic") {
+      const id = crypto.randomUUID();
+      state.otpChallenges.set(id, {
+        id,
+        session_id: String(args.p_session_id),
+        student_id: String(args.p_student_id),
+        instructor_id: String(args.p_instructor_id),
+        time_step: Number(args.p_time_step),
+        qr_step: Number(args.p_qr_step),
+        qr_token_hash: String(args.p_qr_token_hash),
+        expires_at: String(args.p_expires_at),
+        used_at: null,
+        finalized_at: null,
+      });
+      return {
+        data: [
+          {
+            challenge_id: id,
+            time_step: Number(args.p_time_step),
+            expires_at: String(args.p_expires_at),
+            reused: false,
+            conflict: false,
+          },
+        ],
+        error: null,
+      };
     }
 
     if (fn === "create_attendance_challenge_atomic") {
@@ -971,10 +1232,12 @@ vi.mock("@/lib/supabase/server", () => ({
 import {
   getSessionOptions,
   registerStudentWebAuthnAction,
+  requestFirstEnrollmentApprovalAction,
   requestStudentRecoveryAction,
   submitAttendance,
 } from "@/app/actions/attendance";
 import {
+  decideFirstEnrollmentRequestAction,
   decideRecoveryRequestAction,
   getInstructorSecurityDashboardAction,
   getSessionSecurityReportAction,
@@ -1003,6 +1266,8 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
     state.recoveryRequests = [];
     state.securityEvents = [];
     state.securityReviews = [];
+    state.sessionAuthorizations.clear();
+    state.enrollmentRequests = [];
 
     state.instructors.set(INSTRUCTOR_A, {
       id: INSTRUCTOR_A,
@@ -1090,6 +1355,22 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
   async function registerStudent(sessionId: string, studentCode: string, fmt: "none" | "packed" = "none") {
     const sess = state.sessions.get(sessionId)!;
     const qrToken = generateQrToken(sess.secret_key, sessionId);
+    const stu = Array.from(state.students.values()).find(
+      (s) => s.instructor_id === sess.instructor_id && s.student_code === studentCode
+    )!;
+    const hasRec = state.recoveryRequests.some(
+      (r) => r.student_id === stu.id && r.instructor_id === sess.instructor_id && r.status === "approved"
+    );
+    if (!hasRec) {
+      const reqRes = await requestFirstEnrollmentApprovalAction(sessionId, studentCode, qrToken);
+      expect("success" in reqRes && reqRes.success).toBe(true);
+      if ("success" in reqRes && reqRes.requestId) {
+        const prevInst = state.currentAuthUserId;
+        state.currentAuthUserId = sess.instructor_id;
+        await decideFirstEnrollmentRequestAction(reqRes.requestId, "approved");
+        state.currentAuthUserId = prevInst;
+      }
+    }
     const opts = await getSessionOptions(sessionId, studentCode, qrToken, { webAuthnSupported: true });
     expect(opts.requiresWebAuthnRegistration).toBe(true);
     const reg = makeRegistration({ challenge: opts.webauthnRegistrationOptions!.challenge, fmt });
@@ -1325,8 +1606,14 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
     const { qrToken: qrB, reg: regB } = await registerStudent(SESSION_B, "STU100");
     expect(regA.credentialId).not.toBe(regB.credentialId);
 
-    // Under Instructor A, trying to register regA for STUDENT_A2 is blocked & triggers MULTI_IDENTITY_ATTEMPT
+    // Under Instructor A, trying to register regA for STUDENT_A2 (even if enrollment is approved)
+    // is blocked & triggers MULTI_IDENTITY_ATTEMPT
     state.deviceToken = "attacker-cookie";
+    const reqA2 = await requestFirstEnrollmentApprovalAction(SESSION_A, "STU200", qrA);
+    if ("success" in reqA2 && reqA2.requestId) {
+      state.currentAuthUserId = INSTRUCTOR_A;
+      await decideFirstEnrollmentRequestAction(reqA2.requestId, "approved");
+    }
     const initA2 = await getSessionOptions(SESSION_A, "STU200", qrA, { webAuthnSupported: true });
     const cloneAttempt = makeRegistration({
       challenge: initA2.webauthnRegistrationOptions!.challenge,

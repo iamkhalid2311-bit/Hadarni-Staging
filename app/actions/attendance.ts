@@ -18,7 +18,10 @@ import {
   type WebAuthnRegistrationResponsePayload,
 } from "@/lib/webauthn";
 import {
+  clearContinuationCookie,
+  CONTINUATION_TTL_SECONDS,
   enforceRateLimit,
+  generateContinuationToken,
   getClientIpHash,
   getOrCreateDeviceFingerprintHash,
   hmacHash,
@@ -28,25 +31,36 @@ import {
   isValidStudentCode,
   isValidUuid,
   normalizeStudentCode,
+  readContinuationTokenHash,
+  setContinuationCookie,
 } from "@/lib/security";
 import {
+  CHALLENGE_POST_BOUNDARY_GRACE_MS,
+  computeChallengeExpiryMs,
   generateDeterministicOptions,
-  getCurrentTimeStep,
-  getRemainingSecondsInStep,
+  getServerTimingMetadata,
   parseQrTokenStep,
+  type ServerTimingMetadata,
   validateTOTPForChallenge,
   verifyQrToken,
+  verifyQrTokenSignature,
 } from "@/lib/totp";
+import type { EnrollmentRequestStatus } from "@/lib/database.types";
 
 const MAX_SESSION_AGE_HOURS = 12;
 const MAX_SESSION_AGE_MS = MAX_SESSION_AGE_HOURS * 60 * 60 * 1000;
 const CLOCK_SKEW_TOLERANCE_MS = 10 * 1000;
-const CHALLENGE_TTL_MS = 40 * 1000;
 const COOLDOWN_SECONDS = 30;
 const EXTENDED_COOLDOWN_AFTER = 5;
 const EXTENDED_COOLDOWN_SECONDS = 120;
 const ATTEMPT_DECAY_SECONDS = 600;
 const WEBAUTHN_CHALLENGE_TTL_MS = 120 * 1000;
+
+export interface AttendanceTimingMetadata extends ServerTimingMetadata {
+  challengeTimeStep?: number;
+  challengeExpiresAtMs?: number;
+  graceSeconds: number;
+}
 
 async function recordFailureWithCooldown(
   admin: ReturnType<typeof createAdminSupabaseClient>,
@@ -185,6 +199,277 @@ function resolveActiveCooldownMs(
   return maxLock > nowMs ? maxLock : 0;
 }
 
+type AdmissionResolution =
+  | {
+      ok: true;
+      mode: "qr" | "continuation";
+      qrStep: number;
+      qrTokenHash: string;
+      continuationExpiresAtMs: number;
+    }
+  | {
+      ok: false;
+      alreadyAttended?: true;
+      requiresQrRescan?: true;
+      error: string;
+    };
+
+/**
+ * Separates rotating QR room-entry admission (30-60s) from in-page continuation:
+ * - A live authentic QR token grants initial admission and issues a server-backed
+ *   continuation record stored in an HttpOnly cookie scoped to (sessionId, studentId).
+ * - If rawQrToken is omitted OR authentically signed but aged past 60s, the server
+ *   authorizes continuation ONLY when a valid, unrevoked, unexpired continuation record
+ *   exists for that exact (sessionId, studentId, instructorId) tuple.
+ * - Forged/invalid QR signatures are ALWAYS rejected immediately without fallback.
+ */
+async function resolveStudentAdmissionOrContinuation(params: {
+  admin: ReturnType<typeof createAdminSupabaseClient>;
+  sessionId: string;
+  courseId: string;
+  instructorId: string;
+  secretKey: string;
+  studentId: string;
+  studentCode: string;
+  rawQrToken?: string | null;
+}): Promise<AdmissionResolution> {
+  const {
+    admin,
+    sessionId,
+    courseId,
+    instructorId,
+    secretKey,
+    studentId,
+    studentCode,
+    rawQrToken,
+  } = params;
+
+  const trimmedQr = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  const hasQrInput = trimmedQr.length > 0;
+
+  if (hasQrInput) {
+    if (parseQrTokenStep(trimmedQr) === null || !isValidQrTokenFormat(trimmedQr)) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId,
+        eventType: "QR_ADMISSION_DENIED",
+        studentId,
+        sessionId,
+        courseId,
+        dedupeKey: `QR_ADMISSION_DENIED:FORMAT:${sessionId}:${studentId}`,
+        summary: `رفض رمز QR بصيغة غير صالحة للطالب (${studentCode}).`,
+        context: { reason: "INVALID_QR_FORMAT" },
+      });
+      return {
+        ok: false,
+        requiresQrRescan: true,
+        error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
+      };
+    }
+
+    if (!verifyQrTokenSignature(secretKey, sessionId, trimmedQr)) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId,
+        eventType: "QR_ADMISSION_DENIED",
+        studentId,
+        sessionId,
+        courseId,
+        dedupeKey: `QR_ADMISSION_DENIED:HMAC:${sessionId}:${studentId}`,
+        summary: `رفض توقيع HMAC غير صالح لرمز QR للطالب (${studentCode}).`,
+        context: { reason: "INVALID_QR_SIGNATURE" },
+      });
+      return {
+        ok: false,
+        requiresQrRescan: true,
+        error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
+      };
+    }
+
+    if (verifyQrToken(secretKey, sessionId, trimmedQr)) {
+      const qrStep = parseQrTokenStep(trimmedQr)!;
+      const qrTokenHash = hmacHash(`qr:${sessionId}:${trimmedQr}`);
+
+      const existingCookieHash = await readContinuationTokenHash(sessionId, studentId);
+      if (existingCookieHash) {
+        const { data: verifyRows } = await admin.rpc(
+          "verify_student_session_authorization_atomic",
+          {
+            p_session_id: sessionId,
+            p_student_id: studentId,
+            p_instructor_id: instructorId,
+            p_token_hash: existingCookieHash,
+          }
+        );
+        const verified = Array.isArray(verifyRows) ? verifyRows[0] : verifyRows;
+        if (
+          verified?.status === "VALID" &&
+          String(verified.initial_qr_token_hash) === qrTokenHash
+        ) {
+          return {
+            ok: true,
+            mode: "qr",
+            qrStep,
+            qrTokenHash,
+            continuationExpiresAtMs: new Date(verified.expires_at).getTime(),
+          };
+        }
+      }
+
+      const { rawToken, tokenHash } = generateContinuationToken();
+      const expiresAtMs = Date.now() + CONTINUATION_TTL_SECONDS * 1000;
+      const { data: authId, error: issueErr } = await admin.rpc(
+        "issue_student_session_authorization_atomic",
+        {
+          p_session_id: sessionId,
+          p_student_id: studentId,
+          p_instructor_id: instructorId,
+          p_token_hash: tokenHash,
+          p_qr_step: qrStep,
+          p_qr_token_hash: qrTokenHash,
+          p_expires_at: new Date(expiresAtMs).toISOString(),
+        }
+      );
+
+      if (issueErr || !authId) {
+        const msg = issueErr?.message ?? "";
+        if (msg.includes("ALREADY_ATTENDED")) {
+          return {
+            ok: false,
+            alreadyAttended: true,
+            error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+          };
+        }
+        if (msg.includes("QR_TOKEN_REPLAYED")) {
+          return {
+            ok: false,
+            requiresQrRescan: true,
+            error: "تم استخدام رمز QR هذا مسبقاً. يرجى مسح الرمز المتجدد على الشاشة.",
+          };
+        }
+        if (msg.includes("NOT_ENROLLED")) {
+          return { ok: false, error: "الطالب غير مقيد في هذه المادة." };
+        }
+        return { ok: false, error: "تعذر توثيق الدخول للجلسة حالياً." };
+      }
+
+      await setContinuationCookie(sessionId, studentId, rawToken, CONTINUATION_TTL_SECONDS);
+
+      await Promise.all([
+        recordSecurityEventWithIntelligence({
+          admin,
+          instructorId,
+          eventType: "QR_ADMISSION_GRANTED",
+          studentId,
+          sessionId,
+          courseId,
+          dedupeKey: `QR_ADMISSION_GRANTED:${sessionId}:${studentId}`,
+          skipBehavioralCorrelation: true,
+          summary: `تم قبول دخول الطالب (${studentCode}) عبر رمز QR نشط.`,
+          context: { qrStep },
+        }),
+        recordSecurityEventWithIntelligence({
+          admin,
+          instructorId,
+          eventType: "CONTINUATION_ISSUED",
+          studentId,
+          sessionId,
+          courseId,
+          dedupeKey: `CONTINUATION_ISSUED:${sessionId}:${studentId}:${String(authId)}`,
+          skipBehavioralCorrelation: true,
+          summary: `تم إصدار تفويض متابعة مؤقت داخل الجلسة للطالب (${studentCode}).`,
+          context: { authIdPrefix: String(authId).slice(0, 8), ttlSeconds: CONTINUATION_TTL_SECONDS },
+        }),
+      ]);
+
+      return {
+        ok: true,
+        mode: "qr",
+        qrStep,
+        qrTokenHash,
+        continuationExpiresAtMs: expiresAtMs,
+      };
+    }
+  }
+
+  // Fallback ONLY for valid continuation authorization (never for forged QR HMACs)
+  const cookieTokenHash = await readContinuationTokenHash(sessionId, studentId);
+  if (cookieTokenHash) {
+    const { data: verifyRows, error: verifyErr } = await admin.rpc(
+      "verify_student_session_authorization_atomic",
+      {
+        p_session_id: sessionId,
+        p_student_id: studentId,
+        p_instructor_id: instructorId,
+        p_token_hash: cookieTokenHash,
+      }
+    );
+    const verified = Array.isArray(verifyRows) ? verifyRows[0] : verifyRows;
+    if (!verifyErr && verified?.status === "VALID") {
+      return {
+        ok: true,
+        mode: "continuation",
+        qrStep: Number(verified.initial_qr_step),
+        qrTokenHash: String(verified.initial_qr_token_hash),
+        continuationExpiresAtMs: new Date(verified.expires_at).getTime(),
+      };
+    }
+
+    if (
+      verified?.status &&
+      verified.status !== "NOT_FOUND"
+    ) {
+      await clearContinuationCookie(sessionId, studentId);
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId,
+        eventType: "CONTINUATION_DENIED",
+        studentId,
+        sessionId,
+        courseId,
+        dedupeKey: `CONTINUATION_DENIED:${verified.status}:${sessionId}:${studentId}`,
+        summary: `تم رفض تفويض المتابعة للطالب (${studentCode}): ${String(verified.status)}.`,
+        context: { status: verified.status },
+      });
+
+      if (verified.status === "EXPIRED") {
+        return {
+          ok: false,
+          requiresQrRescan: true,
+          error: "انتهت مهلة متابعة الجلسة. يرجى إعادة مسح رمز QR الظاهر على شاشة المحاضر.",
+        };
+      }
+      if (verified.status === "REVOKED" || verified.status === "IDENTITY_MISMATCH" || verified.status === "SESSION_MISMATCH") {
+        return {
+          ok: false,
+          requiresQrRescan: true,
+          error: "تم إلغاء تفويض الدخول أو انتهت صلاحيته. يرجى إعادة مسح رمز QR.",
+        };
+      }
+    }
+  }
+
+  await recordSecurityEventWithIntelligence({
+    admin,
+    instructorId,
+    eventType: "QR_ADMISSION_DENIED",
+    studentId,
+    sessionId,
+    courseId,
+    dedupeKey: `QR_ADMISSION_DENIED:${hasQrInput ? "EXPIRED" : "MISSING"}:${sessionId}:${studentId}`,
+    summary: `رفض دخول الطالب (${studentCode}) لانتهاء صلاحية رمز QR أو غيابه دون تفويض متابعة.`,
+    context: { reason: hasQrInput ? "QR_EXPIRED_WITHOUT_CONTINUATION" : "MISSING_QR_AND_CONTINUATION" },
+  });
+
+  return {
+    ok: false,
+    requiresQrRescan: true,
+    error: hasQrInput
+      ? "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على الشاشة."
+      : "يرجى مسح رمز QR الظاهر على شاشة المحاضر.",
+  };
+}
+
 export async function getSessionMetadata(sessionId: string) {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
@@ -196,15 +481,12 @@ export async function getSessionMetadata(sessionId: string) {
   }
 
   if (ipHash !== null) {
-    // Generous per-IP limit so 300+ students sharing university NAT are not blocked
     const allowed = await enforceRateLimit(`meta:${ipHash}:${sessionId}`, 300, 60);
     if (!allowed) {
       return { error: "تم تجاوز حد الطلبات المسموح. يرجى الانتظار قليلاً." };
     }
   } else {
-    // Cookie-scoped fallback (`actor:dev:${deviceHash}`) prevents spoofed IP headers when
-  // ipHash is null, but is NOT equivalent to a trusted network identity; set STRICT_TRUSTED_PROXY=true in production.
-  const deviceHash = await getOrCreateDeviceFingerprintHash();
+    const deviceHash = await getOrCreateDeviceFingerprintHash();
     const devAllowed = await enforceRateLimit(`meta_dev:${deviceHash}:${sessionId}`, 60, 60);
     if (!devAllowed) {
       return { error: "تم تجاوز حد الطلبات المسموح. يرجى الانتظار قليلاً." };
@@ -232,19 +514,19 @@ export async function getSessionOptions(
   sessionId: string,
   rawStudentCode: string,
   rawQrToken?: string | null,
-  clientOpts?: { webAuthnSupported?: boolean }
+  clientOpts?: { webAuthnSupported?: boolean; forceRefresh?: boolean }
 ) {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
   }
 
-  if (typeof rawQrToken !== "string" || !rawQrToken.trim()) {
-    return { error: "يرجى مسح رمز QR الظاهر على شاشة المحاضر." };
-  }
-  const trimmedQrToken = rawQrToken.trim();
-  const qrStep = parseQrTokenStep(trimmedQrToken);
-  if (qrStep === null || !isValidQrTokenFormat(trimmedQrToken)) {
+  const trimmedQrToken = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  if (
+    trimmedQrToken &&
+    (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken))
+  ) {
     return {
+      requiresQrRescan: true,
       error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
     };
   }
@@ -259,8 +541,6 @@ export async function getSessionOptions(
     return { error: "تعذر التحقق من اتصال الشبكة الآمن." };
   }
 
-  // Cookie-scoped fallback (`actor:dev:${deviceHash}`) prevents spoofed IP headers when
-  // ipHash is null, but is NOT equivalent to a trusted network identity; set STRICT_TRUSTED_PROXY=true in production.
   const deviceHash = await getOrCreateDeviceFingerprintHash();
   const actorKey =
     ipHash !== null
@@ -277,7 +557,6 @@ export async function getSessionOptions(
 
   const admin = createAdminSupabaseClient();
 
-  // 1. Load session (with instructor status) and isolated secret in parallel
   const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
     await Promise.all([
       fetchSessionWithInstructorStatus(admin, sessionId),
@@ -302,16 +581,6 @@ export async function getSessionOptions(
     return { error: "تعذر تهيئة رمز الجلسة." };
   }
 
-  // Mandatory verification of rotating 30s QR token (1-window grace)
-  if (!verifyQrToken(secretRow.secret_key, sessionId, trimmedQrToken)) {
-    return {
-      error: "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
-    };
-  }
-
-  const qrTokenHash = hmacHash(`qr:${sessionId}:${trimmedQrToken}`);
-
-  // 2. Resolve student strictly within this session's instructor workspace (Model A)
   const { data: student } = await admin
     .from("students")
     .select("id, is_active, device_fingerprint")
@@ -327,7 +596,6 @@ export async function getSessionOptions(
     return { error: "حساب الطالب غير نشط. يرجى مراجعة المحاضر." };
   }
 
-  // 3. Per-student rate limit + enrollment + block/cooldown + existing attendance checks
   const stuAllowed = await enforceRateLimit(
     `opts_stu:${sessionId}:${student.id}`,
     15,
@@ -352,9 +620,10 @@ export async function getSessionOptions(
     { data: studentCapAttempt },
     { data: enrollment },
     { data: existingAttendance },
-    { data: finalizedWithSameQr },
     { data: activeCredential },
+    { data: priorCredential },
     { data: recoveryRows },
+    { data: enrollmentRequestRows },
   ] = await Promise.all([
     admin
       .from("attendance_attempts")
@@ -383,15 +652,6 @@ export async function getSessionOptions(
       .eq("student_id", student.id)
       .maybeSingle(),
     admin
-      .from("attendance_challenges")
-      .select("id")
-      .eq("session_id", sessionId)
-      .eq("student_id", student.id)
-      .eq("qr_token_hash", qrTokenHash)
-      .not("finalized_at", "is", null)
-      .limit(1)
-      .maybeSingle(),
-    admin
       .from("student_webauthn_credentials")
       .select("id, credential_id, transports")
       .eq("student_id", student.id)
@@ -399,19 +659,26 @@ export async function getSessionOptions(
       .is("revoked_at", null)
       .maybeSingle(),
     admin
+      .from("student_webauthn_credentials")
+      .select("id")
+      .eq("student_id", student.id)
+      .eq("instructor_id", session.instructor_id)
+      .limit(1)
+      .maybeSingle(),
+    admin
       .from("passkey_recovery_requests")
       .select("id, status, recovery_category, created_at, reviewed_at")
       .eq("student_id", student.id)
       .eq("instructor_id", session.instructor_id)
       .limit(10),
+    admin
+      .from("webauthn_enrollment_requests")
+      .select("id, status, expires_at, consumed_at, created_at, reviewed_at, review_note")
+      .eq("session_id", sessionId)
+      .eq("student_id", student.id)
+      .eq("instructor_id", session.instructor_id)
+      .limit(10),
   ]);
-
-  const latestRecovery =
-    Array.isArray(recoveryRows) && recoveryRows.length > 0
-      ? [...recoveryRows].sort((a, b) =>
-          String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))
-        )[0]
-      : null;
 
   const activeCooldownMs = resolveActiveCooldownMs(
     actorAttempt?.locked_until,
@@ -428,68 +695,52 @@ export async function getSessionOptions(
     return { error: "الطالب غير مقيد في هذه المادة." };
   }
 
-  if (student.device_fingerprint && student.device_fingerprint !== deviceHash) {
-    return { error: "تم التسجيل مسبقاً من جهاز مختلف. يرجى مراجعة المحاضر." };
-  }
-
   if (existingAttendance) {
     return { alreadyAttended: true };
   }
 
-  if (finalizedWithSameQr) {
+  // Verify initial live QR admission OR valid server-backed continuation authorization
+  const admission = await resolveStudentAdmissionOrContinuation({
+    admin,
+    sessionId,
+    courseId: session.course_id,
+    instructorId: session.instructor_id,
+    secretKey: secretRow.secret_key,
+    studentId: student.id,
+    studentCode,
+    rawQrToken,
+  });
+
+  if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return { alreadyAttended: true };
+    }
     return {
-      error: "تم استخدام رمز QR هذا مسبقاً. يرجى مسح الرمز المتجدد على الشاشة.",
+      requiresQrRescan: admission.requiresQrRescan,
+      error: admission.error,
     };
   }
 
-  // WebAuthn registration gate when browser supports WebAuthn and student has no bound credential yet
-  if (!activeCredential && clientOpts?.webAuthnSupported === true) {
-    const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
-    if (!rpInfo) {
-      return { error: "تعذر تحديد نطاق الخادم لتسجيل الجهاز." };
-    }
+  const latestRecovery =
+    Array.isArray(recoveryRows) && recoveryRows.length > 0
+      ? [...recoveryRows].sort((a, b) =>
+          String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))
+        )[0]
+      : null;
+  const approvedRecovery =
+    Array.isArray(recoveryRows)
+      ? recoveryRows.find((r) => r.status === "approved") ?? null
+      : null;
 
-    const regChallenge = generateWebAuthnChallenge();
-    const regExpiresAt = new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
-    const { data: regChallengeId, error: regChallengeErr } = await admin.rpc(
-      "create_webauthn_challenge_atomic",
-      {
-        p_session_id: sessionId,
-        p_student_id: student.id,
-        p_instructor_id: session.instructor_id,
-        p_flow: "registration",
-        p_challenge: regChallenge,
-        p_expires_at: regExpiresAt,
-      }
-    );
+  const latestEnrollReq =
+    Array.isArray(enrollmentRequestRows) && enrollmentRequestRows.length > 0
+      ? [...enrollmentRequestRows].sort((a, b) =>
+          String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))
+        )[0]
+      : null;
 
-    if (regChallengeErr || !regChallengeId) {
-      const msg = regChallengeErr?.message ?? "";
-      if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
-        return { error: "تم ربط جهاز مسبقاً لهذا الطالب. يرجى تحديث الصفحة." };
-      }
-      return { error: "تعذر تجهيز خطوة ربط الجهاز. حاول مرة أخرى." };
-    }
-
-    return {
-      requiresWebAuthnRegistration: true,
-      courseTitle: extractCourseTitle(session.courses),
-      webauthnRegistrationOptions: {
-        challengeId: String(regChallengeId),
-        rp: { id: rpInfo.rpId, name: "Hadarni | حضّرني" },
-        user: {
-          id: computeWebAuthnUserHandle(student.id),
-          name: studentCode,
-          displayName: studentCode,
-        },
-        challenge: regChallenge,
-        pubKeyCredParams: WEBAUTHN_ALGORITHMS.map((alg) => ({
-          type: "public-key" as const,
-          alg,
-        })),
-        timeoutMs: 90000,
-      },
-    };
+  if (!activeCredential && student.device_fingerprint && student.device_fingerprint !== deviceHash) {
+    return { error: "تم التسجيل مسبقاً من جهاز مختلف. يرجى مراجعة المحاضر." };
   }
 
   // Registered WebAuthn credential MUST NOT downgrade to an unsupported browser
@@ -509,8 +760,148 @@ export async function getSessionOptions(
     return {
       hasActiveWebAuthnCredential: true,
       recoveryStatus: (latestRecovery?.status as string | undefined) ?? null,
+      continuationExpiresAtMs: admission.continuationExpiresAtMs,
       error:
         "تم ربط هذا الحساب بمفتاح جهاز (WebAuthn)، ومتصفحك الحالي لا يدعمه. يرجى فتح الرابط في Chrome أو Safari من جهازك المسجل أو إرسال طلب استعادة للمحاضر.",
+    };
+  }
+
+  // If student previously had a credential that was revoked/reset and has no approved recovery yet:
+  // block first-time enrollment and require the distinct recovery workflow.
+  if (!activeCredential && priorCredential && !approvedRecovery) {
+    return {
+      requiresRecoveryAuthorization: true,
+      hasActiveWebAuthnCredential: false,
+      recoveryStatus: (latestRecovery?.status as string | undefined) ?? null,
+      courseTitle: extractCourseTitle(session.courses),
+      continuationExpiresAtMs: admission.continuationExpiresAtMs,
+      error:
+        latestRecovery?.status === "pending"
+          ? "طلب استعادة مفتاح الجهاز قيد المراجعة لدى المحاضر حالياً."
+          : "تم إلغاء أو إعادة ضبط مفتاح الجهاز السابق. يجب تقديم طلب استعادة والحصول على موافقة المحاضر قبل ربط جهاز جديد.",
+    };
+  }
+
+  // First-time WebAuthn enrollment gate (when browser supports WebAuthn and student has no credential yet)
+  if (!activeCredential && clientOpts?.webAuthnSupported === true) {
+    const nowMs = Date.now();
+    const isApprovedEnrollment =
+      !approvedRecovery &&
+      latestEnrollReq &&
+      latestEnrollReq.status === "approved" &&
+      !latestEnrollReq.consumed_at &&
+      (!latestEnrollReq.expires_at || new Date(latestEnrollReq.expires_at).getTime() > nowMs);
+
+    if (!approvedRecovery && !isApprovedEnrollment) {
+      let enrollmentStatus: EnrollmentRequestStatus | "none" = "none";
+      if (latestEnrollReq) {
+        const expMs = latestEnrollReq.expires_at
+          ? new Date(latestEnrollReq.expires_at).getTime()
+          : null;
+        if (
+          (latestEnrollReq.status === "pending" || latestEnrollReq.status === "approved") &&
+          expMs !== null &&
+          expMs <= nowMs
+        ) {
+          enrollmentStatus = "expired";
+        } else {
+          enrollmentStatus = latestEnrollReq.status as EnrollmentRequestStatus;
+        }
+      }
+
+      return {
+        requiresFirstEnrollmentApproval: true,
+        enrollmentStatus,
+        enrollmentRequestId: latestEnrollReq?.id ? String(latestEnrollReq.id) : null,
+        enrollmentExpiresAtMs: latestEnrollReq?.expires_at
+          ? new Date(latestEnrollReq.expires_at).getTime()
+          : null,
+        courseTitle: extractCourseTitle(session.courses),
+        continuationExpiresAtMs: admission.continuationExpiresAtMs,
+      };
+    }
+
+    const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
+    if (!rpInfo) {
+      return { error: "تعذر تحديد نطاق الخادم لتسجيل الجهاز." };
+    }
+
+    const candidateChallenge = generateWebAuthnChallenge();
+    const regExpiresAt = new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
+    const { data: regRows, error: regChallengeErr } = await admin.rpc(
+      "get_or_create_webauthn_challenge_atomic",
+      {
+        p_session_id: sessionId,
+        p_student_id: student.id,
+        p_instructor_id: session.instructor_id,
+        p_flow: "registration",
+        p_challenge: candidateChallenge,
+        p_expires_at: regExpiresAt,
+        p_force_new: Boolean(clientOpts?.forceRefresh),
+      }
+    );
+
+    const regRow = Array.isArray(regRows) ? regRows[0] : regRows;
+    if (regChallengeErr || !regRow?.challenge_id) {
+      const msg = regChallengeErr?.message ?? "";
+      if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
+        return { error: "تم ربط جهاز مسبقاً لهذا الطالب. يرجى تحديث الصفحة." };
+      }
+      if (msg.includes("RECOVERY_REQUIRED")) {
+        return {
+          requiresRecoveryAuthorization: true,
+          recoveryStatus: (latestRecovery?.status as string | undefined) ?? null,
+          courseTitle: extractCourseTitle(session.courses),
+          continuationExpiresAtMs: admission.continuationExpiresAtMs,
+          error: "يجب استخدام مسار استعادة مفتاح الجهاز المعتمد من المحاضر.",
+        };
+      }
+      if (msg.includes("ENROLLMENT_APPROVAL_EXPIRED") || msg.includes("ENROLLMENT_APPROVAL_ALREADY_USED")) {
+        return {
+          requiresFirstEnrollmentApproval: true,
+          enrollmentStatus: "expired" as const,
+          courseTitle: extractCourseTitle(session.courses),
+          continuationExpiresAtMs: admission.continuationExpiresAtMs,
+          error: "انتهت صلاحية موافقة التسجيل أو استُخدمت مسبقاً. يرجى إرسال طلب جديد للمحاضر.",
+        };
+      }
+      if (msg.includes("ENROLLMENT_APPROVAL_REQUIRED")) {
+        return {
+          requiresFirstEnrollmentApproval: true,
+          enrollmentStatus: "none" as const,
+          courseTitle: extractCourseTitle(session.courses),
+          continuationExpiresAtMs: admission.continuationExpiresAtMs,
+        };
+      }
+      return { error: "تعذر تجهيز خطوة ربط الجهاز. حاول مرة أخرى." };
+    }
+
+    return {
+      requiresWebAuthnRegistration: true,
+      recoveryApproved: Boolean(approvedRecovery),
+      enrollmentRequestId: regRow.enrollment_request_id
+        ? String(regRow.enrollment_request_id)
+        : null,
+      enrollmentExpiresAtMs: latestEnrollReq?.expires_at
+        ? new Date(latestEnrollReq.expires_at).getTime()
+        : null,
+      courseTitle: extractCourseTitle(session.courses),
+      continuationExpiresAtMs: admission.continuationExpiresAtMs,
+      webauthnRegistrationOptions: {
+        challengeId: String(regRow.challenge_id),
+        rp: { id: rpInfo.rpId, name: "Hadarni | حضّرني" },
+        user: {
+          id: computeWebAuthnUserHandle(student.id),
+          name: studentCode,
+          displayName: studentCode,
+        },
+        challenge: String(regRow.challenge),
+        pubKeyCredParams: WEBAUTHN_ALGORITHMS.map((alg) => ({
+          type: "public-key" as const,
+          alg,
+        })),
+        timeoutMs: 90000,
+      },
     };
   }
 
@@ -534,28 +925,30 @@ export async function getSessionOptions(
       return { error: "تعذر تحديد نطاق الخادم للتحقق من الجهاز." };
     }
 
-    const authChallenge = generateWebAuthnChallenge();
+    const candidateAuthChallenge = generateWebAuthnChallenge();
     const authExpiresAt = new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
-    const { data: authChallengeId, error: authChallengeErr } = await admin.rpc(
-      "create_webauthn_challenge_atomic",
+    const { data: authRows, error: authChallengeErr } = await admin.rpc(
+      "get_or_create_webauthn_challenge_atomic",
       {
         p_session_id: sessionId,
         p_student_id: student.id,
         p_instructor_id: session.instructor_id,
         p_flow: "authentication",
-        p_challenge: authChallenge,
+        p_challenge: candidateAuthChallenge,
         p_expires_at: authExpiresAt,
+        p_force_new: Boolean(clientOpts?.forceRefresh),
       }
     );
 
-    if (authChallengeErr || !authChallengeId) {
+    const authRow = Array.isArray(authRows) ? authRows[0] : authRows;
+    if (authChallengeErr || !authRow?.challenge_id) {
       return { error: "تعذر تجهيز توثيق الجهاز. حاول مرة أخرى." };
     }
 
     webauthnAuthOptions = {
-      challengeId: String(authChallengeId),
+      challengeId: String(authRow.challenge_id),
       rpId: rpInfo.rpId,
-      challenge: authChallenge,
+      challenge: String(authRow.challenge),
       allowCredentials: [
         {
           id: String(activeCredential.credential_id),
@@ -570,47 +963,93 @@ export async function getSessionOptions(
   }
 
   const nowMs = Date.now();
-  const timeStep = getCurrentTimeStep(nowMs);
-  const options = generateDeterministicOptions(
-    secretRow.secret_key,
-    timeStep,
-    student.id,
-    3
-  );
-  const remainingSeconds = getRemainingSecondsInStep(nowMs);
+  const timing = getServerTimingMetadata(nowMs);
+  const candidateExpiresAtIso = new Date(computeChallengeExpiryMs(nowMs)).toISOString();
 
-  const expiresAtIso = new Date(nowMs + CHALLENGE_TTL_MS).toISOString();
-  const { data: challengeId, error: challengeError } = await admin.rpc(
-    "create_attendance_challenge_atomic",
+  const { data: chRows, error: challengeError } = await admin.rpc(
+    "get_or_create_attendance_challenge_atomic",
     {
       p_session_id: sessionId,
       p_student_id: student.id,
       p_instructor_id: session.instructor_id,
-      p_time_step: timeStep,
-      p_qr_step: qrStep,
-      p_qr_token_hash: qrTokenHash,
-      p_expires_at: expiresAtIso,
+      p_time_step: timing.step,
+      p_qr_step: admission.qrStep,
+      p_qr_token_hash: admission.qrTokenHash,
+      p_expires_at: candidateExpiresAtIso,
+      p_force_new: Boolean(clientOpts?.forceRefresh),
     }
   );
 
-  if (challengeError || !challengeId) {
+  const chRow = Array.isArray(chRows) ? chRows[0] : chRows;
+  if (challengeError || !chRow?.challenge_id) {
     const errMsg = challengeError?.message ?? "";
+    if (errMsg.includes("ALREADY_ATTENDED")) {
+      return { alreadyAttended: true };
+    }
     if (errMsg.includes("INSTRUCTOR_SUSPENDED") || errMsg.includes("SESSION_CLOSED")) {
       return { error: "الجلسة غير متاحة أو تم إغلاقها." };
     }
     if (errMsg.includes("QR_TOKEN_REPLAYED")) {
       return {
+        requiresQrRescan: true,
         error: "تم استخدام رمز QR هذا مسبقاً. يرجى مسح الرمز المتجدد على الشاشة.",
       };
     }
     return { error: "حدث خطأ أثناء تجهيز التحقق. حاول مرة أخرى." };
   }
 
+  if (chRow.conflict) {
+    await recordSecurityEventWithIntelligence({
+      admin,
+      instructorId: session.instructor_id,
+      eventType: "CHALLENGE_CONFLICT",
+      studentId: student.id,
+      sessionId,
+      courseId: session.course_id,
+      dedupeKey: `CHALLENGE_CONFLICT:${String(chRow.challenge_id)}`,
+      summary: `تم حماية التحدي قيد الإرسال للطالب (${studentCode}) من الاستبدال أثناء التحقق المتزامن.`,
+      context: { challengeIdPrefix: String(chRow.challenge_id).slice(0, 8) },
+    });
+  } else if (!chRow.reused) {
+    await recordSecurityEventWithIntelligence({
+      admin,
+      instructorId: session.instructor_id,
+      eventType: "CHALLENGE_CREATED",
+      studentId: student.id,
+      sessionId,
+      courseId: session.course_id,
+      dedupeKey: `CHALLENGE_CREATED:${String(chRow.challenge_id)}`,
+      skipBehavioralCorrelation: true,
+      summary: `تم إصدار تحدي حضور جديد للطالب (${studentCode}).`,
+      context: {
+        timeStep: Number(chRow.time_step),
+        admissionMode: admission.mode,
+      },
+    });
+  }
+
+  const effectiveTimeStep = Number(chRow.time_step);
+  const options = generateDeterministicOptions(
+    secretRow.secret_key,
+    effectiveTimeStep,
+    student.id,
+    3
+  );
+
+  const challengeExpiresAtMs = new Date(chRow.expires_at).getTime();
+
   return {
     options,
-    challengeId: String(challengeId),
+    challengeId: String(chRow.challenge_id),
     courseTitle: extractCourseTitle(session.courses),
-    remainingSeconds,
+    remainingSeconds: timing.remainingSeconds,
+    timing: {
+      ...timing,
+      challengeTimeStep: effectiveTimeStep,
+      challengeExpiresAtMs,
+      graceSeconds: CHALLENGE_POST_BOUNDARY_GRACE_MS / 1000,
+    } satisfies AttendanceTimingMetadata,
+    continuationExpiresAtMs: admission.continuationExpiresAtMs,
     webauthnAuthOptions,
     hasActiveWebAuthnCredential: Boolean(activeCredential),
     recoveryStatus: (latestRecovery?.status as string | undefined) ?? null,
@@ -619,23 +1058,216 @@ export async function getSessionOptions(
   };
 }
 
+/**
+ * Creates a pending first-time WebAuthn enrollment approval request bound strictly
+ * to (instructorId, sessionId, studentId). Requires valid QR admission or continuation.
+ */
+export async function requestFirstEnrollmentApprovalAction(
+  sessionId: string,
+  rawStudentCode: string,
+  rawQrToken?: string | null
+): Promise<
+  | {
+      success: true;
+      requestId: string;
+      status: "pending" | "approved";
+      expiresAtMs: number | null;
+      message: string;
+    }
+  | { error: string; requiresQrRescan?: boolean; requiresRecoveryAuthorization?: boolean }
+> {
+  if (!isValidUuid(sessionId)) {
+    return { error: "رابط الجلسة غير صالح." };
+  }
+
+  const trimmedQrToken = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  if (
+    trimmedQrToken &&
+    (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken))
+  ) {
+    return { requiresQrRescan: true, error: "رمز QR غير صالح." };
+  }
+
+  const studentCode = normalizeStudentCode(rawStudentCode);
+  if (!isValidStudentCode(studentCode)) {
+    return { error: "يرجى إدخال كود جامعي صحيح." };
+  }
+
+  const ipHash = await getClientIpHash();
+  if (ipHash === null && isStrictTrustedProxyEnabled()) {
+    return { error: "تعذر التحقق من اتصال الشبكة الآمن." };
+  }
+
+  const deviceHash = await getOrCreateDeviceFingerprintHash();
+  const rateAllowed =
+    ipHash !== null
+      ? await enforceRateLimit(`enr_ip:${ipHash}:${sessionId}`, 80, 300)
+      : await enforceRateLimit(`enr_dev:${deviceHash}:${sessionId}`, 15, 300);
+  if (!rateAllowed) {
+    return { error: "محاولات كثيرة. يرجى الانتظار دقيقة." };
+  }
+
+  const admin = createAdminSupabaseClient();
+  const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
+    await Promise.all([
+      fetchSessionWithInstructorStatus(admin, sessionId),
+      admin
+        .from("session_secrets")
+        .select("secret_key, instructor_id")
+        .eq("session_id", sessionId)
+        .maybeSingle(),
+    ]);
+
+  if (sessionError) {
+    return { error: "تعذر التحقق من حالة الجلسة حالياً." };
+  }
+
+  const validity = evaluateSessionValidity(session, instructorStatus);
+  if (!validity.ok || !session) {
+    return { error: validity.ok ? "الجلسة غير متاحة." : validity.error };
+  }
+
+  if (!secretRow?.secret_key || secretRow.instructor_id !== session.instructor_id) {
+    return { error: "تعذر التحقق من رمز الجلسة." };
+  }
+
+  const { data: student } = await admin
+    .from("students")
+    .select("id, is_active")
+    .eq("instructor_id", session.instructor_id)
+    .eq("student_code", studentCode)
+    .maybeSingle();
+
+  if (!student) {
+    return { error: "الكود الجامعي غير مسجل لدى محاضر هذه المادة." };
+  }
+  if (!student.is_active) {
+    return { error: "حساب الطالب غير نشط. يرجى مراجعة المحاضر." };
+  }
+
+  const stuRateAllowed = await enforceRateLimit(`enr_stu:${sessionId}:${student.id}`, 8, 300);
+  if (!stuRateAllowed) {
+    await recordSecurityEventWithIntelligence({
+      admin,
+      instructorId: session.instructor_id,
+      eventType: "RATE_LIMIT_TRIGGERED",
+      studentId: student.id,
+      sessionId,
+      courseId: session.course_id,
+      summary: `تجاوز حد طلبات موافقة الربط الأول للطالب (${studentCode}).`,
+      context: { scope: "requestFirstEnrollmentApprovalAction" },
+    });
+    return { error: "تم إرسال عدة طلبات متتالية. يرجى انتظار موافقة المحاضر." };
+  }
+
+  const admission = await resolveStudentAdmissionOrContinuation({
+    admin,
+    sessionId,
+    courseId: session.course_id,
+    instructorId: session.instructor_id,
+    secretKey: secretRow.secret_key,
+    studentId: student.id,
+    studentCode,
+    rawQrToken,
+  });
+
+  if (!admission.ok) {
+    return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
+  }
+
+  const { data: reqRows, error: reqErr } = await admin.rpc(
+    "request_first_enrollment_approval_atomic",
+    {
+      p_session_id: sessionId,
+      p_student_id: student.id,
+      p_instructor_id: session.instructor_id,
+    }
+  );
+
+  const reqRow = Array.isArray(reqRows) ? reqRows[0] : reqRows;
+  if (reqErr || !reqRow?.request_id) {
+    const msg = reqErr?.message ?? "";
+    if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
+      return { error: "هذا الطالب يمتلك مفتاح جهاز نشط بالفعل." };
+    }
+    if (msg.includes("RECOVERY_REQUIRED")) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId: session.instructor_id,
+        eventType: "ENROLLMENT_DENIED",
+        studentId: student.id,
+        sessionId,
+        courseId: session.course_id,
+        dedupeKey: `ENROLLMENT_DENIED:RECOVERY_REQ:${sessionId}:${student.id}`,
+        summary: `رفض طلب التسجيل الأول للطالب (${studentCode}) لوجود مفتاح سابق يتطلب مسار الاستعادة.`,
+        context: { reason: "RECOVERY_REQUIRED" },
+      });
+      return {
+        requiresRecoveryAuthorization: true,
+        error: "يمتلك هذا الحساب مفتاحاً سابقاً ملغى؛ يرجى تقديم طلب استعادة بدلاً من التسجيل الأول.",
+      };
+    }
+    if (msg.includes("RECOVERY_ALREADY_APPROVED")) {
+      return {
+        success: true,
+        requestId: "",
+        status: "approved",
+        expiresAtMs: null,
+        message: "طلب الاستعادة معتمد بالفعل؛ جاري المتابعة.",
+      };
+    }
+    if (msg.includes("NOT_ENROLLED")) {
+      return { error: "الطالب غير مقيد في هذه المادة." };
+    }
+    return { error: "تعذر إرسال طلب موافقة ربط الجهاز حالياً." };
+  }
+
+  if (reqRow.outcome === "CREATED") {
+    await recordSecurityEventWithIntelligence({
+      admin,
+      instructorId: session.instructor_id,
+      eventType: "ENROLLMENT_REQUESTED",
+      studentId: student.id,
+      sessionId,
+      courseId: session.course_id,
+      dedupeKey: `ENROLLMENT_REQUESTED:${String(reqRow.request_id)}`,
+      summary: `طلب الطالب (${studentCode}) موافقة المحاضر لتسجيل مفتاح جهازه لأول مرة.`,
+      context: { enrollmentRequestId: String(reqRow.request_id) },
+    });
+  }
+
+  const isAlreadyApproved = reqRow.outcome === "ALREADY_APPROVED";
+  return {
+    success: true,
+    requestId: String(reqRow.request_id),
+    status: isAlreadyApproved ? "approved" : "pending",
+    expiresAtMs: reqRow.expires_at ? new Date(reqRow.expires_at).getTime() : null,
+    message: isAlreadyApproved
+      ? "تمت موافقة المحاضر بالفعل. يمكنك إتمام ربط الجهاز الآن."
+      : "تم إرسال طلب ربط الجهاز للمحاضر. يرجى الانتظار لحين اعتماد الطلب.",
+  };
+}
+
 export async function registerStudentWebAuthnAction(
   sessionId: string,
   rawStudentCode: string,
-  rawQrToken: string,
+  rawQrToken: string | null | undefined,
   webauthnChallengeId: string,
   registrationResponse: WebAuthnRegistrationResponsePayload
-): Promise<{ success: true } | { error: string; cooldownUntilMs?: number }> {
+): Promise<{ success: true } | { error: string; cooldownUntilMs?: number; requiresQrRescan?: boolean }> {
   if (!isValidUuid(sessionId) || !isValidUuid(webauthnChallengeId)) {
     return { error: "بيانات تسجيل الجهاز غير صالحة." };
   }
 
-  if (typeof rawQrToken !== "string" || !rawQrToken.trim()) {
-    return { error: "يرجى مسح رمز QR الظاهر على شاشة المحاضر." };
-  }
-  const trimmedQrToken = rawQrToken.trim();
-  if (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken)) {
-    return { error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة." };
+  const trimmedQrToken = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  if (
+    trimmedQrToken &&
+    (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken))
+  ) {
+    return {
+      requiresQrRescan: true,
+      error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
+    };
   }
 
   const studentCode = normalizeStudentCode(rawStudentCode);
@@ -691,10 +1323,6 @@ export async function registerStudentWebAuthnAction(
     return { error: "تعذر تهيئة رمز الجلسة." };
   }
 
-  if (!verifyQrToken(secretRow.secret_key, sessionId, trimmedQrToken)) {
-    return { error: "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على الشاشة." };
-  }
-
   const { data: student } = await admin
     .from("students")
     .select("id, is_active, device_fingerprint")
@@ -722,6 +1350,21 @@ export async function registerStudentWebAuthnAction(
       context: { scope: "registerStudentWebAuthnAction" },
     });
     return { error: "محاولات كثيرة جداً. يرجى الانتظار دقيقة." };
+  }
+
+  const admission = await resolveStudentAdmissionOrContinuation({
+    admin,
+    sessionId,
+    courseId: session.course_id,
+    instructorId: session.instructor_id,
+    secretKey: secretRow.secret_key,
+    studentId: student.id,
+    studentCode,
+    rawQrToken,
+  });
+
+  if (!admission.ok) {
+    return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
   }
 
   const [{ data: actorAttempt }, { data: studentCapAttempt }, { data: approvedRecovery }] =
@@ -778,10 +1421,13 @@ export async function registerStudentWebAuthnAction(
       studentId: student.id,
       sessionId,
       courseId: session.course_id,
-      summary: `رفض تحدي تسجيل WebAuthn منتهي الصلاحية أو مُعاد استخدامه للطالب (${studentCode}).`,
+      summary: `رفض تحدي تسجيل WebAuthn غير مصرح به أو منتهي أو مُعاد استخدامه للطالب (${studentCode}).`,
       context: { flow: "registration", challengeIdPrefix: webauthnChallengeId.slice(0, 8) },
     });
-    return { error: "انتهت صلاحية طلب ربط الجهاز. يرجى إعادة المحاولة." };
+    return {
+      error:
+        "انتهت صلاحية طلب ربط الجهاز أو عدم وجود موافقة صالحة من المحاضر. يرجى تحديث الصفحة.",
+    };
   }
 
   const verified = verifyWebAuthnRegistration({
@@ -835,6 +1481,10 @@ export async function registerStudentWebAuthnAction(
     return { error: "محاولات كثيرة جداً على هذا المفتاح. يرجى الانتظار دقيقة." };
   }
 
+  const enrollmentRequestId = consumed.enrollment_request_id
+    ? String(consumed.enrollment_request_id)
+    : null;
+
   const { data: credRowId, error: registerErr } = await admin.rpc(
     "register_student_webauthn_credential_atomic",
     {
@@ -854,6 +1504,8 @@ export async function registerStudentWebAuthnAction(
       p_backup_eligible: verified.backupEligible,
       p_backup_state: verified.backupState,
       p_user_verified: verified.userVerified,
+      p_webauthn_challenge_id: webauthnChallengeId,
+      p_enrollment_request_id: enrollmentRequestId,
     }
   );
 
@@ -873,8 +1525,44 @@ export async function registerStudentWebAuthnAction(
       });
       return { error: "هذا الطالب لديه جهاز مربوط بالفعل. يرجى مراجعة المحاضر لإعادة الضبط." };
     }
+    if (msg.includes("RECOVERY_REQUIRED")) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId: session.instructor_id,
+        eventType: "ENROLLMENT_DENIED",
+        studentId: student.id,
+        credentialId: verified.credentialId,
+        sessionId,
+        courseId: session.course_id,
+        summary: `منع استبدال مفتاح سابق لطالب (${studentCode}) عبر مسار التسجيل الأول.`,
+        context: { reason: "RECOVERY_REQUIRED" },
+      });
+      return { error: "يتطلب استبدال المفتاح السابق طلب استعادة وموافقة المحاضر." };
+    }
+    if (
+      msg.includes("ENROLLMENT_APPROVAL_EXPIRED") ||
+      msg.includes("ENROLLMENT_APPROVAL_ALREADY_USED") ||
+      msg.includes("ENROLLMENT_APPROVAL_MISMATCH") ||
+      msg.includes("ENROLLMENT_APPROVAL_REQUIRED")
+    ) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId: session.instructor_id,
+        eventType: msg.includes("EXPIRED") ? "ENROLLMENT_EXPIRED" : "ENROLLMENT_DENIED",
+        studentId: student.id,
+        credentialId: verified.credentialId,
+        sessionId,
+        courseId: session.course_id,
+        summary: `رفض تسجيل مفتاح WebAuthn للطالب (${studentCode}): ${msg}.`,
+        context: { reason: msg },
+      });
+      return {
+        error: msg.includes("EXPIRED")
+          ? "انتهت مهلة موافقة المحاضر. يرجى إرسال طلب موافقة جديد."
+          : "يلزم الحصول على موافقة المحاضر النشطة لتسجيل هذا الجهاز في الجلسة.",
+      };
+    }
     if (msg.includes("CREDENTIAL_SESSION_CONFLICT") || msg.includes("CREDENTIAL_ID_CONFLICT")) {
-      // Strictly within this session's instructor workspace (never correlate across instructors)
       const { data: conflictingOwner } = await admin
         .from("student_webauthn_credentials")
         .select("id, student_id")
@@ -928,7 +1616,7 @@ export async function registerStudentWebAuthnAction(
     recoveryRequestId: approvedRecovery?.id ? String(approvedRecovery.id) : null,
     summary: approvedRecovery?.id
       ? `تمت إعادة ربط مفتاح WebAuthn جديد للطالب (${studentCode}) بعد موافقة الاستعادة.`
-      : `تم تسجيل مفتاح WebAuthn جديد للطالب (${studentCode}).`,
+      : `تم تسجيل مفتاح WebAuthn الأول للطالب (${studentCode}) بعد موافقة المحاضر.`,
     context: {
       attestationStatus: verified.attestationStatus,
       attestationFormat: verified.attestationFormat,
@@ -936,12 +1624,15 @@ export async function registerStudentWebAuthnAction(
       backupState: verified.backupState,
       userVerified: verified.userVerified,
       authenticatorAttachment: verified.authenticatorAttachment,
+      enrollmentRequestId,
     },
   });
 
   if (
     verified.attestationStatus === "unavailable" ||
-    verified.attestationStatus === "unsupported_format"
+    verified.attestationStatus === "unsupported_format" ||
+    verified.attestationStatus === "unverified" ||
+    verified.attestationStatus === "self_attested_x5c"
   ) {
     await recordSecurityEventWithIntelligence({
       admin,
@@ -953,11 +1644,12 @@ export async function registerStudentWebAuthnAction(
       sessionId,
       courseId: session.course_id,
       dedupeKey: `ATTESTATION_UNAVAILABLE:${sessionId}:${verified.attestationStatus}`,
-      summary: `تسجيل بدون شهادة عتاد موثقة (${verified.attestationStatus}) للطالب (${studentCode}).`,
+      summary: `تصنيف شهادة العتاد (${verified.attestationStatus}) للطالب (${studentCode}).`,
       context: {
         attestationFormat: verified.attestationFormat,
         attestationStatus: verified.attestationStatus,
         backupEligible: verified.backupEligible,
+        validationNote: verified.attestationMetadata.validationNote,
       },
     });
   }
@@ -980,14 +1672,14 @@ export async function submitAttendance(
     return { success: false, error: "بيانات الجلسة أو التحقق غير صالحة." };
   }
 
-  if (typeof rawQrToken !== "string" || !rawQrToken.trim()) {
-    return { success: false, error: "يرجى مسح رمز QR الظاهر على شاشة المحاضر." };
-  }
-  const trimmedQrToken = rawQrToken.trim();
-  const qrStep = parseQrTokenStep(trimmedQrToken);
-  if (qrStep === null || !isValidQrTokenFormat(trimmedQrToken)) {
+  const trimmedQrToken = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  if (
+    trimmedQrToken &&
+    (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken))
+  ) {
     return {
       success: false,
+      requiresQrRescan: true,
       error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
     };
   }
@@ -1010,8 +1702,6 @@ export async function submitAttendance(
     };
   }
 
-  // Cookie-scoped fallback (`actor:dev:${deviceHash}`) prevents spoofed IP headers when
-  // ipHash is null, but is NOT equivalent to a trusted network identity; set STRICT_TRUSTED_PROXY=true in production.
   const deviceHash = await getOrCreateDeviceFingerprintHash();
   const actorKey =
     ipHash !== null
@@ -1031,7 +1721,6 @@ export async function submitAttendance(
 
   const admin = createAdminSupabaseClient();
 
-  // 1. Load session (with instructor status) and isolated secret
   const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
     await Promise.all([
       fetchSessionWithInstructorStatus(admin, sessionId),
@@ -1059,14 +1748,6 @@ export async function submitAttendance(
     return { success: false, error: "تعذر التحقق من رمز الجلسة." };
   }
 
-  if (!verifyQrToken(secretRow.secret_key, sessionId, trimmedQrToken)) {
-    return {
-      success: false,
-      error: "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على الشاشة.",
-    };
-  }
-
-  // 2. Resolve student strictly within session's instructor workspace
   const { data: student } = await admin
     .from("students")
     .select("id, is_active")
@@ -1084,7 +1765,7 @@ export async function submitAttendance(
 
   const studentAllowed = await enforceRateLimit(
     `sub_stu:${sessionId}:${student.id}`,
-    8,
+    10,
     60
   );
   if (!studentAllowed) {
@@ -1130,29 +1811,38 @@ export async function submitAttendance(
     }
   }
 
-  // 3. Check temporary auto-expiring server-side cooldown & bound WebAuthn credential
-  const [{ data: actorAttempt }, { data: studentCapAttempt }, { data: activeCredential }] =
-    await Promise.all([
-      admin
-        .from("attendance_attempts")
-        .select("fail_count, locked_until")
-        .eq("session_id", sessionId)
-        .eq("actor_key", actorKey)
-        .maybeSingle(),
-      admin
-        .from("attendance_attempts")
-        .select("fail_count, locked_until")
-        .eq("session_id", sessionId)
-        .eq("actor_key", `student_cap:${student.id}`)
-        .maybeSingle(),
-      admin
-        .from("student_webauthn_credentials")
-        .select("id, credential_id, public_key_spki")
-        .eq("student_id", student.id)
-        .eq("instructor_id", session.instructor_id)
-        .is("revoked_at", null)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: actorAttempt },
+    { data: studentCapAttempt },
+    { data: activeCredential },
+    { data: existingAttendance },
+  ] = await Promise.all([
+    admin
+      .from("attendance_attempts")
+      .select("fail_count, locked_until")
+      .eq("session_id", sessionId)
+      .eq("actor_key", actorKey)
+      .maybeSingle(),
+    admin
+      .from("attendance_attempts")
+      .select("fail_count, locked_until")
+      .eq("session_id", sessionId)
+      .eq("actor_key", `student_cap:${student.id}`)
+      .maybeSingle(),
+    admin
+      .from("student_webauthn_credentials")
+      .select("id, credential_id, public_key_spki")
+      .eq("student_id", student.id)
+      .eq("instructor_id", session.instructor_id)
+      .is("revoked_at", null)
+      .maybeSingle(),
+    admin
+      .from("attendance")
+      .select("id")
+      .eq("session_id", sessionId)
+      .eq("student_id", student.id)
+      .maybeSingle(),
+  ]);
 
   const activeCooldownMs = resolveActiveCooldownMs(
     actorAttempt?.locked_until,
@@ -1166,15 +1856,67 @@ export async function submitAttendance(
     };
   }
 
+  // Idempotent protection against concurrent double-submit / retry after attendance already saved
+  if (existingAttendance) {
+    return {
+      success: false,
+      alreadyAttended: true,
+      error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+    };
+  }
+
+  const admission = await resolveStudentAdmissionOrContinuation({
+    admin,
+    sessionId,
+    courseId: session.course_id,
+    instructorId: session.instructor_id,
+    secretKey: secretRow.secret_key,
+    studentId: student.id,
+    studentCode,
+    rawQrToken,
+  });
+
+  if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return {
+        success: false,
+        alreadyAttended: true,
+        error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+      };
+    }
+    return {
+      success: false,
+      requiresQrRescan: admission.requiresQrRescan,
+      error: admission.error,
+    };
+  }
+
+  // Protect the attendance challenge from concurrent polling invalidation while verifying WebAuthn
+  await admin.rpc("mark_attendance_challenge_in_flight", {
+    p_challenge_id: challengeId,
+    p_session_id: sessionId,
+    p_student_id: student.id,
+    p_in_flight: true,
+  });
+
+  const clearInFlight = async () => {
+    await admin.rpc("mark_attendance_challenge_in_flight", {
+      p_challenge_id: challengeId,
+      p_session_id: sessionId,
+      p_student_id: student.id,
+      p_in_flight: false,
+    });
+  };
+
   let verifiedCredRowId: string | null = null;
   let verifiedCredId: string | null = null;
 
-  // 3b. Enforce WebAuthn device assertion whenever student has a bound credential in DB
   if (activeCredential) {
     verifiedCredRowId = activeCredential.id ? String(activeCredential.id) : null;
     verifiedCredId = String(activeCredential.credential_id);
 
     if (!webauthnAssertion || !isValidUuid(webauthnAssertion.challengeId)) {
+      await clearInFlight();
       await recordSecurityEventWithIntelligence({
         admin,
         instructorId: session.instructor_id,
@@ -1196,6 +1938,7 @@ export async function submitAttendance(
 
     const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
     if (!rpInfo) {
+      await clearInFlight();
       return { success: false, error: "تعذر التحقق من نطاق الخادم لتوثيق الجهاز." };
     }
 
@@ -1210,6 +1953,7 @@ export async function submitAttendance(
     );
     const consumedAuth = Array.isArray(consumedAuthRows) ? consumedAuthRows[0] : consumedAuthRows;
     if (consumeAuthErr || !consumedAuth?.challenge) {
+      await clearInFlight();
       await recordSecurityEventWithIntelligence({
         admin,
         instructorId: session.instructor_id,
@@ -1219,7 +1963,7 @@ export async function submitAttendance(
         credentialId: webauthnAssertion.response?.id ?? verifiedCredId,
         sessionId,
         courseId: session.course_id,
-        summary: `محاولة إعادة استخدام أو عدم تطابق تحدي توثيق الجهاز للطالب (${studentCode}).`,
+        summary: `محاولة إعادة استخدام أو انتهاء تحدي توثيق الجهاز للطالب (${studentCode}).`,
         context: { flow: "authentication", challengeIdPrefix: webauthnAssertion.challengeId.slice(0, 8) },
       });
       return {
@@ -1239,6 +1983,7 @@ export async function submitAttendance(
     });
 
     if (!authVerify.ok) {
+      await clearInFlight();
       const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
       await admin.rpc("mark_webauthn_credential_auth_failed", {
         p_student_id: student.id,
@@ -1251,7 +1996,6 @@ export async function submitAttendance(
           : null;
 
       if (authVerify.reason === "CREDENTIAL_MISMATCH" && presentedCredId) {
-        // Strictly inspect ownership ONLY inside this session's instructor workspace (Model A)
         const { data: presentedOwner } = await admin
           .from("student_webauthn_credentials")
           .select("id, student_id, public_key_spki")
@@ -1342,6 +2086,7 @@ export async function submitAttendance(
     );
 
     if (lockErr || lockStatus !== "VERIFIED") {
+      await clearInFlight();
       const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
       await admin.rpc("mark_webauthn_credential_auth_failed", {
         p_student_id: student.id,
@@ -1403,6 +2148,7 @@ export async function submitAttendance(
       },
     });
   } else if (webauthnAssertion) {
+    await clearInFlight();
     await recordSecurityEventWithIntelligence({
       admin,
       instructorId: session.instructor_id,
@@ -1421,7 +2167,7 @@ export async function submitAttendance(
     };
   }
 
-  // 4. Atomically consume single-use challenge (40s TTL, bound to session + student + active instructor)
+  // 4. Atomically consume single-use challenge (45s max TTL, <=15s grace, bound to session + student)
   const { data: consumedRows, error: consumeError } = await admin.rpc(
     "consume_attendance_challenge",
     {
@@ -1432,7 +2178,14 @@ export async function submitAttendance(
   );
 
   const consumed = Array.isArray(consumedRows) ? consumedRows[0] : consumedRows;
-  if (consumeError || !consumed || Number(consumed.qr_step) !== qrStep) {
+  const qrMismatch =
+    Boolean(consumed) &&
+    (admission.mode === "continuation"
+      ? Number(consumed.qr_step) !== admission.qrStep
+      : Number(consumed.qr_step) > admission.qrStep ||
+        admission.qrStep - Number(consumed.qr_step) > 1);
+
+  if (consumeError || !consumed || qrMismatch) {
     await recordSecurityEventWithIntelligence({
       admin,
       instructorId: session.instructor_id,
@@ -1442,9 +2195,9 @@ export async function submitAttendance(
       credentialId: verifiedCredId,
       sessionId,
       courseId: session.course_id,
-      summary: `تحدي OTP غير صالح أو مُعاد استخدامه أو تغيير هوية بعد إنشاء التحدي للطالب (${studentCode}).`,
+      summary: `تحدي OTP غير صالح أو مُعاد استخدامه أو انتهت صلاحيته للطالب (${studentCode}).`,
       context: {
-        qrMismatch: Boolean(consumed && Number(consumed.qr_step) !== qrStep),
+        qrMismatch,
         otpChallengePrefix: challengeId.slice(0, 8),
       },
     });
@@ -1455,14 +2208,43 @@ export async function submitAttendance(
     };
   }
 
-  // 5. Server-side TOTP verification
+  // 5. Server-side TOTP verification strictly bound to exact issued time_step & bounded grace
+  const nowMs = Date.now();
+  const challengeExpiresAtMs = consumed.expires_at
+    ? new Date(consumed.expires_at).getTime()
+    : undefined;
   const isValid = validateTOTPForChallenge(
     secretRow.secret_key,
     selectedOtp,
-    Number(consumed.time_step)
+    Number(consumed.time_step),
+    nowMs,
+    challengeExpiresAtMs
   );
 
   if (!isValid) {
+    const expiredAtVerify =
+      typeof challengeExpiresAtMs === "number" && nowMs > challengeExpiresAtMs;
+    if (expiredAtVerify) {
+      await recordSecurityEventWithIntelligence({
+        admin,
+        instructorId: session.instructor_id,
+        eventType: "CHALLENGE_EXPIRED",
+        studentId: student.id,
+        credentialRowId: verifiedCredRowId,
+        credentialId: verifiedCredId,
+        sessionId,
+        courseId: session.course_id,
+        dedupeKey: `CHALLENGE_EXPIRED:${challengeId}`,
+        summary: `انتهت صلاحية التحدي أثناء التوثيق للطالب (${studentCode}) وتم طلب التحديث.`,
+        context: { challengeIdPrefix: challengeId.slice(0, 8) },
+      });
+      return {
+        success: false,
+        needsRefresh: true,
+        error: "انتهت صلاحية التحدي أثناء التحقق. جاري تحديث الخيارات تلقائياً.",
+      };
+    }
+
     const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
     await recordSecurityEventWithIntelligence({
       admin,
@@ -1486,8 +2268,7 @@ export async function submitAttendance(
     };
   }
 
-  // 6. Single atomic DB call: re-verify active instructor, open session, consumed challenge,
-  //    active student, course enrollment, bind device fingerprint, and insert attendance idempotently.
+  // 6. Finalize attendance atomically
   const { data: outcome, error: finalizeError } = await admin.rpc(
     "finalize_student_attendance_atomic",
     {
@@ -1507,8 +2288,38 @@ export async function submitAttendance(
 
   switch (outcome) {
     case "RECORDED":
+      await Promise.all([
+        admin.rpc("revoke_student_session_authorization_atomic", {
+          p_session_id: sessionId,
+          p_student_id: student.id,
+          p_reason: "attendance_recorded",
+        }),
+        clearContinuationCookie(sessionId, student.id),
+        recordSecurityEventWithIntelligence({
+          admin,
+          instructorId: session.instructor_id,
+          eventType: "CHALLENGE_CONSUMED",
+          studentId: student.id,
+          credentialRowId: verifiedCredRowId,
+          credentialId: verifiedCredId,
+          sessionId,
+          courseId: session.course_id,
+          dedupeKey: `CHALLENGE_CONSUMED:${challengeId}`,
+          skipBehavioralCorrelation: true,
+          summary: `تم استهلاك تحدي الحضور وتسجيل حضور الطالب (${studentCode}).`,
+          context: { admissionMode: admission.mode },
+        }),
+      ]);
       return { success: true };
     case "ALREADY_ATTENDED":
+      await Promise.all([
+        admin.rpc("revoke_student_session_authorization_atomic", {
+          p_session_id: sessionId,
+          p_student_id: student.id,
+          p_reason: "already_attended",
+        }),
+        clearContinuationCookie(sessionId, student.id),
+      ]);
       return {
         success: false,
         alreadyAttended: true,
@@ -1543,28 +2354,23 @@ export async function submitAttendance(
   }
 }
 
-/**
- * Allows a student (gated by valid live QR token + active session + active enrollment)
- * to submit a controlled passkey recovery request. Never auto-approves or clears
- * credentials on its own; requires explicit instructor verification & decision.
- */
 export async function requestStudentRecoveryAction(
   sessionId: string,
   rawStudentCode: string,
-  rawQrToken: string,
+  rawQrToken: string | null | undefined,
   rawCategory: string,
   rawReason: string
-): Promise<{ success: true; requestId: string; message: string } | { error: string }> {
+): Promise<{ success: true; requestId: string; message: string } | { error: string; requiresQrRescan?: boolean }> {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
   }
 
-  if (typeof rawQrToken !== "string" || !rawQrToken.trim()) {
-    return { error: "يرجى مسح رمز QR الظاهر على شاشة المحاضر أولاً." };
-  }
-  const trimmedQrToken = rawQrToken.trim();
-  if (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken)) {
-    return { error: "رمز QR غير صالح لتقديم طلب الاستعادة." };
+  const trimmedQrToken = typeof rawQrToken === "string" ? rawQrToken.trim() : "";
+  if (
+    trimmedQrToken &&
+    (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken))
+  ) {
+    return { requiresQrRescan: true, error: "رمز QR غير صالح لتقديم طلب الاستعادة." };
   }
 
   const studentCode = normalizeStudentCode(rawStudentCode);
@@ -1620,10 +2426,6 @@ export async function requestStudentRecoveryAction(
     return { error: "تعذر التحقق من رمز الجلسة." };
   }
 
-  if (!verifyQrToken(secretRow.secret_key, sessionId, trimmedQrToken)) {
-    return { error: "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على شاشة المحاضر." };
-  }
-
   const { data: student } = await admin
     .from("students")
     .select("id, is_active")
@@ -1636,6 +2438,21 @@ export async function requestStudentRecoveryAction(
   }
   if (!student.is_active) {
     return { error: "حساب الطالب غير نشط. يرجى مراجعة المحاضر." };
+  }
+
+  const admission = await resolveStudentAdmissionOrContinuation({
+    admin,
+    sessionId,
+    courseId: session.course_id,
+    instructorId: session.instructor_id,
+    secretKey: secretRow.secret_key,
+    studentId: student.id,
+    studentCode,
+    rawQrToken,
+  });
+
+  if (!admission.ok) {
+    return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
   }
 
   const stuRateAllowed = await enforceRateLimit(`rec_stu:${student.id}`, 3, 86400);

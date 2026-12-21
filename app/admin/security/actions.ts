@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { assertInstructorOwnsStudent, requireActiveInstructor } from "@/lib/auth";
 import type {
+  EnrollmentRequestStatus,
   RecoveryCategory,
   RecoveryStatus,
   SecurityEventType,
@@ -71,6 +72,22 @@ export interface InstructorRecoveryRequestItem {
   verification_note: string | null;
   reviewed_at: string | null;
   completed_at: string | null;
+  created_at: string;
+}
+
+export interface InstructorEnrollmentRequestItem {
+  id: string;
+  student_id: string;
+  student_name: string;
+  student_code: string;
+  session_id: string;
+  course_id: string;
+  course_title: string | null;
+  status: EnrollmentRequestStatus;
+  review_note: string | null;
+  expires_at: string | null;
+  reviewed_at: string | null;
+  consumed_at: string | null;
   created_at: string;
 }
 
@@ -181,12 +198,14 @@ export async function getInstructorSecurityDashboardAction(
     mediumRiskEvents: number;
     lowRiskEvents: number;
     pendingRecoveries: number;
+    pendingEnrollments: number;
     revokedOrReboundCount: number;
     boundStudentsCount: number;
   };
   events: InstructorSecurityEventItem[];
   groupedAlerts: GroupedSecurityAlertItem[];
   recoveryRequests: InstructorRecoveryRequestItem[];
+  enrollmentRequests: InstructorEnrollmentRequestItem[];
   studentTrustList: StudentTrustOverviewItem[];
   sessions: Array<{
     id: string;
@@ -203,6 +222,7 @@ export async function getInstructorSecurityDashboardAction(
     mediumRiskEvents: 0,
     lowRiskEvents: 0,
     pendingRecoveries: 0,
+    pendingEnrollments: 0,
     revokedOrReboundCount: 0,
     boundStudentsCount: 0,
   };
@@ -215,6 +235,7 @@ export async function getInstructorSecurityDashboardAction(
       events: [],
       groupedAlerts: [],
       recoveryRequests: [],
+      enrollmentRequests: [],
       studentTrustList: [],
       sessions: [],
     };
@@ -256,6 +277,7 @@ export async function getInstructorSecurityDashboardAction(
     { data: eventRows, error: eventErr },
     { data: reviewRows },
     { data: recoveryRows },
+    { data: enrollmentReqRows },
     { data: studentRows },
     { data: courseRows },
     { data: sessionRows },
@@ -268,6 +290,12 @@ export async function getInstructorSecurityDashboardAction(
       .eq("instructor_id", userId),
     supabase
       .from("passkey_recovery_requests")
+      .select("*")
+      .eq("instructor_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("webauthn_enrollment_requests")
       .select("*")
       .eq("instructor_id", userId)
       .order("created_at", { ascending: false })
@@ -306,6 +334,7 @@ export async function getInstructorSecurityDashboardAction(
       events: [],
       groupedAlerts: [],
       recoveryRequests: [],
+      enrollmentRequests: [],
       studentTrustList: [],
       sessions: [],
     };
@@ -423,6 +452,36 @@ export async function getInstructorSecurityDashboardAction(
     };
   });
 
+  const enrollmentRequests: InstructorEnrollmentRequestItem[] = (enrollmentReqRows ?? []).map((er) => {
+    const stu = studentMap.get(er.student_id);
+    const nowIso = new Date().toISOString();
+    let effectiveStatus = er.status as EnrollmentRequestStatus;
+    if (
+      (effectiveStatus === "pending" || effectiveStatus === "approved") &&
+      er.expires_at &&
+      er.expires_at <= nowIso
+    ) {
+      effectiveStatus = "expired";
+    }
+    return {
+      id: er.id,
+      student_id: er.student_id,
+      student_name: stu?.name ?? "طالب غير معروف",
+      student_code: stu?.student_code ?? "—",
+      session_id: er.session_id,
+      course_id: er.course_id,
+      course_title: er.course_id ? (courseMap.get(er.course_id) ?? null) : null,
+      status: effectiveStatus,
+      review_note: er.review_note ?? null,
+      expires_at: er.expires_at ?? null,
+      reviewed_at: er.reviewed_at ?? null,
+      consumed_at: er.consumed_at ?? null,
+      created_at: er.created_at,
+    };
+  });
+
+  const pendingEnrollments = enrollmentRequests.filter((r) => r.status === "pending").length;
+
   const credsByStudent = new Map<string, StudentTrustCredentialSummary[]>();
   let revokedOrReboundCount = 0;
   for (const c of credRows ?? []) {
@@ -510,6 +569,7 @@ export async function getInstructorSecurityDashboardAction(
     mediumRiskEvents: mappedEvents.filter((e) => e.risk_level === "MEDIUM").length,
     lowRiskEvents: mappedEvents.filter((e) => e.risk_level === "LOW").length,
     pendingRecoveries,
+    pendingEnrollments,
     revokedOrReboundCount,
     boundStudentsCount,
   };
@@ -527,6 +587,7 @@ export async function getInstructorSecurityDashboardAction(
     events: mappedEvents,
     groupedAlerts: Array.from(groupsMap.values()),
     recoveryRequests,
+    enrollmentRequests,
     studentTrustList,
     sessions,
   };
@@ -800,6 +861,155 @@ export async function decideRecoveryRequestAction(
   return {
     success: true,
     status: data === "REJECTED" ? "REJECTED" : "APPROVED",
+  };
+}
+
+export async function getInstructorEnrollmentRequestsAction(
+  sessionId?: string
+): Promise<{ ok: true; requests: InstructorEnrollmentRequestItem[] } | { ok: false; error: string }> {
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    return { ok: false, error: auth.error };
+  }
+
+  if (sessionId && !isValidUuid(sessionId)) {
+    return { ok: false, error: "معرف الجلسة غير صالح." };
+  }
+
+  const { supabase, userId } = auth.context;
+  let query = supabase
+    .from("webauthn_enrollment_requests")
+    .select("*")
+    .eq("instructor_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (sessionId) {
+    query = query.eq("session_id", sessionId);
+  }
+
+  const [{ data: rows, error }, { data: stuRows }, { data: courseRows }] =
+    await Promise.all([
+      query,
+      supabase
+        .from("students")
+        .select("id, name, student_code")
+        .eq("instructor_id", userId),
+      supabase
+        .from("courses")
+        .select("id, title")
+        .eq("instructor_id", userId),
+    ]);
+
+  if (error) {
+    console.error("[getInstructorEnrollmentRequestsAction] Failed:", error.message);
+    return { ok: false, error: "تعذر تحميل طلبات ربط الأجهزة." };
+  }
+
+  const studentMap = new Map((stuRows ?? []).map((s) => [s.id, s]));
+  const courseMap = new Map((courseRows ?? []).map((c) => [c.id, c.title]));
+  const nowIso = new Date().toISOString();
+
+  const requests: InstructorEnrollmentRequestItem[] = (rows ?? []).map((er) => {
+    const stu = studentMap.get(er.student_id);
+    let effectiveStatus = er.status as EnrollmentRequestStatus;
+    if (
+      (effectiveStatus === "pending" || effectiveStatus === "approved") &&
+      er.expires_at &&
+      er.expires_at <= nowIso
+    ) {
+      effectiveStatus = "expired";
+    }
+    return {
+      id: er.id,
+      student_id: er.student_id,
+      student_name: stu?.name ?? "طالب غير معروف",
+      student_code: stu?.student_code ?? "—",
+      session_id: er.session_id,
+      course_id: er.course_id,
+      course_title: er.course_id ? (courseMap.get(er.course_id) ?? null) : null,
+      status: effectiveStatus,
+      review_note: er.review_note ?? null,
+      expires_at: er.expires_at ?? null,
+      reviewed_at: er.reviewed_at ?? null,
+      consumed_at: er.consumed_at ?? null,
+      created_at: er.created_at,
+    };
+  });
+
+  return { ok: true, requests };
+}
+
+export async function decideFirstEnrollmentRequestAction(
+  requestId: string,
+  decision: "approved" | "rejected",
+  reviewNote: string = ""
+): Promise<
+  | {
+      success: true;
+      outcome: "APPROVED" | "REJECTED" | "EXPIRED";
+      expiresAt: string | null;
+    }
+  | { error: string }
+> {
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    return { error: auth.error };
+  }
+
+  if (!isValidUuid(requestId) || (decision !== "approved" && decision !== "rejected")) {
+    return { error: "بيانات قرار تسجيل الجهاز غير صالحة." };
+  }
+
+  const cleanNote =
+    typeof reviewNote === "string" ? reviewNote.trim().slice(0, 500) : "";
+
+  const { supabase } = auth.context;
+  const { data, error } = await supabase.rpc("instructor_decide_enrollment_request", {
+    p_request_id: requestId,
+    p_decision: decision,
+    p_note: cleanNote || null,
+    p_ttl_seconds: 180,
+  });
+
+  if (error) {
+    const msg = error.message ?? "";
+    if (msg.includes("ENROLLMENT_ALREADY_DECIDED")) {
+      return { error: "تم حسم هذا الطلب مسبقاً." };
+    }
+    if (msg.includes("ENROLLMENT_REQUEST_NOT_FOUND") || msg.includes("UNAUTHORIZED_INSTRUCTOR")) {
+      return { error: "غير مصرح لك بمعالجة هذا الطلب." };
+    }
+    if (msg.includes("SESSION_CLOSED")) {
+      return { error: "انتهت الجلسة أو تم إغلاقها ولا يمكن اعتماد التسجيل لها." };
+    }
+    if (msg.includes("RECOVERY_REQUIRED")) {
+      return { error: "هذا الطالب لديه مفتاح ملغى ويتطلب موافقة عبر طلب استعادة." };
+    }
+    if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
+      return { error: "هذا الطالب يمتلك مفتاح جهاز نشط بالفعل." };
+    }
+    console.error("[decideFirstEnrollmentRequestAction] RPC error:", msg);
+    return { error: "تعذر تنفيذ قرار ربط الجهاز." };
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+  const rawOutcome = String(row?.outcome ?? "");
+  const outcome: "APPROVED" | "REJECTED" | "EXPIRED" =
+    rawOutcome === "REJECTED"
+      ? "REJECTED"
+      : rawOutcome === "EXPIRED"
+        ? "EXPIRED"
+        : "APPROVED";
+
+  revalidatePath("/admin/security");
+  revalidatePath("/admin/attendance");
+  revalidatePath("/admin");
+
+  return {
+    success: true,
+    outcome,
+    expiresAt: row?.expires_at ? String(row.expires_at) : null,
   };
 }
 

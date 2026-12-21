@@ -10,8 +10,8 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import {
   generateQrToken,
   generateTOTP,
-  getCurrentTimeStep,
-  getRemainingSecondsInStep,
+  getServerTimingMetadata,
+  type ServerTimingMetadata,
 } from "@/lib/totp";
 
 export interface InstructorSessionSummary {
@@ -59,7 +59,22 @@ function computeLifecycleStatus(session: {
 async function getSessionDisplayTokensInternal(
   sessionId: string,
   instructorId: string
-) {
+): Promise<
+  | {
+      otp: string;
+      qrToken: string;
+      remainingSeconds: number;
+      timing: ServerTimingMetadata;
+      error?: undefined;
+    }
+  | {
+      error: string;
+      otp?: undefined;
+      qrToken?: undefined;
+      remainingSeconds?: undefined;
+      timing?: undefined;
+    }
+> {
   const admin = createAdminSupabaseClient();
   const { data: secretRow, error } = await admin
     .from("session_secrets")
@@ -73,12 +88,16 @@ async function getSessionDisplayTokensInternal(
   }
 
   const nowMs = Date.now();
-  const timeStep = getCurrentTimeStep(nowMs);
-  const otp = generateTOTP(secretRow.secret_key, timeStep);
+  const timing = getServerTimingMetadata(nowMs);
+  const otp = generateTOTP(secretRow.secret_key, timing.step);
   const qrToken = generateQrToken(secretRow.secret_key, sessionId, nowMs);
-  const remainingSeconds = getRemainingSecondsInStep(nowMs);
 
-  return { otp, qrToken, remainingSeconds };
+  return {
+    otp,
+    qrToken,
+    remainingSeconds: timing.remainingSeconds,
+    timing,
+  };
 }
 
 export async function getInstructorAttendanceInitAction() {
@@ -126,6 +145,7 @@ export async function getInstructorAttendanceInitAction() {
     activeSession: activeSession as InstructorSessionSummary,
     otp: tokens.otp ?? "",
     qrToken: tokens.qrToken ?? "",
+    timing: tokens.timing ?? null,
   };
 }
 
@@ -141,6 +161,7 @@ export async function getSessionsManagementInitAction(
   initialHistorySession: InstructorSessionRecord | null;
   otp: string;
   qrToken: string;
+  timing: ServerTimingMetadata | null;
 }> {
   const auth = await requireActiveInstructor();
   if (!auth.ok) {
@@ -153,6 +174,7 @@ export async function getSessionsManagementInitAction(
       initialHistorySession: null,
       otp: "",
       qrToken: "",
+      timing: null,
     };
   }
 
@@ -215,6 +237,7 @@ export async function getSessionsManagementInitAction(
   let initialHistorySession: InstructorSessionRecord | null = null;
   let otp = "";
   let qrToken = "";
+  let timing: ServerTimingMetadata | null = null;
 
   if (deepSession) {
     if (deepSession.lifecycle_status === "active") {
@@ -223,6 +246,7 @@ export async function getSessionsManagementInitAction(
         initialPresentSession = deepSession;
         otp = tokens.otp ?? "";
         qrToken = tokens.qrToken ?? "";
+        timing = tokens.timing ?? null;
       }
     } else {
       initialHistorySession = deepSession;
@@ -237,6 +261,7 @@ export async function getSessionsManagementInitAction(
     initialHistorySession,
     otp,
     qrToken,
+    timing,
   };
 }
 
@@ -304,6 +329,7 @@ export async function startSessionAction(courseId: string) {
     session,
     otp: tokens.otp,
     qrToken: tokens.qrToken,
+    timing: tokens.timing,
   };
 }
 

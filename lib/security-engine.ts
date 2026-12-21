@@ -173,11 +173,19 @@ export function classifySecurityEventRisk(
       };
 
     case "SUSPICIOUS_ATTENDANCE_ACTIVITY":
+    case "QR_ADMISSION_DENIED":
+    case "CONTINUATION_DENIED":
+    case "CHALLENGE_CONFLICT":
+    case "ENROLLMENT_REJECTED":
+    case "ENROLLMENT_DENIED":
       return {
         riskLevel: "MEDIUM",
-        reasonCode: "ABNORMAL_ATTENDANCE_FLOW_ATTEMPT",
+        reasonCode:
+          eventType === "SUSPICIOUS_ATTENDANCE_ACTIVITY"
+            ? "ABNORMAL_ATTENDANCE_FLOW_ATTEMPT"
+            : eventType,
         recommendedAction:
-          "التحقق من سبب السلوك غير المعتاد مثل محاولة خفض مستوى التوثيق أو تبديل الهوية.",
+          "التحقق من سبب رفض الدخول أو التفويض أو تعارض التحدي أثناء الجلسة.",
       };
 
     case "CREDENTIAL_REGISTERED":
@@ -186,6 +194,15 @@ export function classifySecurityEventRisk(
     case "RECOVERY_APPROVED":
     case "CREDENTIAL_REBOUND":
     case "ATTESTATION_UNAVAILABLE":
+    case "QR_ADMISSION_GRANTED":
+    case "CONTINUATION_ISSUED":
+    case "CONTINUATION_REVOKED":
+    case "CHALLENGE_CREATED":
+    case "CHALLENGE_CONSUMED":
+    case "CHALLENGE_EXPIRED":
+    case "ENROLLMENT_REQUESTED":
+    case "ENROLLMENT_APPROVED":
+    case "ENROLLMENT_EXPIRED":
     default:
       return {
         riskLevel: "LOW",

@@ -14,12 +14,14 @@ import {
   X,
 } from "lucide-react";
 import {
+  decideFirstEnrollmentRequestAction,
   decideRecoveryRequestAction,
   getInstructorSecurityDashboardAction,
   getSessionSecurityReportAction,
   getStudentTrustHistoryAction,
   reviewSecurityAlertAction,
   type GroupedSecurityAlertItem,
+  type InstructorEnrollmentRequestItem,
   type InstructorRecoveryRequestItem,
   type InstructorSecurityEventItem,
   type SecurityDashboardFilters,
@@ -38,12 +40,14 @@ interface InitialDashboardData {
     mediumRiskEvents: number;
     lowRiskEvents: number;
     pendingRecoveries: number;
+    pendingEnrollments: number;
     revokedOrReboundCount: number;
     boundStudentsCount: number;
   };
   events: InstructorSecurityEventItem[];
   groupedAlerts: GroupedSecurityAlertItem[];
   recoveryRequests: InstructorRecoveryRequestItem[];
+  enrollmentRequests: InstructorEnrollmentRequestItem[];
   studentTrustList: StudentTrustOverviewItem[];
   sessions: Array<{
     id: string;
@@ -71,6 +75,20 @@ const EVENT_TYPE_LABELS: Record<SecurityEventType, string> = {
   SUSPICIOUS_ATTENDANCE_ACTIVITY: "نشاط حضور مريب",
   ATTESTATION_UNAVAILABLE: "غياب شهادة العتاد",
   ATTESTATION_VALIDATION_FAILED: "فشل فحص شهادة العتاد",
+  QR_ADMISSION_GRANTED: "قبول دخول عبر QR",
+  QR_ADMISSION_DENIED: "رفض دخول QR",
+  CONTINUATION_ISSUED: "إصدار تفويض متابعة",
+  CONTINUATION_DENIED: "رفض تفويض متابعة",
+  CONTINUATION_REVOKED: "إلغاء تفويض متابعة",
+  CHALLENGE_CREATED: "إنشاء تحدي حضور",
+  CHALLENGE_CONSUMED: "استهلاك تحدي حضور",
+  CHALLENGE_EXPIRED: "انتهاء صلاحية تحدي",
+  CHALLENGE_CONFLICT: "حماية من تعارض تحدي متزامن",
+  ENROLLMENT_REQUESTED: "طلب تسجيل جهاز أول",
+  ENROLLMENT_APPROVED: "اعتماد تسجيل جهاز أول",
+  ENROLLMENT_REJECTED: "رفض تسجيل جهاز أول",
+  ENROLLMENT_EXPIRED: "انتهاء مهلة تسجيل أول",
+  ENROLLMENT_DENIED: "منع تسجيل غير مصرح به",
 };
 
 const RECOVERY_CATEGORY_LABELS: Record<string, string> = {
@@ -82,8 +100,10 @@ const RECOVERY_CATEGORY_LABELS: Record<string, string> = {
 };
 
 const ATTESTATION_LABELS: Record<string, string> = {
-  hardware_backed: "دليل عتاد غير متزامن (X.509 Verified)",
-  validated: "شهادة مصادقة متحقق منها",
+  hardware_backed: "شهادة عتاد موثقة بسلسلة ثقة",
+  validated: "توقيع مصادقة ذاتية متحقق منه",
+  unverified: "سلسلة شهادة غير موثقة بجذر FIDO MDS",
+  self_attested_x5c: "شهادة X.509 موقعة ذاتياً (غير موثقة بجذر)",
   unavailable: "بدون شهادة عتاد (none)",
   unsupported_format: "صيغة جهاز غير مدعومة للفحص الكامل",
   not_requested: "لم تُطلب شهادة",
@@ -119,12 +139,14 @@ export function SecurityDashboardPanel({
   initialSessionId = "",
 }: {
   initialData: InitialDashboardData;
-  initialTab?: "alerts" | "recovery" | "trust" | "report";
+  initialTab?: "alerts" | "recovery" | "enrollment" | "trust" | "report";
   initialSessionReport?: SessionSecurityReportData | null;
   initialSessionId?: string;
 }) {
   const [data, setData] = useState<InitialDashboardData>(initialData);
-  const [tab, setTab] = useState<"alerts" | "recovery" | "trust" | "report">(initialTab);
+  const [tab, setTab] = useState<"alerts" | "recovery" | "enrollment" | "trust" | "report">(
+    initialTab
+  );
   const [viewMode, setViewMode] = useState<"grouped" | "all">("grouped");
   const [filters, setFilters] = useState<SecurityDashboardFilters>({
     riskLevel: "ALL",
@@ -151,6 +173,7 @@ export function SecurityDashboardPanel({
   } | null>(null);
   const [verificationNote, setVerificationNote] = useState("");
   const [decisionBusy, setDecisionBusy] = useState(false);
+  const [enrollmentDecisionBusyId, setEnrollmentDecisionBusyId] = useState<string | null>(null);
 
   // Student trust history modal
   const [trustDetail, setTrustDetail] = useState<StudentTrustHistoryDetail | null>(null);
@@ -223,6 +246,34 @@ export function SecurityDashboardPanel({
       await reloadDashboard();
     } finally {
       setReviewBusy(false);
+    }
+  };
+
+  const handleDecideEnrollment = async (
+    requestId: string,
+    decision: "approved" | "rejected"
+  ) => {
+    if (enrollmentDecisionBusyId) return;
+    setEnrollmentDecisionBusyId(requestId);
+    setBanner(null);
+    try {
+      const res = await decideFirstEnrollmentRequestAction(requestId, decision);
+      if ("error" in res) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setBanner({
+        type: "ok",
+        text:
+          res.outcome === "APPROVED"
+            ? "تمت الموافقة على طلب التسجيل الأول بنجاح (متاح لمدة 3 دقائق)."
+            : res.outcome === "EXPIRED"
+              ? "انتهت مهلة الطلب قبل الاعتماد."
+              : "تم رفض طلب التسجيل الأول وتوثيق القرار في سجل التدقيق.",
+      });
+      await reloadDashboard();
+    } finally {
+      setEnrollmentDecisionBusyId(null);
     }
   };
 
@@ -356,6 +407,19 @@ export function SecurityDashboardPanel({
         >
           <KeyRound className="h-4 w-4" />
           <span>طلبات الاستعادة ({data.metrics.pendingRecoveries})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("enrollment")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+            tab === "enrollment"
+              ? "bg-blue-600 text-white"
+              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4" />
+          <span>طلبات التسجيل الأول ({data.metrics.pendingEnrollments})</span>
         </button>
 
         <button
@@ -762,6 +826,86 @@ export function SecurityDashboardPanel({
                     </>
                   )}
                 </div>
+              </div>
+            ))
+          )}
+        </section>
+      )}
+
+      {/* TAB 2B: FIRST WEBAUTHN ENROLLMENT APPROVAL REQUESTS */}
+      {tab === "enrollment" && (
+        <section className="space-y-4">
+          {data.enrollmentRequests.length === 0 ? (
+            <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
+              لا توجد طلبات تسجيل أولى لأجهزة الطلاب حالياً.
+            </div>
+          ) : (
+            data.enrollmentRequests.map((req) => (
+              <div
+                key={req.id}
+                className={`glass-panel rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                  req.status === "pending"
+                    ? "border-amber-500/40 bg-amber-500/5"
+                    : "border-black/10 dark:border-white/10"
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                        req.status === "pending"
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : req.status === "approved" || req.status === "consumed"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-red-500/15 text-red-600 dark:text-red-300"
+                      }`}
+                    >
+                      {req.status === "pending"
+                        ? "بانتظار موافقة المحاضر"
+                        : req.status === "approved"
+                          ? "موافق عليه (بانتظار إتمام الربط)"
+                          : req.status === "consumed"
+                            ? "تم التسجيل واستهلاك الموافقة"
+                            : req.status === "expired"
+                              ? "منتهي الصلاحية"
+                              : req.status === "revoked"
+                                ? "ملغى"
+                                : "مرفوض"}
+                    </span>
+                    <span className="text-sm font-extrabold">
+                      {req.student_name} ({req.student_code})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-xs opacity-70">
+                    {req.course_title && <span>المادة: {req.course_title}</span>}
+                    <span>الجلسة: {req.session_id.slice(0, 8)}</span>
+                    <span>تاريخ الطلب: {new Date(req.created_at).toLocaleString("ar-EG")}</span>
+                    {req.expires_at && (
+                      <span>تنتهي المهلة: {new Date(req.expires_at).toLocaleTimeString("ar-EG")}</span>
+                    )}
+                  </div>
+                </div>
+
+                {req.status === "pending" && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={enrollmentDecisionBusyId === req.id}
+                      onClick={() => handleDecideEnrollment(req.id, "approved")}
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
+                    >
+                      موافقة على التسجيل
+                    </button>
+                    <button
+                      type="button"
+                      disabled={enrollmentDecisionBusyId === req.id}
+                      onClick={() => handleDecideEnrollment(req.id, "rejected")}
+                      className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
+                    >
+                      رفض
+                    </button>
+                  </div>
+                )}
               </div>
             ))
           )}

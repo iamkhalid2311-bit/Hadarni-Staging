@@ -98,6 +98,21 @@ const dbState = {
       updated_at: string;
     }
   >(),
+  sessionAuthorizations: new Map<
+    string,
+    {
+      id: string;
+      session_id: string;
+      student_id: string;
+      instructor_id: string;
+      token_hash: string;
+      initial_qr_step: number;
+      initial_qr_token_hash: string;
+      expires_at: string;
+      revoked_at: string | null;
+      revocation_reason: string | null;
+    }
+  >(),
 };
 
 vi.mock("next/headers", () => ({
@@ -129,6 +144,177 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
       if (fn === "check_and_increment_rate_limit") {
         return { data: dbState.rateLimitAllowed, error: null };
+      }
+
+      if (fn === "issue_student_session_authorization_atomic") {
+        const sid = String(args.p_session_id);
+        const stid = String(args.p_student_id);
+        const qrHash = String(args.p_qr_token_hash);
+        if (dbState.attendance.some((a) => a.session_id === sid && a.student_id === stid)) {
+          return { data: null, error: { message: "ALREADY_ATTENDED" } };
+        }
+        const replayed = Array.from(dbState.challenges.values()).some(
+          (c) =>
+            c.session_id === sid &&
+            c.student_id === stid &&
+            c.qr_token_hash === qrHash &&
+            c.finalized_at !== null
+        );
+        if (replayed) {
+          return { data: null, error: { message: "QR_TOKEN_REPLAYED" } };
+        }
+        for (const sa of dbState.sessionAuthorizations.values()) {
+          if (sa.session_id === sid && sa.student_id === stid && !sa.revoked_at) {
+            sa.revoked_at = new Date().toISOString();
+            sa.revocation_reason = "superseded";
+          }
+        }
+        const id = `80000000-0000-4000-8000-${String(dbState.sessionAuthorizations.size + 1).padStart(12, "0")}`;
+        dbState.sessionAuthorizations.set(id, {
+          id,
+          session_id: sid,
+          student_id: stid,
+          instructor_id: String(args.p_instructor_id),
+          token_hash: String(args.p_token_hash),
+          initial_qr_step: Number(args.p_qr_step),
+          initial_qr_token_hash: qrHash,
+          expires_at: String(args.p_expires_at),
+          revoked_at: null,
+          revocation_reason: null,
+        });
+        return { data: id, error: null };
+      }
+
+      if (fn === "verify_student_session_authorization_atomic") {
+        const sa = Array.from(dbState.sessionAuthorizations.values()).find(
+          (r) => r.token_hash === args.p_token_hash
+        );
+        if (!sa) return { data: [{ status: "NOT_FOUND" }], error: null };
+        if (sa.student_id !== args.p_student_id || sa.instructor_id !== args.p_instructor_id) {
+          return { data: [{ auth_id: sa.id, status: "IDENTITY_MISMATCH" }], error: null };
+        }
+        if (sa.session_id !== args.p_session_id) {
+          return { data: [{ auth_id: sa.id, status: "SESSION_MISMATCH" }], error: null };
+        }
+        if (sa.revoked_at) {
+          return { data: [{ auth_id: sa.id, status: "REVOKED" }], error: null };
+        }
+        if (new Date(sa.expires_at).getTime() <= Date.now()) {
+          sa.revoked_at = new Date().toISOString();
+          return { data: [{ auth_id: sa.id, status: "EXPIRED" }], error: null };
+        }
+        return {
+          data: [
+            {
+              auth_id: sa.id,
+              status: "VALID",
+              initial_qr_step: sa.initial_qr_step,
+              initial_qr_token_hash: sa.initial_qr_token_hash,
+              expires_at: sa.expires_at,
+            },
+          ],
+          error: null,
+        };
+      }
+
+      if (fn === "revoke_student_session_authorization_atomic") {
+        for (const sa of dbState.sessionAuthorizations.values()) {
+          if (sa.session_id === args.p_session_id && sa.student_id === args.p_student_id && !sa.revoked_at) {
+            sa.revoked_at = new Date().toISOString();
+            sa.revocation_reason = String(args.p_reason ?? "revoked");
+          }
+        }
+        return { data: 1, error: null };
+      }
+
+      if (fn === "mark_attendance_challenge_in_flight") {
+        return { data: true, error: null };
+      }
+
+      if (fn === "get_or_create_attendance_challenge_atomic") {
+        const inst = dbState.instructors.get(String(args.p_instructor_id));
+        if (!inst || inst.account_status !== "active") {
+          return { data: null, error: { message: "INSTRUCTOR_SUSPENDED" } };
+        }
+        const sess = dbState.sessions.get(String(args.p_session_id));
+        if (!sess || !sess.is_active || sess.closed_at !== null) {
+          return { data: null, error: { message: "SESSION_CLOSED" } };
+        }
+        const stu = dbState.students.get(String(args.p_student_id));
+        if (!stu || stu.instructor_id !== args.p_instructor_id || !stu.is_active) {
+          return { data: null, error: { message: "STUDENT_INACTIVE" } };
+        }
+        const replayed = Array.from(dbState.challenges.values()).some(
+          (c) =>
+            c.session_id === args.p_session_id &&
+            c.student_id === args.p_student_id &&
+            c.qr_token_hash === args.p_qr_token_hash &&
+            c.finalized_at !== null
+        );
+        if (replayed) {
+          return { data: null, error: { message: "QR_TOKEN_REPLAYED" } };
+        }
+        const existing = Array.from(dbState.challenges.values()).find(
+          (c) =>
+            c.session_id === args.p_session_id &&
+            c.student_id === args.p_student_id &&
+            c.used_at === null &&
+            c.finalized_at === null
+        );
+        if (
+          existing &&
+          !args.p_force_new &&
+          existing.time_step === Number(args.p_time_step) &&
+          new Date(existing.expires_at).getTime() > Date.now() + 5000
+        ) {
+          return {
+            data: [
+              {
+                challenge_id: existing.id,
+                time_step: existing.time_step,
+                expires_at: existing.expires_at,
+                reused: true,
+                conflict: false,
+              },
+            ],
+            error: null,
+          };
+        }
+        const nowIso = new Date().toISOString();
+        for (const c of dbState.challenges.values()) {
+          if (
+            c.session_id === args.p_session_id &&
+            c.student_id === args.p_student_id &&
+            c.used_at === null
+          ) {
+            c.used_at = nowIso;
+          }
+        }
+        const id = `70000000-0000-4000-8000-${String(dbState.challenges.size + 1).padStart(12, "0")}`;
+        dbState.challenges.set(id, {
+          id,
+          session_id: String(args.p_session_id),
+          student_id: String(args.p_student_id),
+          instructor_id: String(args.p_instructor_id),
+          time_step: Number(args.p_time_step),
+          qr_step: Number(args.p_qr_step),
+          qr_token_hash: String(args.p_qr_token_hash),
+          expires_at: String(args.p_expires_at),
+          used_at: null,
+          finalized_at: null,
+        });
+        return {
+          data: [
+            {
+              challenge_id: id,
+              time_step: Number(args.p_time_step),
+              expires_at: String(args.p_expires_at),
+              reused: false,
+              conflict: false,
+            },
+          ],
+          error: null,
+        };
       }
 
       if (fn === "create_attendance_challenge_atomic") {
@@ -462,6 +648,7 @@ describe("Attendance Engine Security & Remediation (R2)", () => {
     dbState.attendance.length = 0;
     dbState.challenges.clear();
     dbState.attempts.clear();
+    dbState.sessionAuthorizations.clear();
 
     secretA = generateSecret();
     const secretB = generateSecret();
@@ -536,17 +723,19 @@ describe("Attendance Engine Security & Remediation (R2)", () => {
     const expiredOpts = await getSessionOptions(SESSION_A, "2025001", expiredQr);
     expect(expiredOpts.error).toContain("انتهت صلاحية رمز QR");
 
-    // 5. Wrong-session qt -> rejected
+    // 5. Wrong-session qt -> rejected as invalid QR signature
     const wrongSessionQr = generateQrToken(secretA, SESSION_B);
     const wrongOpts = await getSessionOptions(SESSION_A, "2025001", wrongSessionQr);
-    expect(wrongOpts.error).toContain("انتهت صلاحية رمز QR");
+    expect(wrongOpts.error).toContain("غير صالح");
 
     // 6. Valid qt -> issues challenge + submits OTP cleanly
     const validOpts = await getSessionOptions(SESSION_A, "2025001", validQr);
     expect(validOpts.options).toHaveLength(4);
     expect(validOpts.challengeId).toBeTruthy();
 
-    // submitAttendance also rejects missing/wrong qt before consuming challenge!
+    // Unadmitted browser without continuation cookie or qt is rejected before consuming challenge!
+    const savedDeviceToken = clientState.deviceToken;
+    clientState.deviceToken = "unadmitted-attacker-browser";
     const submitNoQr = await submitAttendance(
       SESSION_A,
       "2025001",
@@ -556,6 +745,7 @@ describe("Attendance Engine Security & Remediation (R2)", () => {
     );
     expect(submitNoQr.success).toBe(false);
     expect(submitNoQr.error).toContain("QR");
+    clientState.deviceToken = savedDeviceToken;
 
     const correctOtp = generateTOTP(secretA, getCurrentTimeStep());
     const ok = await submitAttendance(

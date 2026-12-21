@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import {
   getSessionMetadata,
   getSessionOptions,
   registerStudentWebAuthnAction,
+  requestFirstEnrollmentApprovalAction,
   requestStudentRecoveryAction,
   submitAttendance,
+  type AttendanceTimingMetadata,
 } from "@/app/actions/attendance";
 import {
   isWebAuthnSupportedInBrowser,
@@ -16,6 +18,7 @@ import {
   type ClientWebAuthnAuthenticationOptions,
   type ClientWebAuthnRegistrationOptions,
 } from "@/lib/webauthn-client";
+import type { EnrollmentRequestStatus } from "@/lib/database.types";
 
 export default function StudentAttendPage() {
   const { session_id } = useParams() as { session_id: string };
@@ -30,18 +33,39 @@ export default function StudentAttendPage() {
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Server-driven anti-cheat states
+  // Server-driven anti-cheat & timing states
   const [cooldownTime, setCooldownTime] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [qrToken, setQrToken] = useState<string | null>(null);
+  const [hasContinuation, setHasContinuation] = useState(false);
+  const [requiresQrRescan, setRequiresQrRescan] = useState(false);
   const [hasCheckedUrl, setHasCheckedUrl] = useState(false);
   const [sessionUnavailableError, setSessionUnavailableError] = useState("");
+
+  // Server-aligned TOTP & challenge lifecycle
+  const clockOffsetMsRef = useRef(0);
+  const [timing, setTiming] = useState<AttendanceTimingMetadata | null>(null);
+  const [stepCountdownSec, setStepCountdownSec] = useState<number | null>(null);
+  const [isChallengeExpired, setIsChallengeExpired] = useState(false);
+  const isPausedForInteractionRef = useRef(false);
+
+  // WebAuthn registration, first-enrollment governance, and recovery states
   const [webAuthnRegOptions, setWebAuthnRegOptions] =
     useState<ClientWebAuthnRegistrationOptions | null>(null);
   const [webAuthnAuthOptions, setWebAuthnAuthOptions] =
     useState<ClientWebAuthnAuthenticationOptions | null>(null);
   const [webAuthnRegistering, setWebAuthnRegistering] = useState(false);
   const [unsupportedFallbackNotice, setUnsupportedFallbackNotice] = useState(false);
+
+  const [requiresFirstEnrollmentApproval, setRequiresFirstEnrollmentApproval] = useState(false);
+  const [enrollmentStatus, setEnrollmentStatus] = useState<EnrollmentRequestStatus | "none">("none");
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
+  const [enrollmentFeedback, setEnrollmentFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+
+  const [requiresRecoveryAuth, setRequiresRecoveryAuth] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
   const [showRecoveryForm, setShowRecoveryForm] = useState(false);
   const [recoveryCategory, setRecoveryCategory] = useState<
@@ -49,7 +73,10 @@ export default function StudentAttendPage() {
   >("passkey_deleted");
   const [recoveryReason, setRecoveryReason] = useState("");
   const [recoveryBusy, setRecoveryBusy] = useState(false);
-  const [recoveryFeedback, setRecoveryFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [recoveryFeedback, setRecoveryFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,7 +89,6 @@ export default function StudentAttendPage() {
     }
     setHasCheckedUrl(true);
 
-    // Convenience-only prefill (never used as a security control)
     const savedCode = localStorage.getItem("hadarni_student_code");
     if (savedCode) {
       setStudentCode(savedCode);
@@ -82,54 +108,126 @@ export default function StudentAttendPage() {
     });
   }, [session_id]);
 
+  // Keep pause ref synced whenever biometric prompt or form submission is active
+  useEffect(() => {
+    isPausedForInteractionRef.current =
+      isSubmitting || webAuthnRegistering || cooldownTime > Date.now();
+  }, [isSubmitting, webAuthnRegistering, cooldownTime]);
+
   const fetchOptions = useCallback(
-    async (codeToCheck: string) => {
+    async (codeToCheck: string, opts?: { forceRefresh?: boolean }) => {
       const trimmed = codeToCheck.trim();
       if (!trimmed || !hasCheckedUrl) return;
 
-      if (!qrToken) {
+      // After valid admission, use continuation authorization rather than retrying stale URL `qt`
+      const tokenToSend = hasContinuation ? null : qrToken;
+
+      if (!tokenToSend && !hasContinuation) {
         setOptions([]);
         setChallengeId("");
+        setTiming(null);
+        setRequiresQrRescan(true);
         setErrorMsg("يرجى مسح رمز QR الظاهر على شاشة المحاضر.");
         return;
       }
 
       const webAuthnSupported = isWebAuthnSupportedInBrowser();
-      const res = await getSessionOptions(session_id, trimmed, qrToken, {
+      const res = await getSessionOptions(session_id, trimmed, tokenToSend, {
         webAuthnSupported,
+        forceRefresh: opts?.forceRefresh,
       });
+
       if (res.alreadyAttended) {
         setSuccess(true);
         setErrorMsg("");
         return;
       }
+
+      if ("continuationExpiresAtMs" in res && res.continuationExpiresAtMs) {
+        setHasContinuation(true);
+        setRequiresQrRescan(false);
+      }
+
       if (res.cooldownUntilMs) {
         setCooldownTime(res.cooldownUntilMs);
         setNowMs(Date.now());
         setErrorMsg(res.error || "");
         return;
       }
+
       if ("recoveryStatus" in res) {
         setRecoveryStatus((res.recoveryStatus as string | null) ?? null);
       }
+
+      if ("requiresQrRescan" in res && res.requiresQrRescan) {
+        setHasContinuation(false);
+        setRequiresQrRescan(true);
+        setOptions([]);
+        setChallengeId("");
+        setTiming(null);
+        setWebAuthnRegOptions(null);
+        setWebAuthnAuthOptions(null);
+        setRequiresFirstEnrollmentApproval(false);
+        setRequiresRecoveryAuth(false);
+        setErrorMsg(res.error || "يرجى إعادة مسح رمز QR الظاهر على الشاشة.");
+        return;
+      }
+
+      if ("requiresRecoveryAuthorization" in res && res.requiresRecoveryAuthorization) {
+        setOptions([]);
+        setChallengeId("");
+        setTiming(null);
+        setWebAuthnRegOptions(null);
+        setWebAuthnAuthOptions(null);
+        setRequiresFirstEnrollmentApproval(false);
+        setRequiresRecoveryAuth(true);
+        setShowRecoveryForm(res.recoveryStatus !== "pending");
+        setErrorMsg(res.error || "");
+        if (res.courseTitle) setCourseTitle(res.courseTitle);
+        return;
+      }
+
+      if ("requiresFirstEnrollmentApproval" in res && res.requiresFirstEnrollmentApproval) {
+        setOptions([]);
+        setChallengeId("");
+        setTiming(null);
+        setWebAuthnRegOptions(null);
+        setWebAuthnAuthOptions(null);
+        setRequiresRecoveryAuth(false);
+        setRequiresFirstEnrollmentApproval(true);
+        setEnrollmentStatus(res.enrollmentStatus ?? "none");
+        if (res.error) setErrorMsg(res.error);
+        else setErrorMsg("");
+        if (res.courseTitle) setCourseTitle(res.courseTitle);
+        return;
+      }
+
       if (res.error) {
         setOptions([]);
         setChallengeId("");
+        setTiming(null);
         setWebAuthnRegOptions(null);
         setWebAuthnAuthOptions(null);
         setErrorMsg(res.error);
         return;
       }
+
+      setRequiresFirstEnrollmentApproval(false);
+      setRequiresRecoveryAuth(false);
+
       if (res.requiresWebAuthnRegistration && res.webauthnRegistrationOptions) {
         setErrorMsg("");
         setOptions([]);
         setChallengeId("");
+        setTiming(null);
         setWebAuthnAuthOptions(null);
         setUnsupportedFallbackNotice(false);
+        setEnrollmentFeedback(null);
         setWebAuthnRegOptions(res.webauthnRegistrationOptions);
         if (res.courseTitle) setCourseTitle(res.courseTitle);
         return;
       }
+
       if (res.options && res.challengeId) {
         setErrorMsg("");
         setWebAuthnRegOptions(null);
@@ -137,22 +235,94 @@ export default function StudentAttendPage() {
         setChallengeId(res.challengeId);
         setWebAuthnAuthOptions(res.webauthnAuthOptions ?? null);
         setUnsupportedFallbackNotice(Boolean(res.webauthnUnsupportedFallback));
+        setIsChallengeExpired(false);
+
+        if ("timing" in res && res.timing) {
+          clockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+          setTiming(res.timing);
+          setStepCountdownSec(res.timing.remainingSeconds);
+        } else {
+          setTiming(null);
+          setStepCountdownSec(null);
+        }
         if (res.courseTitle) setCourseTitle(res.courseTitle);
       }
     },
-    [session_id, qrToken, hasCheckedUrl]
+    [session_id, qrToken, hasContinuation, hasCheckedUrl]
   );
 
+  // Initial load on code save
   useEffect(() => {
     if (!hasCheckedUrl || !isCodeSaved || !studentCode.trim() || success) return;
-
     fetchOptions(studentCode);
-    const interval = setInterval(() => {
-      fetchOptions(studentCode);
-    }, 20000);
-
-    return () => clearInterval(interval);
   }, [hasCheckedUrl, isCodeSaved, studentCode, success, fetchOptions]);
+
+  // Poll cleanly while waiting on instructor first-enrollment approval
+  useEffect(() => {
+    if (
+      !hasCheckedUrl ||
+      !isCodeSaved ||
+      !studentCode.trim() ||
+      success ||
+      !requiresFirstEnrollmentApproval ||
+      enrollmentStatus !== "pending" ||
+      requiresQrRescan
+    ) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      if (!isPausedForInteractionRef.current) {
+        fetchOptions(studentCode);
+      }
+    }, 5000);
+
+    return () => clearInterval(timer);
+  }, [
+    hasCheckedUrl,
+    isCodeSaved,
+    studentCode,
+    success,
+    requiresFirstEnrollmentApproval,
+    enrollmentStatus,
+    requiresQrRescan,
+    fetchOptions,
+  ]);
+
+  // Server-aligned boundary renewal + countdown ticker (pauses during WebAuthn/submit!)
+  useEffect(() => {
+    if (!timing || !isCodeSaved || !studentCode.trim() || success || options.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    const serverNowAtResponse = Date.now() + clockOffsetMsRef.current;
+    const msUntilBoundary = Math.max(400, timing.stepEndsAtMs - serverNowAtResponse + 250);
+
+    const tick = setInterval(() => {
+      const serverNow = Date.now() + clockOffsetMsRef.current;
+      const remSec = Math.max(0, Math.ceil((timing.stepEndsAtMs - serverNow) / 1000));
+      setStepCountdownSec(remSec);
+      if (timing.challengeExpiresAtMs && serverNow > timing.challengeExpiresAtMs) {
+        setIsChallengeExpired(true);
+      }
+    }, 500);
+
+    const boundaryTimeout = setTimeout(() => {
+      if (cancelled) return;
+      if (isPausedForInteractionRef.current) {
+        // Do not clobber an active biometric prompt or in-flight submit
+        return;
+      }
+      fetchOptions(studentCode, { forceRefresh: true });
+    }, msUntilBoundary);
+
+    return () => {
+      cancelled = true;
+      clearInterval(tick);
+      clearTimeout(boundaryTimeout);
+    };
+  }, [timing, isCodeSaved, studentCode, success, options.length, fetchOptions]);
 
   useEffect(() => {
     if (cooldownTime <= Date.now()) return;
@@ -163,7 +333,7 @@ export default function StudentAttendPage() {
       if (current >= cooldownTime) {
         setCooldownTime(0);
         if (isCodeSaved && studentCode.trim()) {
-          fetchOptions(studentCode);
+          fetchOptions(studentCode, { forceRefresh: true });
         }
       }
     }, 1000);
@@ -177,33 +347,89 @@ export default function StudentAttendPage() {
     if (!trimmed) return;
     setStudentCode(trimmed);
     setErrorMsg("");
+    setHasContinuation(false);
+    setRequiresQrRescan(false);
     localStorage.setItem("hadarni_student_code", trimmed);
     setIsCodeSaved(true);
   };
 
+  const handleRequestFirstEnrollmentApproval = async () => {
+    if (enrollmentBusy) return;
+    const tokenToSend = hasContinuation ? null : qrToken;
+    if (!tokenToSend && !hasContinuation) {
+      setErrorMsg("يرجى إعادة مسح رمز QR الظاهر على الشاشة أولاً.");
+      return;
+    }
+
+    setEnrollmentBusy(true);
+    setEnrollmentFeedback(null);
+    setErrorMsg("");
+    try {
+      const res = await requestFirstEnrollmentApprovalAction(
+        session_id,
+        studentCode,
+        tokenToSend
+      );
+      if ("error" in res) {
+        if (res.requiresQrRescan) {
+          setHasContinuation(false);
+          setRequiresQrRescan(true);
+        }
+        setEnrollmentFeedback({ type: "err", text: res.error });
+        if (res.requiresRecoveryAuthorization) {
+          await fetchOptions(studentCode);
+        }
+        return;
+      }
+      setHasContinuation(true);
+      setEnrollmentStatus(res.status);
+      setEnrollmentFeedback({ type: "ok", text: res.message });
+      if (res.status === "approved") {
+        await fetchOptions(studentCode);
+      }
+    } finally {
+      setEnrollmentBusy(false);
+    }
+  };
+
   const handleRegisterDeviceWebAuthn = async () => {
-    if (!webAuthnRegOptions || !qrToken || webAuthnRegistering) return;
+    if (!webAuthnRegOptions || webAuthnRegistering) return;
+    const tokenToSend = hasContinuation ? null : qrToken;
+    if (!tokenToSend && !hasContinuation) {
+      setRequiresQrRescan(true);
+      setErrorMsg("يرجى إعادة مسح رمز QR الظاهر على الشاشة.");
+      return;
+    }
+
     setWebAuthnRegistering(true);
+    isPausedForInteractionRef.current = true;
     setErrorMsg("");
     try {
       const attestation = await performWebAuthnRegistration(webAuthnRegOptions);
       const res = await registerStudentWebAuthnAction(
         session_id,
         studentCode,
-        qrToken,
+        tokenToSend,
         webAuthnRegOptions.challengeId,
         attestation
       );
       if ("error" in res) {
         setErrorMsg(res.error);
+        if (res.requiresQrRescan) {
+          setHasContinuation(false);
+          setRequiresQrRescan(true);
+          return;
+        }
         if (res.cooldownUntilMs) {
           setCooldownTime(res.cooldownUntilMs);
           setNowMs(Date.now());
+          return;
         }
+        await fetchOptions(studentCode);
         return;
       }
       setWebAuthnRegOptions(null);
-      await fetchOptions(studentCode);
+      await fetchOptions(studentCode, { forceRefresh: true });
     } catch (err) {
       const errName = err instanceof Error ? err.name : "";
       if (errName === "NotAllowedError") {
@@ -213,23 +439,29 @@ export default function StudentAttendPage() {
       }
     } finally {
       setWebAuthnRegistering(false);
+      isPausedForInteractionRef.current = false;
     }
   };
 
   const handleRequestRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!qrToken || !studentCode.trim() || recoveryBusy) return;
+    const tokenToSend = hasContinuation ? null : qrToken;
+    if ((!tokenToSend && !hasContinuation) || !studentCode.trim() || recoveryBusy) return;
     setRecoveryBusy(true);
     setRecoveryFeedback(null);
     try {
       const res = await requestStudentRecoveryAction(
         session_id,
         studentCode,
-        qrToken,
+        tokenToSend,
         recoveryCategory,
         recoveryReason
       );
       if ("error" in res) {
+        if (res.requiresQrRescan) {
+          setHasContinuation(false);
+          setRequiresQrRescan(true);
+        }
         setRecoveryFeedback({ type: "err", text: res.error });
         return;
       }
@@ -243,11 +475,18 @@ export default function StudentAttendPage() {
   };
 
   const handleSelectOTP = async (otp: string) => {
-    if (isSubmitting || cooldownTime > Date.now() || !challengeId || !qrToken) {
+    const tokenToSend = hasContinuation ? null : qrToken;
+    if (
+      isSubmitting ||
+      cooldownTime > Date.now() ||
+      !challengeId ||
+      (!tokenToSend && !hasContinuation)
+    ) {
       return;
     }
 
     setIsSubmitting(true);
+    isPausedForInteractionRef.current = true;
     setErrorMsg("");
 
     try {
@@ -267,6 +506,16 @@ export default function StudentAttendPage() {
           };
         } catch (err) {
           const errName = err instanceof Error ? err.name : "";
+          const serverNow = Date.now() + clockOffsetMsRef.current;
+          const expiredDuringPrompt =
+            Boolean(timing?.challengeExpiresAtMs && serverNow > timing.challengeExpiresAtMs);
+
+          if (expiredDuringPrompt) {
+            setErrorMsg("انتهت مهلة التحدي أثناء التحقق البيومتري، جاري تحديث الخيارات...");
+            await fetchOptions(studentCode, { forceRefresh: true });
+            return;
+          }
+
           setErrorMsg(
             errName === "NotAllowedError"
               ? "تم إلغاء توثيق الجهاز (البصمة/قفل الشاشة). يرجى إعادة الضغط على الرقم وتأكيد الهوية."
@@ -281,7 +530,7 @@ export default function StudentAttendPage() {
         studentCode,
         otp,
         challengeId,
-        qrToken,
+        tokenToSend,
         webauthnAssertionPayload
       );
 
@@ -292,6 +541,14 @@ export default function StudentAttendPage() {
 
       setErrorMsg(res.error || "خطأ غير معروف");
 
+      if ("requiresQrRescan" in res && res.requiresQrRescan) {
+        setHasContinuation(false);
+        setRequiresQrRescan(true);
+        setOptions([]);
+        setChallengeId("");
+        return;
+      }
+
       if (res.cooldownUntilMs) {
         setCooldownTime(res.cooldownUntilMs);
         setNowMs(Date.now());
@@ -299,10 +556,11 @@ export default function StudentAttendPage() {
       }
 
       if (res.needsRefresh) {
-        await fetchOptions(studentCode);
+        await fetchOptions(studentCode, { forceRefresh: true });
       }
     } finally {
       setIsSubmitting(false);
+      isPausedForInteractionRef.current = false;
     }
   };
 
@@ -391,14 +649,21 @@ export default function StudentAttendPage() {
               <button
                 onClick={() => {
                   setIsCodeSaved(false);
+                  setHasContinuation(false);
+                  setRequiresQrRescan(false);
                   setOptions([]);
                   setChallengeId("");
+                  setTiming(null);
+                  setStepCountdownSec(null);
                   setWebAuthnRegOptions(null);
                   setWebAuthnAuthOptions(null);
+                  setRequiresFirstEnrollmentApproval(false);
+                  setRequiresRecoveryAuth(false);
                   setUnsupportedFallbackNotice(false);
                   setRecoveryStatus(null);
                   setShowRecoveryForm(false);
                   setRecoveryFeedback(null);
+                  setEnrollmentFeedback(null);
                   setErrorMsg("");
                 }}
                 className="text-red-500 underline text-xs"
@@ -413,6 +678,54 @@ export default function StudentAttendPage() {
                 <p className="font-mono text-2xl font-bold">
                   {remainingCooldownSec} ثانية
                 </p>
+              </div>
+            ) : requiresFirstEnrollmentApproval ? (
+              <div className="space-y-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-center">
+                <h2 className="text-base font-extrabold text-amber-700 dark:text-amber-300">
+                  مطلوب موافقة المحاضر لتسجيل الجهاز لأول مرة
+                </h2>
+                <p className="text-xs leading-relaxed opacity-85">
+                  لحماية حسابك ومنع تسجيل أي هاتف بالإنابة عنك، يتطلب ربط جهازك لأول مرة موافقة مباشرة من محاضر المادة لهذه الجلسة.
+                </p>
+                {enrollmentStatus === "pending" && (
+                  <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs font-bold text-blue-700 dark:text-blue-300">
+                    تم إرسال طلبك للمحاضر وبانتظار الاعتماد... سيتم تحديث الشاشة تلقائياً فور الموافقة.
+                  </div>
+                )}
+                {enrollmentStatus === "rejected" && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-bold text-red-700 dark:text-red-300">
+                    تم رفض طلب التسجيل السابق من المحاضر. يرجى التوجه للمحاضر شخصياً.
+                  </div>
+                )}
+                {enrollmentStatus === "expired" && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/15 p-3 text-xs font-bold text-amber-800 dark:text-amber-200">
+                    انتهت مهلة الطلب أو الموافقة السابقة. يمكنك إرسال طلب جديد الآن.
+                  </div>
+                )}
+                {enrollmentFeedback && (
+                  <div
+                    role="alert"
+                    className={`rounded-xl border p-2.5 text-xs font-semibold ${
+                      enrollmentFeedback.type === "ok"
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300"
+                    }`}
+                  >
+                    {enrollmentFeedback.text}
+                  </div>
+                )}
+                {enrollmentStatus !== "pending" && (
+                  <button
+                    type="button"
+                    disabled={enrollmentBusy}
+                    onClick={handleRequestFirstEnrollmentApproval}
+                    className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                  >
+                    {enrollmentBusy
+                      ? "جاري إرسال الطلب..."
+                      : "طلب موافقة المحاضر لربط الجهاز"}
+                  </button>
+                )}
               </div>
             ) : webAuthnRegOptions ? (
               <div className="space-y-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 text-center">
@@ -441,6 +754,18 @@ export default function StudentAttendPage() {
                     متصفحك الحالي لا يدعم التوثيق البيومتري للأجهزة (WebAuthn). سيعمل التحقق عبر رمز QR وربط المتصفح، ولحماية أعلى يُنصح باستخدام Chrome أو Safari.
                   </div>
                 )}
+                {stepCountdownSec !== null && (
+                  <div className="flex items-center justify-between rounded-xl border border-blue-500/20 bg-blue-500/10 px-3.5 py-2 text-xs font-bold text-blue-700 dark:text-blue-300">
+                    <span>
+                      {isChallengeExpired
+                        ? "جاري تجديد رمز التحقق..."
+                        : "يتجدد الرمز تلقائياً حسب وقت الخادم"}
+                    </span>
+                    <span dir="ltr" className="font-mono text-sm font-black">
+                      {stepCountdownSec}s
+                    </span>
+                  </div>
+                )}
                 <p className="text-center font-bold">
                   {webAuthnAuthOptions
                     ? "اختر الرقم المعروض على شاشة المدرج وأكّد بالبصمة/قفل الشاشة:"
@@ -450,7 +775,7 @@ export default function StudentAttendPage() {
                   {options.map((opt) => (
                     <button
                       key={opt}
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || isChallengeExpired}
                       onClick={() => handleSelectOTP(opt)}
                       className="bg-black/5 hover:bg-blue-500/20 dark:bg-white/5 dark:hover:bg-blue-500/20 border border-black/10 dark:border-white/10 py-6 rounded-xl font-mono text-2xl font-bold tracking-widest transition disabled:opacity-50"
                     >
@@ -459,9 +784,13 @@ export default function StudentAttendPage() {
                   ))}
                 </div>
               </div>
+            ) : requiresRecoveryAuth ? (
+              <div className="text-center text-xs opacity-80 py-2">
+                يرجى استخدام نموذج استعادة مفتاح الجهاز بالأسفل وانتظار موافقة المحاضر.
+              </div>
             ) : (
               <p className="text-center text-sm opacity-60 py-6">
-                {hasCheckedUrl && !qrToken
+                {hasCheckedUrl && (requiresQrRescan || (!qrToken && !hasContinuation))
                   ? "يرجى إعادة مسح رمز QR من شاشة المحاضر."
                   : "جاري التحقق من الجلسة وبيانات الطالب..."}
               </p>
@@ -482,7 +811,7 @@ export default function StudentAttendPage() {
 
             {recoveryStatus === "pending" && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
-                طلب استعادة مفتاح الجهاز الخاص بك قيد المراجعة لدى المحاضر حالياً. إذا كان المفتاح ما زال محفوظاً في جهازك بعد مسح بيانات المتصفح يمكنك المتابعة به مباشرة.
+                طلب استعادة مفتاح الجهاز الخاص بك قيد المراجعة لدى المحاضر حالياً.
               </div>
             )}
 
@@ -492,83 +821,98 @@ export default function StudentAttendPage() {
               </div>
             )}
 
-            {qrToken && (webAuthnAuthOptions || errorMsg) && recoveryStatus !== "pending" && (
-              <div className="border-t border-black/10 dark:border-white/10 pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowRecoveryForm((v) => !v);
-                    setRecoveryFeedback(null);
-                  }}
-                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline block mx-auto"
-                >
-                  {showRecoveryForm
-                    ? "إخفاء نموذج استعادة مفتاح الجهاز"
-                    : "فقدت مفتاح الجهاز أو غيّرت هاتفك؟ طلب استعادة"}
-                </button>
-
-                {showRecoveryForm && (
-                  <form
-                    onSubmit={handleRequestRecovery}
-                    className="mt-3 space-y-3 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-4 text-right"
+            {(hasContinuation || qrToken) &&
+              !requiresQrRescan &&
+              (webAuthnAuthOptions || requiresRecoveryAuth || errorMsg) &&
+              recoveryStatus !== "pending" && (
+                <div className="border-t border-black/10 dark:border-white/10 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowRecoveryForm((v) => !v);
+                      setRecoveryFeedback(null);
+                    }}
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline block mx-auto"
                   >
-                    <p className="text-xs font-bold">طلب استعادة مفتاح الجهاز للمحاضر</p>
-                    <p className="text-[11px] opacity-75 leading-relaxed">
-                      ملاحظة: مسح بيانات المتصفح لا يحذف Passkey المحفوظ في نظام الهاتف أو iCloud/Google؛ يُطلب اعتماد المحاضر فقط عند حذف المفتاح فعلياً أو تغيير الهاتف.
-                    </p>
-                    <div>
-                      <label htmlFor="recovery-category-select" className="block text-xs font-bold mb-1">
-                        سبب الحالة
-                      </label>
-                      <select
-                        id="recovery-category-select"
-                        value={recoveryCategory}
-                        onChange={(e) =>
-                          setRecoveryCategory(
-                            e.target.value as
-                              | "browser_data_cleared"
-                              | "passkey_deleted"
-                              | "phone_changed"
-                              | "synced_account_lost"
-                              | "other"
-                          )
-                        }
-                        className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs font-semibold"
-                      >
-                        <option value="passkey_deleted">تم حذف مفتاح المرور (Passkey) من الجهاز</option>
-                        <option value="phone_changed">تم تغيير الهاتف أو الجهاز</option>
-                        <option value="synced_account_lost">فقدان حساب المزامنة السحابي (iCloud/Google)</option>
-                        <option value="browser_data_cleared">مسح بيانات المتصفح والمفتاح لا يظهر</option>
-                        <option value="other">سبب آخر</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="recovery-reason-input" className="block text-xs font-bold mb-1">
-                        توضيح للطالب (يظهر للمحاضر)
-                      </label>
-                      <textarea
-                        id="recovery-reason-input"
-                        required
-                        minLength={5}
-                        maxLength={500}
-                        rows={2}
-                        value={recoveryReason}
-                        onChange={(e) => setRecoveryReason(e.target.value)}
-                        placeholder="اشرح باختصار سبب طلب إعادة ربط الجهاز..."
-                        className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={recoveryBusy}
-                      className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2 text-xs font-bold transition disabled:opacity-50"
+                    {showRecoveryForm
+                      ? "إخفاء نموذج استعادة مفتاح الجهاز"
+                      : "فقدت مفتاح الجهاز أو غيّرت هاتفك؟ طلب استعادة"}
+                  </button>
+
+                  {showRecoveryForm && (
+                    <form
+                      onSubmit={handleRequestRecovery}
+                      className="mt-3 space-y-3 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-4 text-right"
                     >
-                      {recoveryBusy ? "جاري إرسال الطلب..." : "إرسال طلب الاستعادة للمحاضر"}
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
+                      <p className="text-xs font-bold">طلب استعادة مفتاح الجهاز للمحاضر</p>
+                      <p className="text-[11px] opacity-75 leading-relaxed">
+                        ملاحظة: مسح بيانات المتصفح لا يحذف Passkey المحفوظ في نظام الهاتف أو iCloud/Google؛ يُطلب اعتماد المحاضر فقط عند حذف المفتاح فعلياً أو تغيير الهاتف.
+                      </p>
+                      <div>
+                        <label
+                          htmlFor="recovery-category-select"
+                          className="block text-xs font-bold mb-1"
+                        >
+                          سبب الحالة
+                        </label>
+                        <select
+                          id="recovery-category-select"
+                          value={recoveryCategory}
+                          onChange={(e) =>
+                            setRecoveryCategory(
+                              e.target.value as
+                                | "browser_data_cleared"
+                                | "passkey_deleted"
+                                | "phone_changed"
+                                | "synced_account_lost"
+                                | "other"
+                            )
+                          }
+                          className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs font-semibold"
+                        >
+                          <option value="passkey_deleted">
+                            تم حذف مفتاح المرور (Passkey) من الجهاز
+                          </option>
+                          <option value="phone_changed">تم تغيير الهاتف أو الجهاز</option>
+                          <option value="synced_account_lost">
+                            فقدان حساب المزامنة السحابي (iCloud/Google)
+                          </option>
+                          <option value="browser_data_cleared">
+                            مسح بيانات المتصفح والمفتاح لا يظهر
+                          </option>
+                          <option value="other">سبب آخر</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="recovery-reason-input"
+                          className="block text-xs font-bold mb-1"
+                        >
+                          توضيح للطالب (يظهر للمحاضر)
+                        </label>
+                        <textarea
+                          id="recovery-reason-input"
+                          required
+                          minLength={5}
+                          maxLength={500}
+                          rows={2}
+                          value={recoveryReason}
+                          onChange={(e) => setRecoveryReason(e.target.value)}
+                          placeholder="اشرح باختصار سبب طلب إعادة ربط الجهاز..."
+                          className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={recoveryBusy}
+                        className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2 text-xs font-bold transition disabled:opacity-50"
+                      >
+                        {recoveryBusy ? "جاري إرسال الطلب..." : "إرسال طلب الاستعادة للمحاضر"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
           </div>
         )}
       </div>

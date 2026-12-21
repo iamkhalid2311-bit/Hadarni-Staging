@@ -30,6 +30,12 @@ import {
   type InstructorSessionRecord,
   type ManualAttendanceCandidate,
 } from "./actions";
+import {
+  decideFirstEnrollmentRequestAction,
+  getInstructorEnrollmentRequestsAction,
+  type InstructorEnrollmentRequestItem,
+} from "@/app/admin/security/actions";
+import type { ServerTimingMetadata } from "@/lib/totp";
 
 interface AttendeeItem {
   status: string;
@@ -55,9 +61,19 @@ export default function InstructorSessionsPage() {
   const [presentingSession, setPresentingSession] = useState<InstructorSessionRecord | null>(null);
   const [otp, setOtp] = useState("");
   const [qrToken, setQrToken] = useState("");
+  const [projectorTiming, setProjectorTiming] = useState<ServerTimingMetadata | null>(null);
+  const [projectorCountdownSec, setProjectorCountdownSec] = useState<number | null>(null);
+  const projectorClockOffsetMsRef = useRef(0);
   const [showLivePanel, setShowLivePanel] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const presentationRef = useRef<HTMLDivElement>(null);
+
+  // First-time WebAuthn enrollment approval queue for presenting session
+  const [enrollmentRequests, setEnrollmentRequests] = useState<
+    InstructorEnrollmentRequestItem[]
+  >([]);
+  const [enrollmentDecisionBusyId, setEnrollmentDecisionBusyId] = useState<string | null>(null);
+  const [enrollmentPanelError, setEnrollmentPanelError] = useState("");
 
   // Attendees & Manual fallback state (shared between live drawer & historical session viewer)
   const [viewingHistorySession, setViewingHistorySession] =
@@ -95,6 +111,11 @@ export default function InstructorSessionsPage() {
         setPresentingSession(res.initialPresentSession);
         setOtp(res.otp);
         setQrToken(res.qrToken);
+        if (res.timing) {
+          projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+          setProjectorTiming(res.timing);
+          setProjectorCountdownSec(res.timing.remainingSeconds);
+        }
       }
       if (res.initialHistorySession) {
         setViewingHistorySession(res.initialHistorySession);
@@ -186,26 +207,102 @@ export default function InstructorSessionsPage() {
     };
   }, [observedSessionId, presentingSession, supabase]);
 
-  // Poll server for current OTP & rotating QR token while presenting
+  // Synchronized server-aligned polling + boundary refresh (max <=2s lag) while presenting
   useEffect(() => {
     if (!presentingSession?.id) return;
 
     let cancelled = false;
+    let boundaryTimer: ReturnType<typeof setTimeout> | null = null;
+
     const refreshOtp = async () => {
       const res = await getSessionOtpAction(presentingSession.id);
-      if (!cancelled) {
-        if (res.otp) setOtp(res.otp);
-        if (res.qrToken) setQrToken(res.qrToken);
+      if (cancelled) return;
+      if (res.otp) setOtp(res.otp);
+      if (res.qrToken) setQrToken(res.qrToken);
+      if ("timing" in res && res.timing) {
+        projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+        setProjectorTiming(res.timing);
+        setProjectorCountdownSec(res.timing.remainingSeconds);
+
+        if (boundaryTimer) clearTimeout(boundaryTimer);
+        const msUntilNextBoundary = Math.max(
+          250,
+          res.timing.stepEndsAtMs - res.timing.serverNowMs + 150
+        );
+        boundaryTimer = setTimeout(refreshOtp, msUntilNextBoundary);
       }
     };
 
     refreshOtp();
-    const interval = setInterval(refreshOtp, 5000);
+    const interval = setInterval(refreshOtp, 2000);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      if (boundaryTimer) clearTimeout(boundaryTimer);
     };
   }, [presentingSession]);
+
+  // Smooth server-aligned countdown display on projector
+  useEffect(() => {
+    if (!presentingSession?.id || !projectorTiming) return;
+    const tick = setInterval(() => {
+      const serverNow = Date.now() + projectorClockOffsetMsRef.current;
+      const remSec = Math.max(
+        0,
+        Math.ceil((projectorTiming.stepEndsAtMs - serverNow) / 1000)
+      );
+      setProjectorCountdownSec(remSec);
+    }, 250);
+    return () => clearInterval(tick);
+  }, [presentingSession?.id, projectorTiming]);
+
+  // Poll pending first-time WebAuthn enrollment approval requests while presenting
+  const loadEnrollmentRequests = useCallback(async (sessionId: string) => {
+    const res = await getInstructorEnrollmentRequestsAction(sessionId);
+    if (res.ok) {
+      setEnrollmentRequests(res.requests);
+      setEnrollmentPanelError("");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!presentingSession?.id) {
+      setEnrollmentRequests([]);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      const res = await getInstructorEnrollmentRequestsAction(presentingSession.id);
+      if (!cancelled && res.ok) {
+        setEnrollmentRequests(res.requests);
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 3500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [presentingSession?.id]);
+
+  const handleDecideSessionEnrollment = async (
+    requestId: string,
+    decision: "approved" | "rejected"
+  ) => {
+    if (!presentingSession || enrollmentDecisionBusyId) return;
+    setEnrollmentDecisionBusyId(requestId);
+    setEnrollmentPanelError("");
+    try {
+      const res = await decideFirstEnrollmentRequestAction(requestId, decision);
+      if ("error" in res) {
+        setEnrollmentPanelError(res.error);
+        return;
+      }
+      await loadEnrollmentRequests(presentingSession.id);
+    } finally {
+      setEnrollmentDecisionBusyId(null);
+    }
+  };
 
   const globalOpenSession = useMemo(
     () => sessions.find((s) => s.is_active) ?? null,
@@ -258,6 +355,11 @@ export default function InstructorSessionsPage() {
       setAttendees([]);
       setOtp(res.otp || "");
       setQrToken(res.qrToken || "");
+      if (res.timing) {
+        projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+        setProjectorTiming(res.timing);
+        setProjectorCountdownSec(res.timing.remainingSeconds);
+      }
       setPresentingSession(createdRecord);
     } finally {
       setStartingBusy(false);
@@ -279,6 +381,11 @@ export default function InstructorSessionsPage() {
     }
     setOtp(res.otp || "");
     setQrToken(res.qrToken || "");
+    if ("timing" in res && res.timing) {
+      projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+      setProjectorTiming(res.timing);
+      setProjectorCountdownSec(res.timing.remainingSeconds);
+    }
   };
 
   const handleToggleBrowserFullscreen = async () => {
@@ -306,6 +413,8 @@ export default function InstructorSessionsPage() {
     setShowManualForm(false);
     setOtp("");
     setQrToken("");
+    setProjectorTiming(null);
+    setProjectorCountdownSec(null);
     await reloadManagementData(selectedCourseId);
   };
 
@@ -334,6 +443,8 @@ export default function InstructorSessionsPage() {
         setShowLivePanel(false);
         setOtp("");
         setQrToken("");
+        setProjectorTiming(null);
+        setProjectorCountdownSec(null);
       }
       setConfirmCloseTarget(null);
       setPageBanner({ type: "ok", text: "تم إنهاء الجلسة وإغلاق استقبال الحضور بنجاح." });
@@ -451,6 +562,7 @@ export default function InstructorSessionsPage() {
   // ── Full-Viewport QR Presentation Mode (F-03) ──
   if (presentingSession) {
     const qrValue = buildAttendanceQrUrl(presentingSession.id, qrToken);
+    const pendingEnrollmentRequests = enrollmentRequests.filter((r) => r.status === "pending");
 
     return (
       <div
@@ -478,6 +590,11 @@ export default function InstructorSessionsPage() {
             >
               <Users className="h-4 w-4" />
               <span>الحضور اللحظي ({attendees.length})</span>
+              {pendingEnrollmentRequests.length > 0 && (
+                <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[11px] font-extrabold animate-pulse">
+                  {pendingEnrollmentRequests.length} ربط جهاز
+                </span>
+              )}
             </button>
 
             <button
@@ -528,7 +645,7 @@ export default function InstructorSessionsPage() {
 
           <div className="text-center space-y-2">
             <p className="text-xs sm:text-sm font-semibold opacity-75">
-              رمز التحقق السريع (يتجدد تلقائياً كل 20 ثانية)
+              رمز التحقق السريع (يتجدد تلقائياً كل 30 ثانية)
             </p>
             <div
               dir="ltr"
@@ -536,6 +653,14 @@ export default function InstructorSessionsPage() {
             >
               {otp || "----"}
             </div>
+            {projectorCountdownSec !== null && (
+              <p className="text-xs sm:text-sm font-bold text-blue-600 dark:text-blue-300">
+                يتجدد الرمز خلال{" "}
+                <span dir="ltr" className="font-mono font-black">
+                  {projectorCountdownSec}s
+                </span>
+              </p>
+            )}
           </div>
         </main>
 
@@ -570,6 +695,54 @@ export default function InstructorSessionsPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {pendingEnrollmentRequests.length > 0 && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                      طلبات ربط الجهاز لأول مرة ({pendingEnrollmentRequests.length})
+                    </span>
+                  </div>
+                  {enrollmentPanelError && (
+                    <p role="alert" className="text-xs font-bold text-red-600 dark:text-red-400">
+                      {enrollmentPanelError}
+                    </p>
+                  )}
+                  <div className="space-y-2">
+                    {pendingEnrollmentRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/10 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-extrabold">{req.student_name}</span>
+                          <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                            {req.student_code}
+                          </span>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={enrollmentDecisionBusyId === req.id}
+                            onClick={() => handleDecideSessionEnrollment(req.id, "approved")}
+                            className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                          >
+                            موافقة
+                          </button>
+                          <button
+                            type="button"
+                            disabled={enrollmentDecisionBusyId === req.id}
+                            onClick={() => handleDecideSessionEnrollment(req.id, "rejected")}
+                            className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                          >
+                            رفض
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {showManualForm && (
                 <form
                   onSubmit={submitManualFallback}

@@ -25,6 +25,8 @@ export type AttestationAssuranceStatus =
   | "not_requested"
   | "unsupported_format"
   | "validated"
+  | "unverified"
+  | "self_attested_x5c"
   | "hardware_backed"
   | "unknown";
 
@@ -330,7 +332,7 @@ function evaluatePackedAttestation(params: {
       validationNote: string;
     }
   | { ok: false; reason: string } {
-  const { attStmt, authBuf, clientDataHash, credentialSpkiPem, credentialAlg, backupEligible, aaguid } =
+  const { attStmt, authBuf, clientDataHash, credentialSpkiPem, credentialAlg } =
     params;
 
   if (!(attStmt instanceof Map)) {
@@ -359,6 +361,18 @@ function evaluatePackedAttestation(params: {
   if (Array.isArray(x5c) && x5c.length > 0 && x5c[0] instanceof Uint8Array) {
     try {
       const leafCert = new crypto.X509Certificate(Buffer.from(x5c[0]));
+      const nowMs = Date.now();
+      const validFromMs = Date.parse(leafCert.validFrom);
+      const validToMs = Date.parse(leafCert.validTo);
+      if (
+        Number.isNaN(validFromMs) ||
+        Number.isNaN(validToMs) ||
+        nowMs < validFromMs ||
+        nowMs > validToMs
+      ) {
+        return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
+      }
+
       const verifier = crypto.createVerify("SHA256");
       verifier.update(signedData);
       verifier.end();
@@ -366,19 +380,24 @@ function evaluatePackedAttestation(params: {
         return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };
       }
 
-      const isNonSyncedHardwareEvidence =
-        !backupEligible &&
-        aaguid !== null &&
-        aaguid !== "00000000-0000-0000-0000-000000000000";
+      // Endpoint signature verification NEVER establishes trusted hardware roots or AAGUID metadata.
+      // Without full FIDO Metadata Service (MDS) root-CA chain verification, classify honestly.
+      let isSelfSignedLeaf = false;
+      try {
+        isSelfSignedLeaf =
+          leafCert.subject === leafCert.issuer && leafCert.verify(leafCert.publicKey);
+      } catch {
+        isSelfSignedLeaf = false;
+      }
 
       return {
         ok: true,
-        attestationStatus: isNonSyncedHardwareEvidence ? "hardware_backed" : "validated",
+        attestationStatus: isSelfSignedLeaf ? "self_attested_x5c" : "unverified",
         hasX5c: true,
-        selfAttested: false,
-        validationNote: isNonSyncedHardwareEvidence
-          ? "PACKED_X5C_NON_SYNCED_SIGNATURE_VERIFIED"
-          : "PACKED_X5C_SIGNATURE_VERIFIED",
+        selfAttested: isSelfSignedLeaf,
+        validationNote: isSelfSignedLeaf
+          ? "PACKED_X5C_SELF_ATTESTED_NO_FIDO_MDS_TRUST"
+          : "PACKED_X5C_UNVERIFIED_NO_FIDO_MDS_ROOT",
       };
     } catch {
       return { ok: false, reason: "ATTESTATION_VALIDATION_FAILED" };

@@ -114,6 +114,58 @@ function makeQueryClient(isAdmin: boolean) {
       if (fn === "check_and_increment_rate_limit") {
         return { data: true, error: null };
       }
+      if (fn === "mark_attendance_challenge_in_flight") {
+        return { data: true, error: null };
+      }
+      if (fn === "issue_student_session_authorization_atomic") {
+        return { data: "80000000-0000-4000-8000-000000000001", error: null };
+      }
+      if (fn === "verify_student_session_authorization_atomic") {
+        return { data: [{ status: "NOT_FOUND" }], error: null };
+      }
+      if (fn === "revoke_student_session_authorization_atomic") {
+        return { data: 1, error: null };
+      }
+      if (fn === "get_or_create_attendance_challenge_atomic") {
+        const sess = db.sessions.get(String(args.p_session_id));
+        const enrolled =
+          sess &&
+          db.enrollments.some(
+            (e) =>
+              e.course_id === sess.course_id &&
+              e.student_id === String(args.p_student_id) &&
+              e.instructor_id === String(args.p_instructor_id) &&
+              e.removed_at === null
+          );
+        if (!enrolled) {
+          return { data: null, error: { message: "NOT_ENROLLED" } };
+        }
+        const id = `70000000-0000-4000-8000-${String(db.challenges.size + 1).padStart(12, "0")}`;
+        db.challenges.set(id, {
+          id,
+          session_id: String(args.p_session_id),
+          student_id: String(args.p_student_id),
+          instructor_id: String(args.p_instructor_id),
+          time_step: Number(args.p_time_step),
+          qr_step: Number(args.p_qr_step),
+          qr_token_hash: String(args.p_qr_token_hash),
+          expires_at: String(args.p_expires_at),
+          used_at: null,
+          finalized_at: null,
+        });
+        return {
+          data: [
+            {
+              challenge_id: id,
+              time_step: Number(args.p_time_step),
+              expires_at: String(args.p_expires_at),
+              reused: false,
+              conflict: false,
+            },
+          ],
+          error: null,
+        };
+      }
       if (fn === "create_attendance_challenge_atomic") {
         const sess = db.sessions.get(String(args.p_session_id));
         const enrolled =

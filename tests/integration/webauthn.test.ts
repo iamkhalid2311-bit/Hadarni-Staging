@@ -270,6 +270,32 @@ const mockEnv = {
   }>(),
   sessionUses: new Map<string, string>(), // `${sessionId}:${credentialId}` -> studentId
   attempts: new Map<string, { fail_count: number; locked_until: string }>(),
+  sessionAuthorizations: new Map<
+    string,
+    {
+      id: string;
+      session_id: string;
+      student_id: string;
+      instructor_id: string;
+      token_hash: string;
+      initial_qr_step: number;
+      initial_qr_token_hash: string;
+      expires_at: string;
+      revoked_at: string | null;
+    }
+  >(),
+  enrollmentRequests: new Array<{
+    id: string;
+    instructor_id: string;
+    student_id: string;
+    session_id: string;
+    course_id: string;
+    status: "pending" | "approved" | "rejected" | "expired" | "consumed" | "revoked";
+    bound_challenge_id: string | null;
+    expires_at: string | null;
+    consumed_at: string | null;
+    created_at: string;
+  }>(),
 };
 
 function jar() {
@@ -307,6 +333,153 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
       if (fn === "check_and_increment_rate_limit") {
         return { data: true, error: null };
+      }
+
+      if (fn === "issue_student_session_authorization_atomic") {
+        const sid = String(args.p_session_id);
+        const stid = String(args.p_student_id);
+        const id = crypto.randomUUID();
+        mockEnv.sessionAuthorizations.set(id, {
+          id,
+          session_id: sid,
+          student_id: stid,
+          instructor_id: String(args.p_instructor_id),
+          token_hash: String(args.p_token_hash),
+          initial_qr_step: Number(args.p_qr_step),
+          initial_qr_token_hash: String(args.p_qr_token_hash),
+          expires_at: String(args.p_expires_at),
+          revoked_at: null,
+        });
+        return { data: id, error: null };
+      }
+
+      if (fn === "verify_student_session_authorization_atomic") {
+        const sa = Array.from(mockEnv.sessionAuthorizations.values()).find(
+          (r) => r.token_hash === args.p_token_hash
+        );
+        if (!sa) return { data: [{ status: "NOT_FOUND" }], error: null };
+        if (sa.student_id !== args.p_student_id || sa.instructor_id !== args.p_instructor_id) {
+          return { data: [{ auth_id: sa.id, status: "IDENTITY_MISMATCH" }], error: null };
+        }
+        if (sa.session_id !== args.p_session_id) {
+          return { data: [{ auth_id: sa.id, status: "SESSION_MISMATCH" }], error: null };
+        }
+        if (sa.revoked_at) return { data: [{ auth_id: sa.id, status: "REVOKED" }], error: null };
+        if (new Date(sa.expires_at).getTime() <= Date.now()) {
+          sa.revoked_at = new Date().toISOString();
+          return { data: [{ auth_id: sa.id, status: "EXPIRED" }], error: null };
+        }
+        return {
+          data: [
+            {
+              auth_id: sa.id,
+              status: "VALID",
+              initial_qr_step: sa.initial_qr_step,
+              initial_qr_token_hash: sa.initial_qr_token_hash,
+              expires_at: sa.expires_at,
+            },
+          ],
+          error: null,
+        };
+      }
+
+      if (fn === "revoke_student_session_authorization_atomic") {
+        for (const sa of mockEnv.sessionAuthorizations.values()) {
+          if (sa.session_id === args.p_session_id && sa.student_id === args.p_student_id) {
+            sa.revoked_at = new Date().toISOString();
+          }
+        }
+        return { data: 1, error: null };
+      }
+
+      if (fn === "mark_attendance_challenge_in_flight") {
+        return { data: true, error: null };
+      }
+
+      if (fn === "request_first_enrollment_approval_atomic") {
+        const sid = String(args.p_session_id);
+        const stid = String(args.p_student_id);
+        const instId = String(args.p_instructor_id);
+        const existing = mockEnv.enrollmentRequests.find(
+          (r) => r.session_id === sid && r.student_id === stid && (r.status === "pending" || r.status === "approved")
+        );
+        if (existing) {
+          return {
+            data: [{ request_id: existing.id, outcome: existing.status === "approved" ? "ALREADY_APPROVED" : "ALREADY_PENDING", expires_at: existing.expires_at }],
+            error: null,
+          };
+        }
+        const id = crypto.randomUUID();
+        const exp = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        mockEnv.enrollmentRequests.unshift({
+          id,
+          instructor_id: instId,
+          student_id: stid,
+          session_id: sid,
+          course_id: COURSE_A,
+          status: "pending",
+          bound_challenge_id: null,
+          expires_at: exp,
+          consumed_at: null,
+          created_at: new Date().toISOString(),
+        });
+        return { data: [{ request_id: id, outcome: "CREATED", expires_at: exp }], error: null };
+      }
+
+      if (fn === "get_or_create_webauthn_challenge_atomic") {
+        const stuId = String(args.p_student_id);
+        const sessId = String(args.p_session_id);
+        const flow = String(args.p_flow) as "registration" | "authentication";
+        const hasCred = mockEnv.credentials.some(
+          (c) => c.student_id === stuId && c.revoked_at === null
+        );
+        if (flow === "registration" && hasCred) {
+          return { data: null, error: { message: "CREDENTIAL_ALREADY_BOUND" } };
+        }
+        if (flow === "authentication" && !hasCred) {
+          return { data: null, error: { message: "CREDENTIAL_NOT_FOUND" } };
+        }
+        let enrollmentReqId: string | null = null;
+        if (flow === "registration") {
+          const req = mockEnv.enrollmentRequests.find(
+            (r) => r.session_id === sessId && r.student_id === stuId && r.status === "approved" && !r.consumed_at
+          );
+          if (!req) return { data: null, error: { message: "ENROLLMENT_APPROVAL_REQUIRED" } };
+          if (req.expires_at && new Date(req.expires_at).getTime() <= Date.now()) {
+            req.status = "expired";
+            return { data: null, error: { message: "ENROLLMENT_APPROVAL_EXPIRED" } };
+          }
+          enrollmentReqId = req.id;
+        }
+        const id = crypto.randomUUID();
+        const ch = String(args.p_challenge);
+        const exp = String(args.p_expires_at);
+        mockEnv.webauthnChallenges.set(id, {
+          id,
+          session_id: sessId,
+          student_id: stuId,
+          instructor_id: String(args.p_instructor_id),
+          flow,
+          challenge: ch,
+          expires_at: exp,
+          used_at: null,
+        });
+        if (enrollmentReqId) {
+          const req = mockEnv.enrollmentRequests.find((r) => r.id === enrollmentReqId)!;
+          req.bound_challenge_id = id;
+        }
+        return {
+          data: [
+            {
+              challenge_id: id,
+              challenge: ch,
+              expires_at: exp,
+              reused: false,
+              enrollment_request_id: enrollmentReqId,
+            },
+          ],
+          error: null,
+        };
       }
 
       if (fn === "create_webauthn_challenge_atomic") {
@@ -347,8 +520,29 @@ vi.mock("@/lib/supabase/admin", () => ({
         ) {
           return { data: [], error: null };
         }
+        const boundReq =
+          ch.flow === "registration"
+            ? mockEnv.enrollmentRequests.find((r) => r.bound_challenge_id === ch.id) ?? null
+            : null;
+        if (
+          boundReq &&
+          (boundReq.status !== "approved" ||
+            boundReq.consumed_at !== null ||
+            (boundReq.expires_at && new Date(boundReq.expires_at).getTime() <= Date.now()))
+        ) {
+          return { data: [], error: null };
+        }
         ch.used_at = new Date().toISOString();
-        return { data: [{ challenge: ch.challenge, expires_at: ch.expires_at }], error: null };
+        return {
+          data: [
+            {
+              challenge: ch.challenge,
+              expires_at: ch.expires_at,
+              enrollment_request_id: boundReq?.id ?? null,
+            },
+          ],
+          error: null,
+        };
       }
 
       if (fn === "register_student_webauthn_credential_atomic") {
@@ -365,6 +559,17 @@ vi.mock("@/lib/supabase/admin", () => ({
         if (mockEnv.credentials.some((c) => c.credential_id === credId && c.revoked_at === null)) {
           return { data: null, error: { message: "CREDENTIAL_ID_CONFLICT" } };
         }
+        const req = mockEnv.enrollmentRequests.find((r) => r.id === args.p_enrollment_request_id);
+        if (
+          !req ||
+          req.status !== "approved" ||
+          req.consumed_at !== null ||
+          req.bound_challenge_id !== args.p_webauthn_challenge_id
+        ) {
+          return { data: null, error: { message: "ENROLLMENT_APPROVAL_REQUIRED" } };
+        }
+        req.status = "consumed";
+        req.consumed_at = new Date().toISOString();
         const rowId = crypto.randomUUID();
         mockEnv.credentials.push({
           id: rowId,
@@ -406,6 +611,34 @@ vi.mock("@/lib/supabase/admin", () => ({
         cred.sign_count = Math.max(cred.sign_count, newCount);
         mockEnv.sessionUses.set(`${sessionId}:${credId}`, studentId);
         return { data: "VERIFIED", error: null };
+      }
+
+      if (fn === "get_or_create_attendance_challenge_atomic") {
+        const id = crypto.randomUUID();
+        mockEnv.otpChallenges.set(id, {
+          id,
+          session_id: String(args.p_session_id),
+          student_id: String(args.p_student_id),
+          instructor_id: String(args.p_instructor_id),
+          time_step: Number(args.p_time_step),
+          qr_step: Number(args.p_qr_step),
+          qr_token_hash: String(args.p_qr_token_hash),
+          expires_at: String(args.p_expires_at),
+          used_at: null,
+          finalized_at: null,
+        });
+        return {
+          data: [
+            {
+              challenge_id: id,
+              time_step: Number(args.p_time_step),
+              expires_at: String(args.p_expires_at),
+              reused: false,
+              conflict: false,
+            },
+          ],
+          error: null,
+        };
       }
 
       if (fn === "create_attendance_challenge_atomic") {
@@ -512,6 +745,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         if (table === "attendance") return apply(mockEnv.attendance);
         if (table === "attendance_challenges") return apply(Array.from(mockEnv.otpChallenges.values()));
         if (table === "student_webauthn_credentials") return apply(mockEnv.credentials);
+        if (table === "webauthn_enrollment_requests") return apply(mockEnv.enrollmentRequests);
         return [];
       };
 
@@ -531,6 +765,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           return builder;
         },
         maybeSingle: async () => ({ data: getRows()[0] ?? null, error: null }),
+        then: (resolve: (val: unknown) => void) => resolve({ data: getRows(), error: null }),
       };
       return builder;
     },
@@ -540,8 +775,19 @@ vi.mock("@/lib/supabase/admin", () => ({
 import {
   getSessionOptions,
   registerStudentWebAuthnAction,
+  requestFirstEnrollmentApprovalAction,
   submitAttendance,
 } from "@/app/actions/attendance";
+
+function approveEnrollmentInMock(sessionId: string, studentId: string) {
+  const req = mockEnv.enrollmentRequests.find(
+    (r) => r.session_id === sessionId && r.student_id === studentId && r.status === "pending"
+  );
+  if (req) {
+    req.status = "approved";
+    req.expires_at = new Date(Date.now() + 180_000).toISOString();
+  }
+}
 
 describe("Phase 1 WebAuthn Device Credential Verification", () => {
   beforeEach(() => {
@@ -558,6 +804,8 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
     mockEnv.credentials = [];
     mockEnv.sessionUses.clear();
     mockEnv.attempts.clear();
+    mockEnv.sessionAuthorizations.clear();
+    mockEnv.enrollmentRequests = [];
 
     mockEnv.instructors.set(INSTRUCTOR_A, { id: INSTRUCTOR_A, account_status: "active" });
     mockEnv.sessions.set(SESSION_A, {
@@ -656,7 +904,16 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
   it("registers credential, enforces assertion + single-use replay protection + blocks downgrade", async () => {
     const qrToken = generateQrToken(mockEnv.sessionSecret, SESSION_A);
 
-    // 1. First visit prompts WebAuthn registration
+    // 1. First visit without instructor approval requires first-enrollment authorization
+    const gatedRes = await getSessionOptions(SESSION_A, "STU001", qrToken, {
+      webAuthnSupported: true,
+    });
+    expect(gatedRes.requiresFirstEnrollmentApproval).toBe(true);
+
+    const reqRes = await requestFirstEnrollmentApprovalAction(SESSION_A, "STU001", qrToken);
+    expect("success" in reqRes && reqRes.success).toBe(true);
+    approveEnrollmentInMock(SESSION_A, STUDENT_1);
+
     const initRes = await getSessionOptions(SESSION_A, "STU001", qrToken, {
       webAuthnSupported: true,
     });
@@ -737,7 +994,9 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
   it("prevents reusing a credential for a different student identity within the same session", async () => {
     const qrToken = generateQrToken(mockEnv.sessionSecret, SESSION_A);
 
-    // Register STU001 with cred_1
+    // Register STU001 with cred_1 (after instructor approval)
+    await requestFirstEnrollmentApprovalAction(SESSION_A, "STU001", qrToken);
+    approveEnrollmentInMock(SESSION_A, STUDENT_1);
     const init1 = await getSessionOptions(SESSION_A, "STU001", qrToken, {
       webAuthnSupported: true,
     });
@@ -753,8 +1012,10 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
       reg1.payload
     );
 
-    // Attacker tries to register the exact same credential_id for STU002
+    // Attacker tries to register the exact same credential_id for STU002 (even after approval)
     mockEnv.deviceToken = "device-2";
+    await requestFirstEnrollmentApprovalAction(SESSION_A, "STU002", qrToken);
+    approveEnrollmentInMock(SESSION_A, STUDENT_2);
     const init2 = await getSessionOptions(SESSION_A, "STU002", qrToken, {
       webAuthnSupported: true,
     });
@@ -772,12 +1033,19 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
     );
     expect("error" in stealAttempt && stealAttempt.error).toContain("طالب آخر");
 
-    // Suppose STU002 registers their own cred_2, attacker tries signing STU002 challenge with STU001's cred_1
+    // Suppose STU002 requests & receives a fresh approval and registers their own cred_2,
+    // attacker tries signing STU002 challenge with STU001's cred_1
     const reg2 = createSyntheticRegistration({
       challenge: init2.webauthnRegistrationOptions!.challenge,
       signCount: 1,
     });
-    // Need a fresh registration challenge after failed attempt consumed the previous one
+    const stu2Req = mockEnv.enrollmentRequests.find(
+      (r) => r.session_id === SESSION_A && r.student_id === STUDENT_2
+    )!;
+    stu2Req.status = "pending";
+    stu2Req.bound_challenge_id = null;
+    stu2Req.consumed_at = null;
+    approveEnrollmentInMock(SESSION_A, STUDENT_2);
     const init2Retry = await getSessionOptions(SESSION_A, "STU002", qrToken, {
       webAuthnSupported: true,
     });

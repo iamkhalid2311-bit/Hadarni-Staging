@@ -20,7 +20,10 @@ export default async function InstructorSecurityPage({
   const sp = await searchParams;
   const rawTab = sp?.tab;
   const initialTab =
-    rawTab === "recovery" || rawTab === "trust" || rawTab === "report"
+    rawTab === "recovery" ||
+    rawTab === "enrollment" ||
+    rawTab === "trust" ||
+    rawTab === "report"
       ? rawTab
       : "alerts";
   const initialSessionId = sp?.sessionId && isValidUuid(sp.sessionId) ? sp.sessionId : "";

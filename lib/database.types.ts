@@ -132,7 +132,29 @@ export type SecurityEventType =
   | "RATE_LIMIT_TRIGGERED"
   | "SUSPICIOUS_ATTENDANCE_ACTIVITY"
   | "ATTESTATION_UNAVAILABLE"
-  | "ATTESTATION_VALIDATION_FAILED";
+  | "ATTESTATION_VALIDATION_FAILED"
+  | "QR_ADMISSION_GRANTED"
+  | "QR_ADMISSION_DENIED"
+  | "CONTINUATION_ISSUED"
+  | "CONTINUATION_DENIED"
+  | "CONTINUATION_REVOKED"
+  | "CHALLENGE_CREATED"
+  | "CHALLENGE_CONSUMED"
+  | "CHALLENGE_EXPIRED"
+  | "CHALLENGE_CONFLICT"
+  | "ENROLLMENT_REQUESTED"
+  | "ENROLLMENT_APPROVED"
+  | "ENROLLMENT_REJECTED"
+  | "ENROLLMENT_EXPIRED"
+  | "ENROLLMENT_DENIED";
+
+export type EnrollmentRequestStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "expired"
+  | "consumed"
+  | "revoked";
 
 export type RecoveryCategory =
   | "browser_data_cleared"
