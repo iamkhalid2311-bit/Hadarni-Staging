@@ -17,7 +17,7 @@ import {
   Download,
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import { sanitizeSpreadsheetCell } from "@/lib/utils";
+import { buildAttendanceQrUrl, sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
   closeSessionAction,
   getSessionAttendeesAction,
@@ -450,7 +450,7 @@ export default function InstructorSessionsPage() {
 
   // ── Full-Viewport QR Presentation Mode (F-03) ──
   if (presentingSession) {
-    const qrValue = `${typeof window !== "undefined" ? window.location.origin : ""}/attend/${presentingSession.id}${qrToken ? `?qt=${encodeURIComponent(qrToken)}` : ""}`;
+    const qrValue = buildAttendanceQrUrl(presentingSession.id, qrToken);
 
     return (
       <div

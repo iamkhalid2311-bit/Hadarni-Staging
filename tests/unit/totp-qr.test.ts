@@ -3,7 +3,8 @@
  * Status: NOT RUN in sandbox (Node/npm/vitest absent locally).
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { buildAttendanceQrUrl } from "@/lib/utils";
 import {
   generateDeterministicOptions,
   generateQrToken,
@@ -90,5 +91,31 @@ describe("TOTP & Rotating QR Specification", () => {
     expect(verifyQrToken(secret1, sessionA, `${token.split(".")[0]}.0000000000000000`, t0)).toBe(false);
     expect(verifyQrToken(secret1, sessionA, "invalid-token", t0)).toBe(false);
     expect(parseQrTokenStep("bad.token")).toBeNull();
+  });
+
+  it("builds public QR attendance URLs preferring NEXT_PUBLIC_APP_URL over ephemeral window origins", () => {
+    const sessionId = "30000000-0000-4000-8000-000000000001";
+    const token = "123456.abcdef0123456789";
+
+    vi.stubEnv(
+      "NEXT_PUBLIC_APP_URL",
+      "https://hadarni-staging-git-feat-ph-22a923-iamkhalid2311-4510s-projects.vercel.app/"
+    );
+    expect(
+      buildAttendanceQrUrl(
+        sessionId,
+        token,
+        "https://hadarni-staging-ew3r7546s-iamkhalid2311-4510s-projects.vercel.app"
+      )
+    ).toBe(
+      `https://hadarni-staging-git-feat-ph-22a923-iamkhalid2311-4510s-projects.vercel.app/attend/${sessionId}?qt=${encodeURIComponent(token)}`
+    );
+
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    expect(buildAttendanceQrUrl(sessionId, token, "https://hadarni-staging.vercel.app")).toBe(
+      `https://hadarni-staging.vercel.app/attend/${sessionId}?qt=${encodeURIComponent(token)}`
+    );
+
+    vi.unstubAllEnvs();
   });
 });
