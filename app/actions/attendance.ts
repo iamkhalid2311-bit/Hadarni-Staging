@@ -56,6 +56,21 @@ const EXTENDED_COOLDOWN_SECONDS = 120;
 const ATTEMPT_DECAY_SECONDS = 600;
 const WEBAUTHN_CHALLENGE_TTL_MS = 120 * 1000;
 const WEBAUTHN_REGISTRATION_CHALLENGE_TTL_MS = 180 * 1000;
+const ALREADY_RECORDED_MESSAGE = "تم تسجيل حضورك مسبقًا لهذه الجلسة.";
+
+async function hasExistingAttendanceRecord(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  sessionId: string,
+  studentId: string
+): Promise<boolean> {
+  const { data } = await admin
+    .from("attendance")
+    .select("id")
+    .eq("session_id", sessionId)
+    .eq("student_id", studentId)
+    .maybeSingle();
+  return Boolean(data?.id);
+}
 
 export interface AttendanceTimingMetadata extends ServerTimingMetadata {
   challengeTimeStep?: number;
@@ -697,7 +712,11 @@ export async function getSessionOptions(
   }
 
   if (existingAttendance) {
-    return { alreadyAttended: true };
+    return {
+      status: "ALREADY_RECORDED" as const,
+      alreadyAttended: true,
+      message: ALREADY_RECORDED_MESSAGE,
+    };
   }
 
   // Verify initial live QR admission OR valid server-backed continuation authorization
@@ -714,7 +733,11 @@ export async function getSessionOptions(
 
   if (!admission.ok) {
     if (admission.alreadyAttended) {
-      return { alreadyAttended: true };
+      return {
+        status: "ALREADY_RECORDED" as const,
+        alreadyAttended: true,
+        message: ALREADY_RECORDED_MESSAGE,
+      };
     }
     return {
       requiresQrRescan: admission.requiresQrRescan,
@@ -990,7 +1013,11 @@ export async function getSessionOptions(
     }
     const errMsg = challengeError?.message ?? "";
     if (errMsg.includes("ALREADY_ATTENDED")) {
-      return { alreadyAttended: true };
+      return {
+        status: "ALREADY_RECORDED" as const,
+        alreadyAttended: true,
+        message: ALREADY_RECORDED_MESSAGE,
+      };
     }
     if (errMsg.includes("INSTRUCTOR_SUSPENDED") || errMsg.includes("SESSION_CLOSED")) {
       return { error: "الجلسة غير متاحة أو تم إغلاقها." };
@@ -1086,6 +1113,8 @@ export async function checkFirstEnrollmentStatusAction(
   | {
       ok: false;
       error: string;
+      alreadyAttended?: boolean;
+      status?: "ALREADY_RECORDED";
       requiresQrRescan?: boolean;
       cooldownUntilMs?: number;
     }
@@ -1163,6 +1192,15 @@ export async function checkFirstEnrollmentStatusAction(
     return { ok: false, error: "طلبات فحص كثيرة جداً. يرجى الانتظار بضع ثوانٍ ثم المتابعة." };
   }
 
+  if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+    return {
+      ok: false,
+      alreadyAttended: true,
+      status: "ALREADY_RECORDED",
+      error: ALREADY_RECORDED_MESSAGE,
+    };
+  }
+
   const admission = await resolveStudentAdmissionOrContinuation({
     admin,
     sessionId,
@@ -1175,6 +1213,14 @@ export async function checkFirstEnrollmentStatusAction(
   });
 
   if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return {
+        ok: false,
+        alreadyAttended: true,
+        status: "ALREADY_RECORDED",
+        error: ALREADY_RECORDED_MESSAGE,
+      };
+    }
     return {
       ok: false,
       requiresQrRescan: admission.requiresQrRescan,
@@ -1274,7 +1320,13 @@ export async function requestFirstEnrollmentApprovalAction(
       expiresAtMs: number | null;
       message: string;
     }
-  | { error: string; requiresQrRescan?: boolean; requiresRecoveryAuthorization?: boolean }
+  | {
+      error: string;
+      alreadyAttended?: boolean;
+      status?: "ALREADY_RECORDED";
+      requiresQrRescan?: boolean;
+      requiresRecoveryAuthorization?: boolean;
+    }
 > {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
@@ -1360,6 +1412,14 @@ export async function requestFirstEnrollmentApprovalAction(
     return { error: "تم إرسال عدة طلبات متتالية. يرجى انتظار موافقة المحاضر." };
   }
 
+  if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+    return {
+      alreadyAttended: true,
+      status: "ALREADY_RECORDED",
+      error: ALREADY_RECORDED_MESSAGE,
+    };
+  }
+
   const admission = await resolveStudentAdmissionOrContinuation({
     admin,
     sessionId,
@@ -1372,6 +1432,13 @@ export async function requestFirstEnrollmentApprovalAction(
   });
 
   if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return {
+        alreadyAttended: true,
+        status: "ALREADY_RECORDED",
+        error: ALREADY_RECORDED_MESSAGE,
+      };
+    }
     return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
   }
 
@@ -1454,7 +1521,16 @@ export async function registerStudentWebAuthnAction(
   rawQrToken: string | null | undefined,
   webauthnChallengeId: string,
   registrationResponse: WebAuthnRegistrationResponsePayload
-): Promise<{ success: true } | { error: string; cooldownUntilMs?: number; requiresQrRescan?: boolean }> {
+): Promise<
+  | { success: true }
+  | {
+      error: string;
+      cooldownUntilMs?: number;
+      requiresQrRescan?: boolean;
+      alreadyAttended?: boolean;
+      status?: "ALREADY_RECORDED";
+    }
+> {
   if (!isValidUuid(sessionId) || !isValidUuid(webauthnChallengeId)) {
     return { error: "بيانات تسجيل الجهاز غير صالحة." };
   }
@@ -1552,6 +1628,14 @@ export async function registerStudentWebAuthnAction(
     return { error: "محاولات كثيرة جداً. يرجى الانتظار دقيقة." };
   }
 
+  if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+    return {
+      alreadyAttended: true,
+      status: "ALREADY_RECORDED",
+      error: ALREADY_RECORDED_MESSAGE,
+    };
+  }
+
   const admission = await resolveStudentAdmissionOrContinuation({
     admin,
     sessionId,
@@ -1564,6 +1648,13 @@ export async function registerStudentWebAuthnAction(
   });
 
   if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return {
+        alreadyAttended: true,
+        status: "ALREADY_RECORDED",
+        error: ALREADY_RECORDED_MESSAGE,
+      };
+    }
     return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
   }
 
@@ -2060,8 +2151,9 @@ export async function submitAttendance(
   if (existingAttendance) {
     return {
       success: false,
+      status: "ALREADY_RECORDED" as const,
       alreadyAttended: true,
-      error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+      error: ALREADY_RECORDED_MESSAGE,
     };
   }
 
@@ -2080,8 +2172,9 @@ export async function submitAttendance(
     if (admission.alreadyAttended) {
       return {
         success: false,
+        status: "ALREADY_RECORDED" as const,
         alreadyAttended: true,
-        error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+        error: ALREADY_RECORDED_MESSAGE,
       };
     }
     return {
@@ -2154,6 +2247,22 @@ export async function submitAttendance(
     const consumedAuth = Array.isArray(consumedAuthRows) ? consumedAuthRows[0] : consumedAuthRows;
     if (consumeAuthErr || !consumedAuth?.challenge) {
       await clearInFlight();
+      if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+        await Promise.all([
+          admin.rpc("revoke_student_session_authorization_atomic", {
+            p_session_id: sessionId,
+            p_student_id: student.id,
+            p_reason: "already_attended",
+          }),
+          clearContinuationCookie(sessionId, student.id),
+        ]);
+        return {
+          success: false,
+          status: "ALREADY_RECORDED" as const,
+          alreadyAttended: true,
+          error: ALREADY_RECORDED_MESSAGE,
+        };
+      }
       await recordSecurityEventWithIntelligence({
         admin,
         instructorId: session.instructor_id,
@@ -2386,6 +2495,22 @@ export async function submitAttendance(
         admission.qrStep - Number(consumed.qr_step) > 1);
 
   if (consumeError || !consumed || qrMismatch) {
+    if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+      await Promise.all([
+        admin.rpc("revoke_student_session_authorization_atomic", {
+          p_session_id: sessionId,
+          p_student_id: student.id,
+          p_reason: "already_attended",
+        }),
+        clearContinuationCookie(sessionId, student.id),
+      ]);
+      return {
+        success: false,
+        status: "ALREADY_RECORDED" as const,
+        alreadyAttended: true,
+        error: ALREADY_RECORDED_MESSAGE,
+      };
+    }
     await recordSecurityEventWithIntelligence({
       admin,
       instructorId: session.instructor_id,
@@ -2510,7 +2635,7 @@ export async function submitAttendance(
           context: { admissionMode: admission.mode },
         }),
       ]);
-      return { success: true };
+      return { success: true, status: "RECORDED" as const };
     case "ALREADY_ATTENDED":
       await Promise.all([
         admin.rpc("revoke_student_session_authorization_atomic", {
@@ -2522,8 +2647,9 @@ export async function submitAttendance(
       ]);
       return {
         success: false,
+        status: "ALREADY_RECORDED" as const,
         alreadyAttended: true,
-        error: "لقد قمت بتسجيل الحضور مسبقاً لهذه الجلسة.",
+        error: ALREADY_RECORDED_MESSAGE,
       };
     case "DEVICE_MISMATCH":
       return {
@@ -2560,7 +2686,15 @@ export async function requestStudentRecoveryAction(
   rawQrToken: string | null | undefined,
   rawCategory: string,
   rawReason: string
-): Promise<{ success: true; requestId: string; message: string } | { error: string; requiresQrRescan?: boolean }> {
+): Promise<
+  | { success: true; requestId: string; message: string }
+  | {
+      error: string;
+      requiresQrRescan?: boolean;
+      alreadyAttended?: boolean;
+      status?: "ALREADY_RECORDED";
+    }
+> {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
   }
@@ -2640,6 +2774,14 @@ export async function requestStudentRecoveryAction(
     return { error: "حساب الطالب غير نشط. يرجى مراجعة المحاضر." };
   }
 
+  if (await hasExistingAttendanceRecord(admin, sessionId, student.id)) {
+    return {
+      alreadyAttended: true,
+      status: "ALREADY_RECORDED",
+      error: ALREADY_RECORDED_MESSAGE,
+    };
+  }
+
   const admission = await resolveStudentAdmissionOrContinuation({
     admin,
     sessionId,
@@ -2652,6 +2794,13 @@ export async function requestStudentRecoveryAction(
   });
 
   if (!admission.ok) {
+    if (admission.alreadyAttended) {
+      return {
+        alreadyAttended: true,
+        status: "ALREADY_RECORDED",
+        error: ALREADY_RECORDED_MESSAGE,
+      };
+    }
     return { requiresQrRescan: admission.requiresQrRescan, error: admission.error };
   }
 

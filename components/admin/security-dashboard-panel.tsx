@@ -30,6 +30,12 @@ import {
   type StudentTrustHistoryDetail,
   type StudentTrustOverviewItem,
 } from "@/app/admin/security/actions";
+import {
+  ModalDialog,
+  MODAL_CANCEL_BUTTON_CLASS,
+  MODAL_INPUT_CLASS,
+  MODAL_MUTED_TEXT_CLASS,
+} from "@/components/ui/modal-dialog";
 import type { SecurityEventType, SecurityRiskLevel } from "@/lib/database.types";
 
 interface InitialDashboardData {
@@ -1258,118 +1264,108 @@ export function SecurityDashboardPanel({
 
       {/* Event Details & Review Modal */}
       {selectedEvent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        <ModalDialog
+          maxWidthClass="max-w-lg"
+          className="space-y-4 max-h-[90vh] overflow-y-auto"
         >
-          <div className="glass-panel w-full max-w-lg rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold">تفاصيل التنبيه الأمني</h3>
-              <button
-                type="button"
-                onClick={() => setSelectedEvent(null)}
-                aria-label="إغلاق"
-                className="rounded-lg p-1.5 hover:bg-black/10 dark:hover:bg-white/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-extrabold">تفاصيل التنبيه الأمني</h3>
+            <button
+              type="button"
+              onClick={() => setSelectedEvent(null)}
+              aria-label="إغلاق"
+              className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-200 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center gap-2">
-                {riskBadge(selectedEvent.risk_level)}
-                <span className="font-extrabold">
-                  {EVENT_TYPE_LABELS[selectedEvent.event_type] ?? selectedEvent.event_type}
-                </span>
-              </div>
-              <p className="text-sm font-semibold">{selectedEvent.summary}</p>
-              {selectedEvent.recommended_action && (
-                <div className="rounded-xl bg-blue-500/10 border border-blue-500/20 p-3">
-                  <strong>الإجراء الموصى به:</strong> {selectedEvent.recommended_action}
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2 pt-2 opacity-80">
-                <div>الطالب: {selectedEvent.student_name ?? "—"}</div>
-                <div>الكود: {selectedEvent.student_code ?? "—"}</div>
-                <div>المادة: {selectedEvent.course_title ?? "—"}</div>
-                <div>مرجع المفتاح: {selectedEvent.credential_ref ?? "—"}</div>
-              </div>
-              <pre
-                dir="ltr"
-                className="rounded-xl bg-black/5 dark:bg-white/5 p-3 text-[11px] overflow-x-auto"
-              >
-                {JSON.stringify(selectedEvent.context, null, 2)}
-              </pre>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center gap-2">
+              {riskBadge(selectedEvent.risk_level)}
+              <span className="font-extrabold">
+                {EVENT_TYPE_LABELS[selectedEvent.event_type] ?? selectedEvent.event_type}
+              </span>
             </div>
-
-            {selectedEvent.reviewed ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="inline h-4 w-4 ml-1" />
-                تمت مراجعة هذا السجل في{" "}
-                {selectedEvent.reviewed_at
-                  ? new Date(selectedEvent.reviewed_at).toLocaleString("ar-EG")
-                  : "—"}
-                {selectedEvent.review_note ? ` — ملاحظة: ${selectedEvent.review_note}` : ""}
+            <p className="text-sm font-semibold">{selectedEvent.summary}</p>
+            {selectedEvent.recommended_action && (
+              <div className="rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 p-3 text-slate-900 dark:text-slate-100">
+                <strong>الإجراء الموصى به:</strong> {selectedEvent.recommended_action}
               </div>
-            ) : (
-              <div className="space-y-3 border-t border-black/10 dark:border-white/10 pt-3">
-                <label htmlFor="review-note-input" className="block text-xs font-bold">
-                  ملاحظة المراجعة (تُسجّل دون تعديل الحدث الأصلي)
-                </label>
-                <textarea
-                  id="review-note-input"
-                  rows={2}
-                  maxLength={500}
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  placeholder="مثال: تم التحقق من الطالب أثناء المحاضرة..."
-                  className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs"
-                />
-                <div className="flex flex-wrap justify-end gap-2">
+            )}
+            <div className={`grid grid-cols-2 gap-2 pt-2 ${MODAL_MUTED_TEXT_CLASS}`}>
+              <div>الطالب: {selectedEvent.student_name ?? "—"}</div>
+              <div>الكود: {selectedEvent.student_code ?? "—"}</div>
+              <div>المادة: {selectedEvent.course_title ?? "—"}</div>
+              <div>مرجع المفتاح: {selectedEvent.credential_ref ?? "—"}</div>
+            </div>
+            <pre
+              dir="ltr"
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 p-3 text-[11px] overflow-x-auto"
+            >
+              {JSON.stringify(selectedEvent.context, null, 2)}
+            </pre>
+          </div>
+
+          {selectedEvent.reviewed ? (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/50 p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 className="inline h-4 w-4 ml-1" />
+              تمت مراجعة هذا السجل في{" "}
+              {selectedEvent.reviewed_at
+                ? new Date(selectedEvent.reviewed_at).toLocaleString("ar-EG")
+                : "—"}
+              {selectedEvent.review_note ? ` — ملاحظة: ${selectedEvent.review_note}` : ""}
+            </div>
+          ) : (
+            <div className="space-y-3 border-t border-slate-200 dark:border-slate-700 pt-3">
+              <label htmlFor="review-note-input" className="block text-xs font-bold">
+                ملاحظة المراجعة (تُسجّل دون تعديل الحدث الأصلي)
+              </label>
+              <textarea
+                id="review-note-input"
+                rows={2}
+                maxLength={500}
+                value={reviewNote}
+                onChange={(e) => setReviewNote(e.target.value)}
+                placeholder="مثال: تم التحقق من الطالب أثناء المحاضرة..."
+                className={`${MODAL_INPUT_CLASS} text-xs p-2.5`}
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={reviewBusy}
+                  onClick={() => handleMarkReviewed(selectedEvent.id, false)}
+                  className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                >
+                  تسجيل مراجعة هذا السجل
+                </button>
+                {selectedEvent.dedupe_key && (
                   <button
                     type="button"
                     disabled={reviewBusy}
-                    onClick={() => handleMarkReviewed(selectedEvent.id, false)}
-                    className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
+                    onClick={() => handleMarkReviewed(selectedEvent.id, true)}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50"
                   >
-                    تسجيل مراجعة هذا السجل
+                    مراجعة المجموعة المتكررة
                   </button>
-                  {selectedEvent.dedupe_key && (
-                    <button
-                      type="button"
-                      disabled={reviewBusy}
-                      onClick={() => handleMarkReviewed(selectedEvent.id, true)}
-                      className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50"
-                    >
-                      مراجعة المجموعة المتكررة
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
+        </ModalDialog>
       )}
 
       {/* Recovery Decision Modal */}
       {decisionTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleDecideRecovery}
-            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
-          >
+        <ModalDialog className="space-y-4">
+          <form onSubmit={handleDecideRecovery} className="space-y-4">
             <h3 className="text-lg font-extrabold flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
               {decisionTarget.decision === "approved"
                 ? `اعتماد استعادة "${decisionTarget.request.student_name}"`
                 : `رفض طلب "${decisionTarget.request.student_name}"`}
             </h3>
-            <p className="text-xs opacity-80 leading-relaxed">
+            <p className={`text-xs leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
               {decisionTarget.decision === "approved"
                 ? "بعد التحقق من هوية الطالب بشكل مستقل، ستؤدي الموافقة إلى إلغاء مفتاحه القديم ذرياً والسماح له بربط مفتاح جديد في الجلسة القادمة."
                 : "سيتم رفض الطلب مع بقاء المفتاح الحالي سارياً وتسجيل القرار في سجل الأمان."}
@@ -1387,7 +1383,7 @@ export function SecurityDashboardPanel({
                 value={verificationNote}
                 onChange={(e) => setVerificationNote(e.target.value)}
                 placeholder="مثال: تم التحقق من البطاقة الجامعية للطالب حضورياً..."
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs"
+                className={`${MODAL_INPUT_CLASS} text-xs p-2.5`}
               />
             </div>
             <div className="flex justify-end gap-2">
@@ -1395,143 +1391,140 @@ export function SecurityDashboardPanel({
                 type="button"
                 disabled={decisionBusy}
                 onClick={() => setDecisionTarget(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-xs font-bold"
+                className={`${MODAL_CANCEL_BUTTON_CLASS} text-xs`}
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={decisionBusy}
-                className={`rounded-xl text-white px-4 py-2 text-xs font-bold disabled:opacity-50 ${
+                className={`rounded-xl text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
                   decisionTarget.decision === "approved"
-                    ? "bg-emerald-600 hover:bg-emerald-700"
-                    : "bg-red-600 hover:bg-red-700"
+                    ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
+                    : "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
                 }`}
               >
                 {decisionBusy ? "جاري التنفيذ..." : "تأكيد القرار"}
               </button>
             </div>
           </form>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Student Trust History Modal */}
       {trustDetail && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        <ModalDialog
+          maxWidthClass="max-w-2xl"
+          className="space-y-5 max-h-[90vh] overflow-y-auto"
         >
-          <div className="glass-panel w-full max-w-2xl rounded-3xl p-6 space-y-5 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3">
-              <div>
-                <h3 className="text-lg font-extrabold">
-                  سجل ثقة الأجهزة — {trustDetail.student.name}
-                </h3>
-                <p className="text-xs opacity-70 font-mono">
-                  الكود: {trustDetail.student.student_code}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTrustDetail(null)}
-                aria-label="إغلاق"
-                className="rounded-lg p-1.5 hover:bg-black/10 dark:hover:bg-white/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+            <div>
+              <h3 className="text-lg font-extrabold">
+                سجل ثقة الأجهزة — {trustDetail.student.name}
+              </h3>
+              <p className={`text-xs font-mono ${MODAL_MUTED_TEXT_CLASS}`}>
+                الكود: {trustDetail.student.student_code}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setTrustDetail(null)}
+              aria-label="إغلاق"
+              className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-200 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-            <div className="space-y-3">
-              <h4 className="text-sm font-extrabold">المفاتيح المسجلة والسابقة ({trustDetail.credentials.length})</h4>
-              {trustDetail.credentials.length === 0 ? (
-                <p className="text-xs opacity-60">لم يسجل الطالب مفتاح WebAuthn حتى الآن.</p>
-              ) : (
-                trustDetail.credentials.map((cred) => (
-                  <div
-                    key={cred.id}
-                    className={`rounded-2xl border p-3.5 text-xs space-y-1.5 ${
-                      cred.revoked_at
-                        ? "border-slate-500/20 bg-slate-500/5 opacity-80"
-                        : "border-emerald-500/30 bg-emerald-500/5"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-bold">{cred.credential_ref}</span>
-                      <span className="font-extrabold">
-                        {cred.revoked_at ? `ملغى (${cred.revocation_reason ?? "revoked"})` : "نشط"}
-                      </span>
+          <div className="space-y-3">
+            <h4 className="text-sm font-extrabold">المفاتيح المسجلة والسابقة ({trustDetail.credentials.length})</h4>
+            {trustDetail.credentials.length === 0 ? (
+              <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>لم يسجل الطالب مفتاح WebAuthn حتى الآن.</p>
+            ) : (
+              trustDetail.credentials.map((cred) => (
+                <div
+                  key={cred.id}
+                  className={`rounded-2xl border p-3.5 text-xs space-y-1.5 ${
+                    cred.revoked_at
+                      ? "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70"
+                      : "border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-bold">{cred.credential_ref}</span>
+                    <span className="font-extrabold">
+                      {cred.revoked_at ? `ملغى (${cred.revocation_reason ?? "revoked"})` : "نشط"}
+                    </span>
+                  </div>
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-1 ${MODAL_MUTED_TEXT_CLASS}`}>
+                    <div>التسجيل: {new Date(cred.created_at).toLocaleString("ar-EG")}</div>
+                    <div>
+                      آخر نجاح:{" "}
+                      {cred.last_used_at
+                        ? new Date(cred.last_used_at).toLocaleString("ar-EG")
+                        : "—"}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 opacity-85">
-                      <div>التسجيل: {new Date(cred.created_at).toLocaleString("ar-EG")}</div>
-                      <div>
-                        آخر نجاح:{" "}
-                        {cred.last_used_at
-                          ? new Date(cred.last_used_at).toLocaleString("ar-EG")
-                          : "—"}
-                      </div>
-                      <div>
-                        آخر فشل:{" "}
-                        {cred.last_failed_at
-                          ? new Date(cred.last_failed_at).toLocaleString("ar-EG")
-                          : "—"}
-                      </div>
-                      <div>عداد الأمان (SignCount): {cred.sign_count}</div>
-                      <div>
-                        الاعتماد:{" "}
-                        {ATTESTATION_LABELS[cred.attestation_status] ?? cred.attestation_status}
-                      </div>
-                      <div>
-                        المزامنة (BE/BS):{" "}
-                        {cred.backup_eligible === null
-                          ? "غير متاح"
-                          : cred.backup_eligible
-                            ? "قابل للمزامنة السحابية"
-                            : "مرتبط بمصادق غير متزامن"}
-                      </div>
+                    <div>
+                      آخر فشل:{" "}
+                      {cred.last_failed_at
+                        ? new Date(cred.last_failed_at).toLocaleString("ar-EG")
+                        : "—"}
+                    </div>
+                    <div>عداد الأمان (SignCount): {cred.sign_count}</div>
+                    <div>
+                      الاعتماد:{" "}
+                      {ATTESTATION_LABELS[cred.attestation_status] ?? cred.attestation_status}
+                    </div>
+                    <div>
+                      المزامنة (BE/BS):{" "}
+                      {cred.backup_eligible === null
+                        ? "غير متاح"
+                        : cred.backup_eligible
+                          ? "قابل للمزامنة السحابية"
+                          : "مرتبط بمصادق غير متزامن"}
                     </div>
                   </div>
-                ))
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-sm font-extrabold">
-                سجل الجلسات المستخدمة ({trustDetail.sessionUses.length})
-              </h4>
-              {trustDetail.sessionUses.length === 0 ? (
-                <p className="text-xs opacity-60">لا توجد جلسات موثقة بالمفتاح بعد.</p>
-              ) : (
-                <div className="space-y-1 text-xs">
-                  {trustDetail.sessionUses.slice(0, 10).map((u, idx) => (
-                    <div key={`${u.session_id}-${idx}`} className="flex justify-between opacity-85">
-                      <span>
-                        {u.course_title ?? "مادة"} • <span className="font-mono">{u.credential_ref}</span>
-                      </span>
-                      <span>{new Date(u.used_at).toLocaleString("ar-EG")}</span>
-                    </div>
-                  ))}
                 </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-sm font-extrabold">
-                أحدث الأحداث الأمنية المرتبطة ({trustDetail.securityEvents.length})
-              </h4>
-              {trustDetail.securityEvents.slice(0, 10).map((ev) => (
-                <div key={ev.id} className="rounded-xl bg-black/5 dark:bg-white/5 p-2.5 text-xs flex justify-between gap-2">
-                  <span>
-                    {riskBadge(ev.risk_level)} <span className="mr-1 font-semibold">{ev.summary}</span>
-                  </span>
-                  <span className="opacity-65 whitespace-nowrap">
-                    {new Date(ev.created_at).toLocaleDateString("ar-EG")}
-                  </span>
-                </div>
-              ))}
-            </div>
+              ))
+            )}
           </div>
-        </div>
+
+          <div className="space-y-2">
+            <h4 className="text-sm font-extrabold">
+              سجل الجلسات المستخدمة ({trustDetail.sessionUses.length})
+            </h4>
+            {trustDetail.sessionUses.length === 0 ? (
+              <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>لا توجد جلسات موثقة بالمفتاح بعد.</p>
+            ) : (
+              <div className="space-y-1 text-xs">
+                {trustDetail.sessionUses.slice(0, 10).map((u, idx) => (
+                  <div key={`${u.session_id}-${idx}`} className={`flex justify-between ${MODAL_MUTED_TEXT_CLASS}`}>
+                    <span>
+                      {u.course_title ?? "مادة"} • <span className="font-mono">{u.credential_ref}</span>
+                    </span>
+                    <span>{new Date(u.used_at).toLocaleString("ar-EG")}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-sm font-extrabold">
+              أحدث الأحداث الأمنية المرتبطة ({trustDetail.securityEvents.length})
+            </h4>
+            {trustDetail.securityEvents.slice(0, 10).map((ev) => (
+              <div key={ev.id} className="rounded-xl bg-slate-100 dark:bg-slate-800 p-2.5 text-xs flex justify-between gap-2">
+                <span>
+                  {riskBadge(ev.risk_level)} <span className="mr-1 font-semibold">{ev.summary}</span>
+                </span>
+                <span className={`${MODAL_MUTED_TEXT_CLASS} whitespace-nowrap`}>
+                  {new Date(ev.created_at).toLocaleDateString("ar-EG")}
+                </span>
+              </div>
+            ))}
+          </div>
+        </ModalDialog>
       )}
     </div>
   );

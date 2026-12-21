@@ -1145,7 +1145,7 @@ describe("Hadarni Unified QR/TOTP, Challenge Race, Enrollment Governance & Attes
     const postExpireOpts = await getSessionOptions(SESSION_A1, "A001", null, { webAuthnSupported: false, forceRefresh: true });
     const otpNow = generateTOTP(secretA1, getCurrentTimeStep(Date.now()));
     const submitOk = await submitAttendance(SESSION_A1, "A001", otpNow, postExpireOpts.challengeId!, null);
-    expect(submitOk).toEqual({ success: true });
+    expect(submitOk).toEqual({ success: true, status: "RECORDED" });
     expect(reAdmit.options).toHaveLength(4);
   });
 
@@ -1284,7 +1284,7 @@ describe("Hadarni Unified QR/TOTP, Challenge Race, Enrollment Governance & Attes
         signCount: 2,
       }),
     });
-    expect(attendOk).toEqual({ success: true });
+    expect(attendOk).toEqual({ success: true, status: "RECORDED" });
 
     // #27 Expired enrollment approval rejected
     envState.cookieOwner = "browser-2";
@@ -1441,7 +1441,7 @@ describe("Hadarni Unified QR/TOTP, Challenge Race, Enrollment Governance & Attes
         signCount: 2,
       }),
     });
-    expect(attendRes).toEqual({ success: true });
+    expect(attendRes).toEqual({ success: true, status: "RECORDED" });
 
     // 7. Rejected request for Student A2 cannot register
     envState.cookieOwner = "browser-2";
@@ -1458,5 +1458,70 @@ describe("Hadarni Unified QR/TOTP, Challenge Race, Enrollment Governance & Attes
       expect(blockedOpts.requiresFirstEnrollmentApproval).toBe(true);
       expect(blockedOpts.requiresWebAuthnRegistration).toBeUndefined();
     }
+  });
+
+  it("Duplicate Attendance Feedback (#47-#53): returns ALREADY_RECORDED distinctly on repeat/refresh/concurrent submits while scoping strictly to (student, session)", async () => {
+    const t0 = 60_000_000 * 30_000 + 5_000;
+    vi.useFakeTimers();
+    vi.setSystemTime(t0);
+    for (const sid of [SESSION_A1, SESSION_A2, SESSION_B1]) {
+      envState.sessions.get(sid)!.opened_at = new Date(t0).toISOString();
+    }
+
+    const secretA1 = envState.sessions.get(SESSION_A1)!.secret_key;
+    const secretA2 = envState.sessions.get(SESSION_A2)!.secret_key;
+    const qrA1 = generateQrToken(secretA1, SESSION_A1, t0);
+
+    // First valid submission by Student A1 in SESSION_A1 -> RECORDED
+    const opts1 = await getSessionOptions(SESSION_A1, "A001", qrA1, { webAuthnSupported: false });
+    expect(opts1.options).toHaveLength(4);
+    const otp1 = generateTOTP(secretA1, getCurrentTimeStep(t0));
+    const firstSubmit = await submitAttendance(SESSION_A1, "A001", otp1, opts1.challengeId!, null);
+    expect(firstSubmit).toEqual({ success: true, status: "RECORDED" });
+    expect(envState.attendance.filter((a) => a.session_id === SESSION_A1 && a.student_id === STUDENT_A1)).toHaveLength(1);
+
+    // Second submission by same student in same session -> ALREADY_RECORDED & friendly Arabic message
+    const dupSubmit = await submitAttendance(SESSION_A1, "A001", otp1, opts1.challengeId!, null);
+    expect(dupSubmit).toEqual({
+      success: false,
+      status: "ALREADY_RECORDED",
+      alreadyAttended: true,
+      error: "تم تسجيل حضورك مسبقًا لهذه الجلسة.",
+    });
+
+    // Refresh / repeated getSessionOptions -> ALREADY_RECORDED & friendly Arabic message
+    const refreshOpts = await getSessionOptions(SESSION_A1, "A001", qrA1, { webAuthnSupported: false });
+    expect(refreshOpts).toEqual({
+      status: "ALREADY_RECORDED",
+      alreadyAttended: true,
+      message: "تم تسجيل حضورك مسبقًا لهذه الجلسة.",
+    });
+
+    // Same student in a DIFFERENT session (SESSION_A2) -> normal attendance flow (RECORDED)
+    const qrA2 = generateQrToken(secretA2, SESSION_A2, t0);
+    const optsA2 = await getSessionOptions(SESSION_A2, "A001", qrA2, { webAuthnSupported: false });
+    expect(optsA2.options).toHaveLength(4);
+    const otpA2 = generateTOTP(secretA2, getCurrentTimeStep(t0));
+    const otherSessionRes = await submitAttendance(SESSION_A2, "A001", otpA2, optsA2.challengeId!, null);
+    expect(otherSessionRes).toEqual({ success: true, status: "RECORDED" });
+
+    // Different student (A002) in SESSION_A1 -> concurrent double-submit yields 1 RECORDED + 1 ALREADY_RECORDED
+    envState.cookieOwner = "browser-2";
+    const optsStu2 = await getSessionOptions(SESSION_A1, "A002", qrA1, { webAuthnSupported: false });
+    expect(optsStu2.options).toHaveLength(4);
+    const [resOne, resTwo] = await Promise.all([
+      submitAttendance(SESSION_A1, "A002", otp1, optsStu2.challengeId!, null),
+      submitAttendance(SESSION_A1, "A002", otp1, optsStu2.challengeId!, null),
+    ]);
+    const outcomes = [resOne, resTwo];
+    expect(outcomes.filter((r) => r.success)).toHaveLength(1);
+    expect(outcomes.filter((r) => r.status === "ALREADY_RECORDED" && r.error === "تم تسجيل حضورك مسبقًا لهذه الجلسة.")).toHaveLength(1);
+    expect(envState.attendance.filter((a) => a.session_id === SESSION_A1 && a.student_id === STUDENT_A2)).toHaveLength(1);
+
+    // Invalid challenge (for someone who has NOT attended, e.g. B001 or after closing session) preserves distinct errors
+    envState.sessions.get(SESSION_A1)!.is_active = false;
+    const closedOpts = await getSessionOptions(SESSION_A1, "A001", qrA1, { webAuthnSupported: false });
+    expect(closedOpts.alreadyAttended).toBeUndefined();
+    expect(closedOpts.error).toContain("إغلاق هذه الجلسة");
   });
 });

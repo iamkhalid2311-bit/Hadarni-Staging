@@ -13,6 +13,12 @@ import {
 } from "@/app/admin/platform/actions";
 import type { AccountStatus } from "@/lib/database.types";
 import { Button } from "@/components/ui/button";
+import {
+  ModalDialog,
+  MODAL_CANCEL_BUTTON_CLASS,
+  MODAL_INPUT_CLASS,
+  MODAL_MUTED_TEXT_CLASS,
+} from "@/components/ui/modal-dialog";
 
 interface PlatformWorkspaceProps {
   currentAdminUserId: string;
@@ -323,7 +329,7 @@ export function PlatformInstructorsPanel({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as "all" | AccountStatus)}
                 aria-label="تصفية حسب حالة الحساب"
-                className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-3 py-2 text-sm font-semibold"
+                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 px-3 py-2 text-sm font-semibold"
               >
                 <option value="all">جميع الحالات</option>
                 <option value="active">نشط فقط</option>
@@ -736,21 +742,14 @@ export function PlatformInstructorsPanel({
 
       {/* Confirmation Modal */}
       {pendingAction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleConfirmStatusChange}
-            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
-          >
+        <ModalDialog className="space-y-4">
+          <form onSubmit={handleConfirmStatusChange} className="space-y-4">
             <h3 className="text-lg font-extrabold">
               {pendingAction.targetStatus === "suspended"
                 ? `تأكيد تعليق حساب "${pendingAction.instructor.name}"`
                 : `تأكيد إعادة تفعيل "${pendingAction.instructor.name}"`}
             </h3>
-            <p className="text-xs opacity-80 leading-relaxed">
+            <p className={`text-xs leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
               {pendingAction.targetStatus === "suspended"
                 ? "سيتم منع المحاضر من الدخول أو إدارة مواده، كما سيتم إغلاق جميع جلسات الحضور النشطة وإبطال التحديات المفتوحة فوراً."
                 : "سيتمكن المحاضر من تسجيل الدخول وإنشاء جلسات جديدة، ولن تُفتح الجلسات التي أُغلقت أثناء التعليق تلقائياً."}
@@ -769,24 +768,24 @@ export function PlatformInstructorsPanel({
                 value={reasonInput}
                 onChange={(e) => setReasonInput(e.target.value)}
                 placeholder="اكتب السبب الإداري لتوثيقه في سجل المراجعة..."
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+                className={MODAL_INPUT_CLASS}
               />
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
-              <Button
+              <button
                 type="button"
-                variant="outline"
                 disabled={isSaving}
                 onClick={() => setPendingAction(null)}
+                className={MODAL_CANCEL_BUTTON_CLASS}
               >
                 إلغاء
-              </Button>
+              </button>
               <Button
                 type="submit"
                 disabled={isSaving}
                 variant={pendingAction.targetStatus === "suspended" ? "destructive" : "default"}
-                className="font-bold"
+                className="font-bold rounded-xl px-5 py-2 h-auto"
               >
                 {isSaving
                   ? "جاري التنفيذ..."
@@ -796,7 +795,7 @@ export function PlatformInstructorsPanel({
               </Button>
             </div>
           </form>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

@@ -35,6 +35,11 @@ import {
   getInstructorEnrollmentRequestsAction,
   type InstructorEnrollmentRequestItem,
 } from "@/app/admin/security/actions";
+import {
+  ModalDialog,
+  MODAL_CANCEL_BUTTON_CLASS,
+  MODAL_MUTED_TEXT_CLASS,
+} from "@/components/ui/modal-dialog";
 import type { ServerTimingMetadata } from "@/lib/totp";
 
 interface AttendeeItem {
@@ -715,12 +720,12 @@ export default function InstructorSessionsPage() {
         {showLivePanel && (
           <aside
             aria-label="سجل الحضور اللحظي"
-            className="fixed inset-y-0 left-0 z-50 w-full max-w-md border-r border-black/10 dark:border-white/15 bg-background/95 backdrop-blur-xl shadow-2xl flex flex-col"
+            className="fixed inset-y-0 left-0 z-50 w-full max-w-md border-r border-slate-200 dark:border-slate-700 bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-50 shadow-2xl flex flex-col"
           >
-            <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-4">
               <div>
                 <h2 className="text-lg font-extrabold">المحضر اللحظي</h2>
-                <p className="text-xs opacity-70">{attendees.length} طالب مسجل</p>
+                <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>{attendees.length} طالب مسجل</p>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -849,7 +854,7 @@ export default function InstructorSessionsPage() {
                       id="manual-student-select"
                       value={manualStudentId}
                       onChange={(e) => setManualStudentId(e.target.value)}
-                      className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-2.5 text-sm"
                       required
                     >
                       <option value="">-- اختر الطالب المقيد بالمادة --</option>
@@ -873,7 +878,7 @@ export default function InstructorSessionsPage() {
                       minLength={3}
                       maxLength={300}
                       required
-                      className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2.5 text-sm"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-2.5 text-sm"
                     />
                   </div>
                   <button
@@ -936,36 +941,30 @@ export default function InstructorSessionsPage() {
 
         {/* Inline End Session Confirmation Modal */}
         {confirmCloseTarget && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          >
-            <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
-              <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
-              <p className="text-sm opacity-80 leading-relaxed">
-                هل تريد إنهاء جلسة مادة <strong>{confirmCloseTarget.course_title}</strong>؟ سيتوقف استقبال حضور جديد فوراً مع حفظ السجلات المسجلة ({attendees.length} طالب).
-              </p>
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  disabled={closingBusy}
-                  onClick={() => setConfirmCloseTarget(null)}
-                  className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="button"
-                  disabled={closingBusy}
-                  onClick={handleConfirmCloseSession}
-                  className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
-                >
-                  {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
-                </button>
-              </div>
+          <ModalDialog zIndexClass="z-[60]" className="space-y-4">
+            <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
+            <p className={`text-sm leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+              هل تريد إنهاء جلسة مادة <strong className="text-slate-900 dark:text-white">{confirmCloseTarget.course_title}</strong>؟ سيتوقف استقبال حضور جديد فوراً مع حفظ السجلات المسجلة ({attendees.length} طالب).
+            </p>
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={closingBusy}
+                onClick={() => setConfirmCloseTarget(null)}
+                className={MODAL_CANCEL_BUTTON_CLASS}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={closingBusy}
+                onClick={handleConfirmCloseSession}
+                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+              >
+                {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
+              </button>
             </div>
-          </div>
+          </ModalDialog>
         )}
       </div>
     );
@@ -1067,7 +1066,7 @@ export default function InstructorSessionsPage() {
                     setViewingHistorySession(null);
                     setPageBanner(null);
                   }}
-                  className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-semibold"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 text-sm font-semibold"
                 >
                   <option value="">-- اختر المادة لعرض جلساتها --</option>
                   {courses.map((c) => (
@@ -1275,37 +1274,31 @@ export default function InstructorSessionsPage() {
 
       {/* Confirm End Session Modal */}
       {confirmCloseTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
-            <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
-            <p className="text-sm opacity-80 leading-relaxed">
-              هل أنت متأكد من إغلاق جلسة مادة <strong>{confirmCloseTarget.course_title}</strong>؟
-              لا يمكن إعادة فتح الجلسة بعد إغلاقها، وستبقى جميع سجلات الحضور محفوظة.
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={closingBusy}
-                onClick={() => setConfirmCloseTarget(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={closingBusy}
-                onClick={handleConfirmCloseSession}
-                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
-              >
-                {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
-              </button>
-            </div>
+        <ModalDialog className="space-y-4">
+          <h3 className="text-lg font-extrabold">تأكيد إنهاء الجلسة</h3>
+          <p className={`text-sm leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+            هل أنت متأكد من إغلاق جلسة مادة <strong className="text-slate-900 dark:text-white">{confirmCloseTarget.course_title}</strong>؟
+            لا يمكن إعادة فتح الجلسة بعد إغلاقها، وستبقى جميع سجلات الحضور محفوظة.
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={closingBusy}
+              onClick={() => setConfirmCloseTarget(null)}
+              className={MODAL_CANCEL_BUTTON_CLASS}
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={closingBusy}
+              onClick={handleConfirmCloseSession}
+              className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+            >
+              {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

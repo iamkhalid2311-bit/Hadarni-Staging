@@ -117,7 +117,7 @@
   --foreground: var(--machine-fg);
   --card: rgba(248, 250, 252, 0.06);
   --card-foreground: var(--machine-fg);
-  --popover: rgba(15, 23, 42, 0.72);
+  --popover: rgba(15, 23, 42, 0.96);
   --popover-foreground: var(--machine-fg);
   --primary: var(--machine-cobalt);
   --primary-foreground: var(--machine-fg);
@@ -142,6 +142,18 @@
   }
   html {
     @apply font-sans;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+  html.dark select option {
+    background-color: #0f172a;
+    color: #f8fafc;
   }
 }
 

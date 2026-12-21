@@ -15,6 +15,12 @@ import {
   uploadStudentsAction,
   type InstructorStudentItem,
 } from "./actions";
+import {
+  ModalDialog,
+  MODAL_CANCEL_BUTTON_CLASS,
+  MODAL_INPUT_CLASS,
+  MODAL_MUTED_TEXT_CLASS,
+} from "@/components/ui/modal-dialog";
 
 type Course = { id: string; title: string };
 type SortKey = "name" | "student_code" | "academic_year" | "course_title" | "created_at";
@@ -402,7 +408,7 @@ export default function StudentsPage() {
           id="students-course-filter"
           value={filterCourseId}
           onChange={(e) => setFilterCourseId(e.target.value)}
-          className="bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm font-semibold"
+          className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm font-semibold"
         >
           <option value="all">جميع المواد ({courses.length})</option>
           {courses.map((c) => (
@@ -625,15 +631,8 @@ export default function StudentsPage() {
 
       {/* Edit Student Profile Modal */}
       {editingStudent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleSaveProfile}
-            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
-          >
+        <ModalDialog className="space-y-4">
+          <form onSubmit={handleSaveProfile} className="space-y-4">
             <h3 className="text-lg font-extrabold">تعديل بيانات الطالب</h3>
             <div className="space-y-2">
               <label htmlFor="modal-stu-name" className="block text-xs font-bold">
@@ -647,7 +646,7 @@ export default function StudentsPage() {
                 maxLength={120}
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+                className={MODAL_INPUT_CLASS}
               />
             </div>
             <div className="space-y-2">
@@ -662,7 +661,7 @@ export default function StudentsPage() {
                 maxLength={50}
                 value={editCode}
                 onChange={(e) => setEditCode(e.target.value)}
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-mono"
+                className={`${MODAL_INPUT_CLASS} font-mono`}
               />
             </div>
             <div className="space-y-2">
@@ -675,7 +674,7 @@ export default function StudentsPage() {
                 maxLength={50}
                 value={editYear}
                 onChange={(e) => setEditYear(e.target.value)}
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+                className={MODAL_INPUT_CLASS}
               />
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -683,72 +682,70 @@ export default function StudentsPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => setEditingStudent(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+                className={MODAL_CANCEL_BUTTON_CLASS}
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {busy ? "جاري الحفظ..." : "حفظ"}
               </button>
             </div>
           </form>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Confirmation Modal */}
       {confirmModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
-            <h3 className="text-lg font-extrabold">
-              {confirmModal.kind === "reset"
-                ? `إعادة ضبط بصمة "${confirmModal.student.name}"`
-                : confirmModal.kind === "remove_course"
-                  ? `إزالة "${confirmModal.student.name}" من "${confirmModal.student.course_title}"`
-                  : confirmModal.kind === "toggle_global_active"
-                    ? confirmModal.student.is_active
-                      ? `تعطيل ملف "${confirmModal.student.name}" العام`
-                      : `إعادة تفعيل ملف "${confirmModal.student.name}" العام`
-                    : `حذف ملف "${confirmModal.student.name}" نهائياً`}
-            </h3>
-            <p className="text-sm opacity-80 leading-relaxed">
-              {confirmModal.kind === "reset"
-                ? "سيتمكن الطالب من التسجيل من جهاز جديد عند مسح رمز QR القادم."
-                : confirmModal.kind === "remove_course"
-                  ? "سيتم إلغاء قيد الطالب من هذه المادة فقط مع بقاء ملفه وقيده وحالته العامة في بقية المواد. إذا وُجدت له سجلات حضور تاريخية في هذه المادة فسيتم حفظها وأرشفة قيده فيها دون التأثير على أي مادة أخرى."
-                  : confirmModal.kind === "toggle_global_active"
-                    ? confirmModal.student.is_active
-                      ? `تحذير: هذا الإجراء يعطّل حساب الطالب العام عبر جميع موادك الدراسية وليس هذه المادة فقط. إذا كنت تريد إزالته من مادة "${confirmModal.student.course_title}" فقط دون التأثير على باقي المواد، اختر «إزالة من المادة».`
-                      : "سيعيد هذا الإجراء تفعيل الطالب عبر جميع موادك الدراسية المقيد بها."
-                    : "سيتم حذف ملف الطالب إذا لم يكن له أي سجل حضور تاريخي. في حال وجود حضور سابق، سيحفظ النظام السجلات ويرفض الحذف."}
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmModal(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleExecuteConfirm}
-                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
-              >
-                {busy ? "جاري التنفيذ..." : "تأكيد"}
-              </button>
-            </div>
+        <ModalDialog className="space-y-4">
+          <h3 className="text-lg font-extrabold">
+            {confirmModal.kind === "reset"
+              ? `إعادة ضبط بصمة "${confirmModal.student.name}"`
+              : confirmModal.kind === "remove_course"
+                ? `إزالة "${confirmModal.student.name}" من "${confirmModal.student.course_title}"`
+                : confirmModal.kind === "toggle_global_active"
+                  ? confirmModal.student.is_active
+                    ? `تعطيل ملف "${confirmModal.student.name}" العام`
+                    : `إعادة تفعيل ملف "${confirmModal.student.name}" العام`
+                  : `حذف ملف "${confirmModal.student.name}" نهائياً`}
+          </h3>
+          <p className={`text-sm leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+            {confirmModal.kind === "reset"
+              ? "سيتمكن الطالب من التسجيل من جهاز جديد عند مسح رمز QR القادم."
+              : confirmModal.kind === "remove_course"
+                ? "سيتم إلغاء قيد الطالب من هذه المادة فقط مع بقاء ملفه وقيده وحالته العامة في بقية المواد. إذا وُجدت له سجلات حضور تاريخية في هذه المادة فسيتم حفظها وأرشفة قيده فيها دون التأثير على أي مادة أخرى."
+                : confirmModal.kind === "toggle_global_active"
+                  ? confirmModal.student.is_active
+                    ? `تحذير: هذا الإجراء يعطّل حساب الطالب العام عبر جميع موادك الدراسية وليس هذه المادة فقط. إذا كنت تريد إزالته من مادة "${confirmModal.student.course_title}" فقط دون التأثير على باقي المواد، اختر «إزالة من المادة».`
+                    : "سيعيد هذا الإجراء تفعيل الطالب عبر جميع موادك الدراسية المقيد بها."
+                  : "سيتم حذف ملف الطالب إذا لم يكن له أي سجل حضور تاريخي. في حال وجود حضور سابق، سيحفظ النظام السجلات ويرفض الحذف."}
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmModal(null)}
+              className={MODAL_CANCEL_BUTTON_CLASS}
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleExecuteConfirm}
+              className={`rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+                confirmModal.kind === "toggle_global_active" && !confirmModal.student.is_active
+                  ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
+                  : "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
+              }`}
+            >
+              {busy ? "جاري التنفيذ..." : "تأكيد"}
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

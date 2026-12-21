@@ -1401,7 +1401,7 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
         signCount: 2,
       }),
     });
-    expect(okA).toEqual({ success: true });
+    expect(okA).toEqual({ success: true, status: "RECORDED" });
 
     // Clear browser cookie and try submitting Student A2 ("STU200") using Student A1's credential
     state.deviceToken = "cleared-browser-cookie";
@@ -1454,7 +1454,7 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
         signCount: 2,
       }),
     });
-    expect(authRes).toEqual({ success: true });
+    expect(authRes).toEqual({ success: true, status: "RECORDED" });
   });
 
   it("3. Blocks downgrade/fingerprint bypass when credential is unavailable and requires recovery", async () => {
@@ -1655,7 +1655,7 @@ describe("Hadarni Adversarial Anti-Tampering & Security Intelligence Suite", () 
         signCount: 2,
       }),
     });
-    expect(okB).toEqual({ success: true });
+    expect(okB).toEqual({ success: true, status: "RECORDED" });
   });
 
   it("7 & 8. Enforces strict workspace isolation and append-only audit integrity", async () => {

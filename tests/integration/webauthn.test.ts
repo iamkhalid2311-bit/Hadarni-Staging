@@ -977,7 +977,7 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
       qrToken,
       { challengeId: optsRes.webauthnAuthOptions!.challengeId, response: assertion }
     );
-    expect(submitOk).toEqual({ success: true });
+    expect(submitOk).toEqual({ success: true, status: "RECORDED" });
 
     // 7. Replaying same assertion challenge fails
     const replay = await submitAttendance(
@@ -1100,6 +1100,6 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
 
     const validOtp = generateTOTP(mockEnv.sessionSecret, getCurrentTimeStep());
     const res = await submitAttendance(SESSION_A, "STU002", validOtp, opts.challengeId!, qrToken);
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, status: "RECORDED" });
   });
 });

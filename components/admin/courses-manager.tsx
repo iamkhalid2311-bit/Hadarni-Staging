@@ -16,6 +16,12 @@ import {
   setCourseArchivedAction,
   updateCourseAction,
 } from "@/app/admin/actions";
+import {
+  ModalDialog,
+  MODAL_CANCEL_BUTTON_CLASS,
+  MODAL_INPUT_CLASS,
+  MODAL_MUTED_TEXT_CLASS,
+} from "@/components/ui/modal-dialog";
 
 export interface ManagedCourseItem {
   id: string;
@@ -274,15 +280,8 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
 
       {/* Edit Course Modal */}
       {editingCourse && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <form
-            onSubmit={handleSaveEdit}
-            className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15"
-          >
+        <ModalDialog className="space-y-4">
+          <form onSubmit={handleSaveEdit} className="space-y-4">
             <h3 className="text-lg font-extrabold">تعديل بيانات المادة</h3>
             <div className="space-y-2">
               <label htmlFor="edit-course-title" className="block text-xs font-bold">
@@ -296,7 +295,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 maxLength={150}
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+                className={MODAL_INPUT_CLASS}
               />
             </div>
             <div className="space-y-2">
@@ -309,7 +308,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 maxLength={30}
                 value={editCode}
                 onChange={(e) => setEditCode(e.target.value)}
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm"
+                className={MODAL_INPUT_CLASS}
               />
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -317,70 +316,64 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 type="button"
                 disabled={busy}
                 onClick={() => setEditingCourse(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
+                className={MODAL_CANCEL_BUTTON_CLASS}
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold disabled:opacity-50"
+                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {busy ? "جاري الحفظ..." : "حفظ التعديلات"}
               </button>
             </div>
           </form>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Archive / Restore / Safe Delete Confirmation Modal */}
       {confirmAction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-        >
-          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-4 bg-white dark:bg-zinc-900 border border-black/15 dark:border-white/15">
-            <h3 className="text-lg font-extrabold">
-              {confirmAction.type === "archive"
-                ? `تأكيد أرشفة "${confirmAction.course.title}"`
-                : confirmAction.type === "restore"
-                  ? `استعادة "${confirmAction.course.title}"`
-                  : `تأكيد حذف "${confirmAction.course.title}"`}
-            </h3>
-            <p className="text-sm opacity-80 leading-relaxed">
-              {confirmAction.type === "archive"
-                ? "ستختفي المادة من قائمة المواد النشطة والجلسات الجديدة، لكنها ستبقى محفوظة بكامل طلابها وسجلات حضورها التاريخية ويمكنك استعادتها في أي وقت."
-                : confirmAction.type === "restore"
-                  ? "ستعود المادة إلى قائمة المواد النشطة لتتمكن من بدء جلسات جديدة لها."
-                  : "يسمح النظام بالحذف النهائي فقط للمواد التي لا تحتوي على طلاب مقيدين أو جلسات أو سجلات حضور تاريخية. في حال وجود سجلات، استخدم خيار الأرشفة بدلاً من الحذف."}
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmAction(null)}
-                className="rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm font-bold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleExecuteConfirm}
-                className={`rounded-xl px-5 py-2 text-sm font-bold text-white disabled:opacity-50 ${
-                  confirmAction.type === "delete"
-                    ? "bg-red-600 hover:bg-red-700"
-                    : confirmAction.type === "archive"
-                      ? "bg-amber-600 hover:bg-amber-700"
-                      : "bg-emerald-600 hover:bg-emerald-700"
-                }`}
-              >
-                {busy ? "جاري التنفيذ..." : "تأكيد"}
-              </button>
-            </div>
+        <ModalDialog className="space-y-4">
+          <h3 className="text-lg font-extrabold">
+            {confirmAction.type === "archive"
+              ? `تأكيد أرشفة "${confirmAction.course.title}"`
+              : confirmAction.type === "restore"
+                ? `استعادة "${confirmAction.course.title}"`
+                : `تأكيد حذف "${confirmAction.course.title}"`}
+          </h3>
+          <p className={`text-sm leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+            {confirmAction.type === "archive"
+              ? "ستختفي المادة من قائمة المواد النشطة والجلسات الجديدة، لكنها ستبقى محفوظة بكامل طلابها وسجلات حضورها التاريخية ويمكنك استعادتها في أي وقت."
+              : confirmAction.type === "restore"
+                ? "ستعود المادة إلى قائمة المواد النشطة لتتمكن من بدء جلسات جديدة لها."
+                : "يسمح النظام بالحذف النهائي فقط للمواد التي لا تحتوي على طلاب مقيدين أو جلسات أو سجلات حضور تاريخية. في حال وجود سجلات، استخدم خيار الأرشفة بدلاً من الحذف."}
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmAction(null)}
+              className={MODAL_CANCEL_BUTTON_CLASS}
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleExecuteConfirm}
+              className={`rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+                confirmAction.type === "delete"
+                  ? "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
+                  : confirmAction.type === "archive"
+                    ? "bg-amber-600 hover:bg-amber-700 focus-visible:ring-amber-500"
+                    : "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
+              }`}
+            >
+              {busy ? "جاري التنفيذ..." : "تأكيد"}
+            </button>
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

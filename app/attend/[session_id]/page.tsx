@@ -31,7 +31,9 @@ export default function StudentAttendPage() {
   const [challengeId, setChallengeId] = useState("");
   const [courseTitle, setCourseTitle] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [attendanceOutcome, setAttendanceOutcome] = useState<
+    "none" | "RECORDED" | "ALREADY_RECORDED"
+  >("none");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Server-driven anti-cheat & timing states
@@ -143,8 +145,11 @@ export default function StudentAttendPage() {
         forceRefresh: opts?.forceRefresh,
       });
 
-      if (res.alreadyAttended) {
-        setSuccess(true);
+      if (
+        ("status" in res && res.status === "ALREADY_RECORDED") ||
+        res.alreadyAttended
+      ) {
+        setAttendanceOutcome("ALREADY_RECORDED");
         setErrorMsg("");
         return;
       }
@@ -262,9 +267,11 @@ export default function StudentAttendPage() {
 
   // Initial load on code save
   useEffect(() => {
-    if (!hasCheckedUrl || !isCodeSaved || !studentCode.trim() || success) return;
+    if (!hasCheckedUrl || !isCodeSaved || !studentCode.trim() || attendanceOutcome !== "none") {
+      return;
+    }
     fetchOptions(studentCode);
-  }, [hasCheckedUrl, isCodeSaved, studentCode, success, fetchOptions]);
+  }, [hasCheckedUrl, isCodeSaved, studentCode, attendanceOutcome, fetchOptions]);
 
   // Lightweight poll while waiting on instructor first-enrollment approval
   useEffect(() => {
@@ -272,7 +279,7 @@ export default function StudentAttendPage() {
       !hasCheckedUrl ||
       !isCodeSaved ||
       !studentCode.trim() ||
-      success ||
+      attendanceOutcome !== "none" ||
       !requiresFirstEnrollmentApproval ||
       enrollmentStatus !== "pending" ||
       requiresQrRescan
@@ -292,6 +299,11 @@ export default function StudentAttendPage() {
       if (cancelled) return;
 
       if (!res.ok) {
+        if (res.status === "ALREADY_RECORDED" || res.alreadyAttended) {
+          setAttendanceOutcome("ALREADY_RECORDED");
+          setErrorMsg("");
+          return;
+        }
         if (res.requiresQrRescan) {
           hasContinuationRef.current = false;
           setHasContinuation(false);
@@ -340,7 +352,7 @@ export default function StudentAttendPage() {
     isCodeSaved,
     studentCode,
     session_id,
-    success,
+    attendanceOutcome,
     requiresFirstEnrollmentApproval,
     enrollmentStatus,
     requiresQrRescan,
@@ -349,7 +361,13 @@ export default function StudentAttendPage() {
 
   // Server-aligned boundary renewal + countdown ticker (pauses during WebAuthn/submit!)
   useEffect(() => {
-    if (!timing || !isCodeSaved || !studentCode.trim() || success || options.length === 0) {
+    if (
+      !timing ||
+      !isCodeSaved ||
+      !studentCode.trim() ||
+      attendanceOutcome !== "none" ||
+      options.length === 0
+    ) {
       return;
     }
 
@@ -380,7 +398,7 @@ export default function StudentAttendPage() {
       clearInterval(tick);
       clearTimeout(boundaryTimeout);
     };
-  }, [timing, isCodeSaved, studentCode, success, options.length, fetchOptions]);
+  }, [timing, isCodeSaved, studentCode, attendanceOutcome, options.length, fetchOptions]);
 
   useEffect(() => {
     if (cooldownTime <= Date.now()) return;
@@ -405,6 +423,7 @@ export default function StudentAttendPage() {
     if (!trimmed) return;
     setStudentCode(trimmed);
     setErrorMsg("");
+    setAttendanceOutcome("none");
     setEnrollmentSuccessNotice("");
     hasContinuationRef.current = false;
     setHasContinuation(false);
@@ -432,6 +451,11 @@ export default function StudentAttendPage() {
         tokenToSend
       );
       if ("error" in res) {
+        if ("status" in res && (res.status === "ALREADY_RECORDED" || res.alreadyAttended)) {
+          setAttendanceOutcome("ALREADY_RECORDED");
+          setErrorMsg("");
+          return;
+        }
         if (res.requiresQrRescan) {
           hasContinuationRef.current = false;
           setHasContinuation(false);
@@ -522,8 +546,8 @@ export default function StudentAttendPage() {
 
   const handleRequestRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
-    const tokenToSend = hasContinuation ? null : qrToken;
-    if ((!tokenToSend && !hasContinuation) || !studentCode.trim() || recoveryBusy) return;
+    const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
+    if ((!tokenToSend && !hasContinuationRef.current) || !studentCode.trim() || recoveryBusy) return;
     setRecoveryBusy(true);
     setRecoveryFeedback(null);
     try {
@@ -535,7 +559,16 @@ export default function StudentAttendPage() {
         recoveryReason
       );
       if ("error" in res) {
+        if (
+          ("status" in res && res.status === "ALREADY_RECORDED") ||
+          ("alreadyAttended" in res && res.alreadyAttended)
+        ) {
+          setAttendanceOutcome("ALREADY_RECORDED");
+          setErrorMsg("");
+          return;
+        }
         if (res.requiresQrRescan) {
+          hasContinuationRef.current = false;
           setHasContinuation(false);
           setRequiresQrRescan(true);
         }
@@ -552,12 +585,12 @@ export default function StudentAttendPage() {
   };
 
   const handleSelectOTP = async (otp: string) => {
-    const tokenToSend = hasContinuation ? null : qrToken;
+    const tokenToSend = hasContinuationRef.current ? null : qrTokenRef.current;
     if (
       isSubmitting ||
       cooldownTime > Date.now() ||
       !challengeId ||
-      (!tokenToSend && !hasContinuation)
+      (!tokenToSend && !hasContinuationRef.current)
     ) {
       return;
     }
@@ -611,8 +644,18 @@ export default function StudentAttendPage() {
         webauthnAssertionPayload
       );
 
-      if (res.success || res.alreadyAttended) {
-        setSuccess(true);
+      if (
+        ("status" in res && res.status === "ALREADY_RECORDED") ||
+        res.alreadyAttended
+      ) {
+        setAttendanceOutcome("ALREADY_RECORDED");
+        setErrorMsg("");
+        return;
+      }
+
+      if (res.success) {
+        setAttendanceOutcome("RECORDED");
+        setErrorMsg("");
         return;
       }
 
@@ -641,14 +684,37 @@ export default function StudentAttendPage() {
     }
   };
 
-  if (success) {
+  if (attendanceOutcome === "RECORDED") {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="glass-panel p-8 rounded-3xl text-center max-w-md bg-green-500/10 border-green-500/30">
-          <h1 className="text-2xl font-bold text-green-600 mb-2">
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background text-foreground">
+        <div className="w-full max-w-md rounded-3xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60 p-8 text-center text-slate-900 dark:text-slate-50 shadow-xl space-y-2">
+          <h1 className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
             تم تسجيل الحضور بنجاح
           </h1>
-          <p className="opacity-80">الكود: {studentCode}</p>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            الكود: {studentCode}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (attendanceOutcome === "ALREADY_RECORDED") {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background text-foreground">
+        <div
+          role="status"
+          className="w-full max-w-md rounded-3xl border border-blue-500/40 bg-blue-50 dark:bg-slate-900 p-8 text-center text-slate-900 dark:text-slate-50 shadow-xl space-y-3"
+        >
+          <h1 className="text-2xl font-bold text-blue-700 dark:text-blue-300">
+            تم تسجيل حضورك مسبقًا لهذه الجلسة.
+          </h1>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            لا تحتاج إلى تسجيل الحضور مرة أخرى.
+          </p>
+          <p className="text-xs font-mono text-slate-600 dark:text-slate-400">
+            الكود: {studentCode}
+          </p>
         </div>
       </div>
     );
@@ -972,7 +1038,7 @@ export default function StudentAttendPage() {
                                 | "other"
                             )
                           }
-                          className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs font-semibold"
+                          className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-2 text-xs font-semibold"
                         >
                           <option value="passkey_deleted">
                             تم حذف مفتاح المرور (Passkey) من الجهاز
@@ -1003,7 +1069,7 @@ export default function StudentAttendPage() {
                           value={recoveryReason}
                           onChange={(e) => setRecoveryReason(e.target.value)}
                           placeholder="اشرح باختصار سبب طلب إعادة ربط الجهاز..."
-                          className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-zinc-900 p-2 text-xs"
+                          className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-2 text-xs"
                         />
                       </div>
                       <button
