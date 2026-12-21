@@ -28,6 +28,7 @@ export interface StudentRow {
   name: string;
   academic_year: string | null;
   has_device_bound: boolean;
+  has_webauthn_credential?: boolean;
   is_active: boolean;
   created_at: string;
   updated_at: string;

@@ -67,6 +67,7 @@ export default async function CourseDetailsPage({
             name,
             academic_year,
             has_device_bound,
+            has_webauthn_credential,
             is_active
           )
         `
@@ -103,6 +104,7 @@ export default async function CourseDetailsPage({
           name: string;
           academic_year: string | null;
           has_device_bound: boolean;
+          has_webauthn_credential?: boolean;
           is_active: boolean;
         }
       | Array<{
@@ -111,6 +113,7 @@ export default async function CourseDetailsPage({
           name: string;
           academic_year: string | null;
           has_device_bound: boolean;
+          has_webauthn_credential?: boolean;
           is_active: boolean;
         }>
       | null;
@@ -125,7 +128,7 @@ export default async function CourseDetailsPage({
       serial_number: row.serial_number ?? null,
       section_group: row.section_group ?? null,
       notes: row.notes ?? null,
-      has_device_bound: stu.has_device_bound,
+      has_device_bound: Boolean(stu.has_device_bound || stu.has_webauthn_credential),
       is_active: stu.is_active,
       enrolled_at: row.enrolled_at,
       removed_at: row.removed_at ?? null,

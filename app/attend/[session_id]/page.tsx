@@ -5,8 +5,16 @@ import { useParams } from "next/navigation";
 import {
   getSessionMetadata,
   getSessionOptions,
+  registerStudentWebAuthnAction,
   submitAttendance,
 } from "@/app/actions/attendance";
+import {
+  isWebAuthnSupportedInBrowser,
+  performWebAuthnAuthentication,
+  performWebAuthnRegistration,
+  type ClientWebAuthnAuthenticationOptions,
+  type ClientWebAuthnRegistrationOptions,
+} from "@/lib/webauthn-client";
 
 export default function StudentAttendPage() {
   const { session_id } = useParams() as { session_id: string };
@@ -27,6 +35,12 @@ export default function StudentAttendPage() {
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [hasCheckedUrl, setHasCheckedUrl] = useState(false);
   const [sessionUnavailableError, setSessionUnavailableError] = useState("");
+  const [webAuthnRegOptions, setWebAuthnRegOptions] =
+    useState<ClientWebAuthnRegistrationOptions | null>(null);
+  const [webAuthnAuthOptions, setWebAuthnAuthOptions] =
+    useState<ClientWebAuthnAuthenticationOptions | null>(null);
+  const [webAuthnRegistering, setWebAuthnRegistering] = useState(false);
+  const [unsupportedFallbackNotice, setUnsupportedFallbackNotice] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -71,7 +85,10 @@ export default function StudentAttendPage() {
         return;
       }
 
-      const res = await getSessionOptions(session_id, trimmed, qrToken);
+      const webAuthnSupported = isWebAuthnSupportedInBrowser();
+      const res = await getSessionOptions(session_id, trimmed, qrToken, {
+        webAuthnSupported,
+      });
       if (res.alreadyAttended) {
         setSuccess(true);
         setErrorMsg("");
@@ -86,13 +103,28 @@ export default function StudentAttendPage() {
       if (res.error) {
         setOptions([]);
         setChallengeId("");
+        setWebAuthnRegOptions(null);
+        setWebAuthnAuthOptions(null);
         setErrorMsg(res.error);
+        return;
+      }
+      if (res.requiresWebAuthnRegistration && res.webauthnRegistrationOptions) {
+        setErrorMsg("");
+        setOptions([]);
+        setChallengeId("");
+        setWebAuthnAuthOptions(null);
+        setUnsupportedFallbackNotice(false);
+        setWebAuthnRegOptions(res.webauthnRegistrationOptions);
+        if (res.courseTitle) setCourseTitle(res.courseTitle);
         return;
       }
       if (res.options && res.challengeId) {
         setErrorMsg("");
+        setWebAuthnRegOptions(null);
         setOptions(res.options);
         setChallengeId(res.challengeId);
+        setWebAuthnAuthOptions(res.webauthnAuthOptions ?? null);
+        setUnsupportedFallbackNotice(Boolean(res.webauthnUnsupportedFallback));
         if (res.courseTitle) setCourseTitle(res.courseTitle);
       }
     },
@@ -137,6 +169,41 @@ export default function StudentAttendPage() {
     setIsCodeSaved(true);
   };
 
+  const handleRegisterDeviceWebAuthn = async () => {
+    if (!webAuthnRegOptions || !qrToken || webAuthnRegistering) return;
+    setWebAuthnRegistering(true);
+    setErrorMsg("");
+    try {
+      const attestation = await performWebAuthnRegistration(webAuthnRegOptions);
+      const res = await registerStudentWebAuthnAction(
+        session_id,
+        studentCode,
+        qrToken,
+        webAuthnRegOptions.challengeId,
+        attestation
+      );
+      if ("error" in res) {
+        setErrorMsg(res.error);
+        if (res.cooldownUntilMs) {
+          setCooldownTime(res.cooldownUntilMs);
+          setNowMs(Date.now());
+        }
+        return;
+      }
+      setWebAuthnRegOptions(null);
+      await fetchOptions(studentCode);
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotAllowedError") {
+        setErrorMsg("تم إلغاء التحقق من البصمة أو قفل الشاشة. يرجى المحاولة مرة أخرى لربط الجهاز.");
+      } else {
+        setErrorMsg("تعذر تسجيل مفتاح الجهاز. تأكد من تفعيل قفل الشاشة أو البصمة في المتصفح.");
+      }
+    } finally {
+      setWebAuthnRegistering(false);
+    }
+  };
+
   const handleSelectOTP = async (otp: string) => {
     if (isSubmitting || cooldownTime > Date.now() || !challengeId || !qrToken) {
       return;
@@ -146,12 +213,38 @@ export default function StudentAttendPage() {
     setErrorMsg("");
 
     try {
+      let webauthnAssertionPayload:
+        | {
+            challengeId: string;
+            response: Awaited<ReturnType<typeof performWebAuthnAuthentication>>;
+          }
+        | undefined;
+
+      if (webAuthnAuthOptions) {
+        try {
+          const assertion = await performWebAuthnAuthentication(webAuthnAuthOptions);
+          webauthnAssertionPayload = {
+            challengeId: webAuthnAuthOptions.challengeId,
+            response: assertion,
+          };
+        } catch (err) {
+          const errName = err instanceof Error ? err.name : "";
+          setErrorMsg(
+            errName === "NotAllowedError"
+              ? "تم إلغاء توثيق الجهاز (البصمة/قفل الشاشة). يرجى إعادة الضغط على الرقم وتأكيد الهوية."
+              : "تعذر توثيق الجهاز المسجل. تأكد من استخدام نفس الجهاز المسجل."
+          );
+          return;
+        }
+      }
+
       const res = await submitAttendance(
         session_id,
         studentCode,
         otp,
         challengeId,
-        qrToken
+        qrToken,
+        webauthnAssertionPayload
       );
 
       if (res.success || res.alreadyAttended) {
@@ -262,6 +355,9 @@ export default function StudentAttendPage() {
                   setIsCodeSaved(false);
                   setOptions([]);
                   setChallengeId("");
+                  setWebAuthnRegOptions(null);
+                  setWebAuthnAuthOptions(null);
+                  setUnsupportedFallbackNotice(false);
                   setErrorMsg("");
                 }}
                 className="text-red-500 underline text-xs"
@@ -277,10 +373,37 @@ export default function StudentAttendPage() {
                   {remainingCooldownSec} ثانية
                 </p>
               </div>
+            ) : webAuthnRegOptions ? (
+              <div className="space-y-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 text-center">
+                <h2 className="text-base font-extrabold text-blue-600 dark:text-blue-300">
+                  توثيق وربط الجهاز (مرة واحدة)
+                </h2>
+                <p className="text-xs leading-relaxed opacity-85">
+                  لحماية حضورك، قم بربط هذا الجهاز باستخدام البصمة أو Face ID أو قفل الشاشة. لا يمكن استخدام هذا المفتاح لطالب آخر في نفس الجلسة.
+                </p>
+                <p className="text-[11px] opacity-70">
+                  ملاحظة: قد تتزامن مفاتيح المرور السحابية (Synced Passkeys) عبر أجهزتك الشخصية المسجلة على نفس الحساب السحابي.
+                </p>
+                <button
+                  type="button"
+                  disabled={webAuthnRegistering}
+                  onClick={handleRegisterDeviceWebAuthn}
+                  className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                >
+                  {webAuthnRegistering ? "جاري ربط الجهاز..." : "ربط هذا الجهاز والمتابعة"}
+                </button>
+              </div>
             ) : options.length > 0 ? (
-              <div>
-                <p className="text-center font-bold mb-4">
-                  اختر الرقم المعروض على شاشة المدرج الآن:
+              <div className="space-y-4">
+                {unsupportedFallbackNotice && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    متصفحك الحالي لا يدعم التوثيق البيومتري للأجهزة (WebAuthn). سيعمل التحقق عبر رمز QR وربط المتصفح، ولحماية أعلى يُنصح باستخدام Chrome أو Safari.
+                  </div>
+                )}
+                <p className="text-center font-bold">
+                  {webAuthnAuthOptions
+                    ? "اختر الرقم المعروض على شاشة المدرج وأكّد بالبصمة/قفل الشاشة:"
+                    : "اختر الرقم المعروض على شاشة المدرج الآن:"}
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   {options.map((opt) => (

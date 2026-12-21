@@ -1,6 +1,17 @@
 "use server";
 
+import { headers } from "next/headers";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import {
+  computeWebAuthnUserHandle,
+  generateWebAuthnChallenge,
+  resolveWebAuthnRpAndOrigin,
+  verifyWebAuthnAuthentication,
+  verifyWebAuthnRegistration,
+  WEBAUTHN_ALGORITHMS,
+  type WebAuthnAuthenticationResponsePayload,
+  type WebAuthnRegistrationResponsePayload,
+} from "@/lib/webauthn";
 import {
   enforceRateLimit,
   getClientIpHash,
@@ -30,6 +41,42 @@ const COOLDOWN_SECONDS = 30;
 const EXTENDED_COOLDOWN_AFTER = 5;
 const EXTENDED_COOLDOWN_SECONDS = 120;
 const ATTEMPT_DECAY_SECONDS = 600;
+const WEBAUTHN_CHALLENGE_TTL_MS = 120 * 1000;
+
+async function recordFailureWithCooldown(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  sessionId: string,
+  actorKey: string,
+  studentId: string
+): Promise<{ cooldownUntilMs: number; waitSeconds: number }> {
+  const [{ data: failureRows }, { data: capRows }] = await Promise.all([
+    admin.rpc("record_attendance_attempt_failure", {
+      p_session_id: sessionId,
+      p_actor_key: actorKey,
+      p_cooldown_seconds: COOLDOWN_SECONDS,
+      p_extended_after: EXTENDED_COOLDOWN_AFTER,
+      p_extended_seconds: EXTENDED_COOLDOWN_SECONDS,
+      p_decay_seconds: ATTEMPT_DECAY_SECONDS,
+    }),
+    admin.rpc("record_attendance_attempt_failure", {
+      p_session_id: sessionId,
+      p_actor_key: `student_cap:${studentId}`,
+      p_cooldown_seconds: 1,
+      p_extended_after: EXTENDED_COOLDOWN_AFTER,
+      p_extended_seconds: 60,
+      p_decay_seconds: ATTEMPT_DECAY_SECONDS,
+    }),
+  ]);
+
+  const failure = Array.isArray(failureRows) ? failureRows[0] : failureRows;
+  const cap = Array.isArray(capRows) ? capRows[0] : capRows;
+  const nowAfterFailMs = Date.now();
+  const resolvedCooldownMs =
+    resolveActiveCooldownMs(failure?.locked_until, cap?.locked_until, nowAfterFailMs) ||
+    nowAfterFailMs + COOLDOWN_SECONDS * 1000;
+  const waitSeconds = Math.max(1, Math.ceil((resolvedCooldownMs - nowAfterFailMs) / 1000));
+  return { cooldownUntilMs: resolvedCooldownMs, waitSeconds };
+}
 
 type SessionValidityResult =
   | { ok: true }
@@ -179,7 +226,8 @@ export async function getSessionMetadata(sessionId: string) {
 export async function getSessionOptions(
   sessionId: string,
   rawStudentCode: string,
-  rawQrToken?: string | null
+  rawQrToken?: string | null,
+  clientOpts?: { webAuthnSupported?: boolean }
 ) {
   if (!isValidUuid(sessionId)) {
     return { error: "رابط الجلسة غير صالح." };
@@ -290,6 +338,7 @@ export async function getSessionOptions(
     { data: enrollment },
     { data: existingAttendance },
     { data: finalizedWithSameQr },
+    { data: activeCredential },
   ] = await Promise.all([
     admin
       .from("attendance_attempts")
@@ -326,6 +375,13 @@ export async function getSessionOptions(
       .not("finalized_at", "is", null)
       .limit(1)
       .maybeSingle(),
+    admin
+      .from("student_webauthn_credentials")
+      .select("credential_id, transports")
+      .eq("student_id", student.id)
+      .eq("instructor_id", session.instructor_id)
+      .is("revoked_at", null)
+      .maybeSingle(),
   ]);
 
   const activeCooldownMs = resolveActiveCooldownMs(
@@ -354,6 +410,119 @@ export async function getSessionOptions(
   if (finalizedWithSameQr) {
     return {
       error: "تم استخدام رمز QR هذا مسبقاً. يرجى مسح الرمز المتجدد على الشاشة.",
+    };
+  }
+
+  // WebAuthn registration gate when browser supports WebAuthn and student has no bound credential yet
+  if (!activeCredential && clientOpts?.webAuthnSupported === true) {
+    const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
+    if (!rpInfo) {
+      return { error: "تعذر تحديد نطاق الخادم لتسجيل الجهاز." };
+    }
+
+    const regChallenge = generateWebAuthnChallenge();
+    const regExpiresAt = new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
+    const { data: regChallengeId, error: regChallengeErr } = await admin.rpc(
+      "create_webauthn_challenge_atomic",
+      {
+        p_session_id: sessionId,
+        p_student_id: student.id,
+        p_instructor_id: session.instructor_id,
+        p_flow: "registration",
+        p_challenge: regChallenge,
+        p_expires_at: regExpiresAt,
+      }
+    );
+
+    if (regChallengeErr || !regChallengeId) {
+      const msg = regChallengeErr?.message ?? "";
+      if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
+        return { error: "تم ربط جهاز مسبقاً لهذا الطالب. يرجى تحديث الصفحة." };
+      }
+      return { error: "تعذر تجهيز خطوة ربط الجهاز. حاول مرة أخرى." };
+    }
+
+    return {
+      requiresWebAuthnRegistration: true,
+      courseTitle: extractCourseTitle(session.courses),
+      webauthnRegistrationOptions: {
+        challengeId: String(regChallengeId),
+        rp: { id: rpInfo.rpId, name: "Hadarni | حضّرني" },
+        user: {
+          id: computeWebAuthnUserHandle(student.id),
+          name: studentCode,
+          displayName: studentCode,
+        },
+        challenge: regChallenge,
+        pubKeyCredParams: WEBAUTHN_ALGORITHMS.map((alg) => ({
+          type: "public-key" as const,
+          alg,
+        })),
+        timeoutMs: 90000,
+      },
+    };
+  }
+
+  // Registered WebAuthn credential MUST NOT downgrade to an unsupported browser
+  if (activeCredential && clientOpts?.webAuthnSupported === false) {
+    return {
+      error:
+        "تم ربط هذا الحساب بمفتاح جهاز (WebAuthn)، ومتصفحك الحالي لا يدعمه. يرجى فتح الرابط في Chrome أو Safari من جهازك المسجل.",
+    };
+  }
+
+  let webauthnAuthOptions:
+    | {
+        challengeId: string;
+        rpId: string;
+        challenge: string;
+        allowCredentials: Array<{
+          id: string;
+          type: "public-key";
+          transports?: string[];
+        }>;
+        timeoutMs: number;
+      }
+    | undefined;
+
+  if (activeCredential) {
+    const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
+    if (!rpInfo) {
+      return { error: "تعذر تحديد نطاق الخادم للتحقق من الجهاز." };
+    }
+
+    const authChallenge = generateWebAuthnChallenge();
+    const authExpiresAt = new Date(Date.now() + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
+    const { data: authChallengeId, error: authChallengeErr } = await admin.rpc(
+      "create_webauthn_challenge_atomic",
+      {
+        p_session_id: sessionId,
+        p_student_id: student.id,
+        p_instructor_id: session.instructor_id,
+        p_flow: "authentication",
+        p_challenge: authChallenge,
+        p_expires_at: authExpiresAt,
+      }
+    );
+
+    if (authChallengeErr || !authChallengeId) {
+      return { error: "تعذر تجهيز توثيق الجهاز. حاول مرة أخرى." };
+    }
+
+    webauthnAuthOptions = {
+      challengeId: String(authChallengeId),
+      rpId: rpInfo.rpId,
+      challenge: authChallenge,
+      allowCredentials: [
+        {
+          id: String(activeCredential.credential_id),
+          type: "public-key",
+          transports: Array.isArray(activeCredential.transports)
+            ? (activeCredential.transports as string[])
+            : undefined,
+        },
+      ],
+      timeoutMs: 60000,
     };
   }
 
@@ -399,7 +568,192 @@ export async function getSessionOptions(
     challengeId: String(challengeId),
     courseTitle: extractCourseTitle(session.courses),
     remainingSeconds,
+    webauthnAuthOptions,
+    webauthnUnsupportedFallback:
+      !activeCredential && clientOpts?.webAuthnSupported === false,
   };
+}
+
+export async function registerStudentWebAuthnAction(
+  sessionId: string,
+  rawStudentCode: string,
+  rawQrToken: string,
+  webauthnChallengeId: string,
+  registrationResponse: WebAuthnRegistrationResponsePayload
+): Promise<{ success: true } | { error: string; cooldownUntilMs?: number }> {
+  if (!isValidUuid(sessionId) || !isValidUuid(webauthnChallengeId)) {
+    return { error: "بيانات تسجيل الجهاز غير صالحة." };
+  }
+
+  if (typeof rawQrToken !== "string" || !rawQrToken.trim()) {
+    return { error: "يرجى مسح رمز QR الظاهر على شاشة المحاضر." };
+  }
+  const trimmedQrToken = rawQrToken.trim();
+  if (parseQrTokenStep(trimmedQrToken) === null || !isValidQrTokenFormat(trimmedQrToken)) {
+    return { error: "رمز QR غير صالح. يرجى إعادة مسح الرمز الظاهر على الشاشة." };
+  }
+
+  const studentCode = normalizeStudentCode(rawStudentCode);
+  if (!isValidStudentCode(studentCode)) {
+    return { error: "يرجى إدخال كود جامعي صحيح." };
+  }
+
+  const ipHash = await getClientIpHash();
+  if (ipHash === null && isStrictTrustedProxyEnabled()) {
+    return { error: "تعذر التحقق من اتصال الشبكة الآمن." };
+  }
+
+  const deviceHash = await getOrCreateDeviceFingerprintHash();
+  const actorKey =
+    ipHash !== null
+      ? hmacHash(`actor:${ipHash}:${deviceHash}`)
+      : hmacHash(`actor:dev:${deviceHash}`);
+
+  const rateAllowed =
+    ipHash !== null
+      ? await enforceRateLimit(`reg_ip:${ipHash}:${sessionId}`, 150, 60)
+      : await enforceRateLimit(`reg_dev:${deviceHash}:${sessionId}`, 15, 60);
+  if (!rateAllowed) {
+    return { error: "محاولات كثيرة جداً. يرجى الانتظار دقيقة." };
+  }
+
+  const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
+  if (!rpInfo) {
+    return { error: "تعذر التحقق من نطاق الخادم لتسجيل الجهاز." };
+  }
+
+  const admin = createAdminSupabaseClient();
+  const [{ session, instructorStatus, sessionError }, { data: secretRow }] =
+    await Promise.all([
+      fetchSessionWithInstructorStatus(admin, sessionId),
+      admin
+        .from("session_secrets")
+        .select("secret_key, instructor_id")
+        .eq("session_id", sessionId)
+        .maybeSingle(),
+    ]);
+
+  if (sessionError) {
+    return { error: "تعذر التحقق من حالة الجلسة حالياً." };
+  }
+
+  const validity = evaluateSessionValidity(session, instructorStatus);
+  if (!validity.ok || !session) {
+    return { error: validity.ok ? "الجلسة غير متاحة." : validity.error };
+  }
+
+  if (!secretRow?.secret_key || secretRow.instructor_id !== session.instructor_id) {
+    return { error: "تعذر تهيئة رمز الجلسة." };
+  }
+
+  if (!verifyQrToken(secretRow.secret_key, sessionId, trimmedQrToken)) {
+    return { error: "انتهت صلاحية رمز QR. يرجى إعادة مسح الرمز الظاهر على الشاشة." };
+  }
+
+  const { data: student } = await admin
+    .from("students")
+    .select("id, is_active, device_fingerprint")
+    .eq("instructor_id", session.instructor_id)
+    .eq("student_code", studentCode)
+    .maybeSingle();
+
+  if (!student) {
+    return { error: "الكود الجامعي غير مسجل لدى محاضر هذه المادة." };
+  }
+  if (!student.is_active) {
+    return { error: "حساب الطالب غير نشط. يرجى مراجعة المحاضر." };
+  }
+
+  const stuRateAllowed = await enforceRateLimit(`reg_stu:${sessionId}:${student.id}`, 10, 60);
+  if (!stuRateAllowed) {
+    return { error: "محاولات كثيرة جداً. يرجى الانتظار دقيقة." };
+  }
+
+  const [{ data: actorAttempt }, { data: studentCapAttempt }] = await Promise.all([
+    admin
+      .from("attendance_attempts")
+      .select("fail_count, locked_until")
+      .eq("session_id", sessionId)
+      .eq("actor_key", actorKey)
+      .maybeSingle(),
+    admin
+      .from("attendance_attempts")
+      .select("fail_count, locked_until")
+      .eq("session_id", sessionId)
+      .eq("actor_key", `student_cap:${student.id}`)
+      .maybeSingle(),
+  ]);
+
+  const activeCooldownMs = resolveActiveCooldownMs(
+    actorAttempt?.locked_until,
+    studentCapAttempt?.locked_until
+  );
+  if (activeCooldownMs > 0) {
+    return { cooldownUntilMs: activeCooldownMs, error: "الواجهة مجمدة مؤقتاً. يرجى الانتظار." };
+  }
+
+  if (student.device_fingerprint && student.device_fingerprint !== deviceHash) {
+    return { error: "تم التسجيل مسبقاً من جهاز مختلف. يرجى مراجعة المحاضر." };
+  }
+
+  const { data: consumedRows, error: consumeErr } = await admin.rpc(
+    "consume_webauthn_challenge",
+    {
+      p_challenge_id: webauthnChallengeId,
+      p_session_id: sessionId,
+      p_student_id: student.id,
+      p_flow: "registration",
+    }
+  );
+  const consumed = Array.isArray(consumedRows) ? consumedRows[0] : consumedRows;
+  if (consumeErr || !consumed?.challenge) {
+    return { error: "انتهت صلاحية طلب ربط الجهاز. يرجى إعادة المحاولة." };
+  }
+
+  const verified = verifyWebAuthnRegistration({
+    payload: registrationResponse,
+    expectedChallenge: String(consumed.challenge),
+    expectedOrigin: rpInfo.expectedOrigin,
+    expectedRpId: rpInfo.rpId,
+  });
+
+  if (!verified.ok) {
+    const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
+    return {
+      cooldownUntilMs: cd.cooldownUntilMs,
+      error: "تعذر التحقق من بيانات مفتاح الجهاز. يرجى المحاولة مرة أخرى.",
+    };
+  }
+
+  const { error: registerErr } = await admin.rpc(
+    "register_student_webauthn_credential_atomic",
+    {
+      p_session_id: sessionId,
+      p_student_id: student.id,
+      p_instructor_id: session.instructor_id,
+      p_credential_id: verified.credentialId,
+      p_public_key_spki: verified.publicKeySpki,
+      p_algorithm: verified.algorithm,
+      p_sign_count: verified.signCount,
+      p_transports: verified.transports.length > 0 ? verified.transports : null,
+    }
+  );
+
+  if (registerErr) {
+    const msg = registerErr.message ?? "";
+    if (msg.includes("CREDENTIAL_ALREADY_BOUND")) {
+      return { error: "هذا الطالب لديه جهاز مربوط بالفعل. يرجى مراجعة المحاضر لإعادة الضبط." };
+    }
+    if (msg.includes("CREDENTIAL_SESSION_CONFLICT") || msg.includes("CREDENTIAL_ID_CONFLICT")) {
+      return { error: "هذا المفتاح مسجل بالفعل لطالب آخر ولا يمكن مشاركته." };
+    }
+    if (msg.includes("NOT_ENROLLED")) {
+      return { error: "الطالب غير مقيد في هذه المادة." };
+    }
+    return { error: "تعذر حفظ مفتاح الجهاز. حاول مرة أخرى." };
+  }
+
+  return { success: true };
 }
 
 export async function submitAttendance(
@@ -407,7 +761,11 @@ export async function submitAttendance(
   rawStudentCode: string,
   rawOtp: string,
   challengeId: string,
-  rawQrToken?: string | null
+  rawQrToken?: string | null,
+  webauthnAssertion?: {
+    challengeId: string;
+    response: WebAuthnAuthenticationResponsePayload;
+  } | null
 ) {
   if (!isValidUuid(sessionId) || !isValidUuid(challengeId)) {
     return { success: false, error: "بيانات الجلسة أو التحقق غير صالحة." };
@@ -527,21 +885,29 @@ export async function submitAttendance(
     };
   }
 
-  // 3. Check temporary auto-expiring server-side cooldown (no permanent lockout)
-  const [{ data: actorAttempt }, { data: studentCapAttempt }] = await Promise.all([
-    admin
-      .from("attendance_attempts")
-      .select("fail_count, locked_until")
-      .eq("session_id", sessionId)
-      .eq("actor_key", actorKey)
-      .maybeSingle(),
-    admin
-      .from("attendance_attempts")
-      .select("fail_count, locked_until")
-      .eq("session_id", sessionId)
-      .eq("actor_key", `student_cap:${student.id}`)
-      .maybeSingle(),
-  ]);
+  // 3. Check temporary auto-expiring server-side cooldown & bound WebAuthn credential
+  const [{ data: actorAttempt }, { data: studentCapAttempt }, { data: activeCredential }] =
+    await Promise.all([
+      admin
+        .from("attendance_attempts")
+        .select("fail_count, locked_until")
+        .eq("session_id", sessionId)
+        .eq("actor_key", actorKey)
+        .maybeSingle(),
+      admin
+        .from("attendance_attempts")
+        .select("fail_count, locked_until")
+        .eq("session_id", sessionId)
+        .eq("actor_key", `student_cap:${student.id}`)
+        .maybeSingle(),
+      admin
+        .from("student_webauthn_credentials")
+        .select("credential_id, public_key_spki")
+        .eq("student_id", student.id)
+        .eq("instructor_id", session.instructor_id)
+        .is("revoked_at", null)
+        .maybeSingle(),
+    ]);
 
   const activeCooldownMs = resolveActiveCooldownMs(
     actorAttempt?.locked_until,
@@ -552,6 +918,90 @@ export async function submitAttendance(
       success: false,
       cooldownUntilMs: activeCooldownMs,
       error: "الواجهة مجمدة مؤقتاً. يرجى الانتظار.",
+    };
+  }
+
+  // 3b. Enforce WebAuthn device assertion whenever student has a bound credential in DB
+  if (activeCredential) {
+    if (!webauthnAssertion || !isValidUuid(webauthnAssertion.challengeId)) {
+      return {
+        success: false,
+        needsRefresh: true,
+        error: "يتطلب تسجيل الحضور توثيق الجهاز المسجل (WebAuthn).",
+      };
+    }
+
+    const rpInfo = resolveWebAuthnRpAndOrigin(await headers());
+    if (!rpInfo) {
+      return { success: false, error: "تعذر التحقق من نطاق الخادم لتوثيق الجهاز." };
+    }
+
+    const { data: consumedAuthRows, error: consumeAuthErr } = await admin.rpc(
+      "consume_webauthn_challenge",
+      {
+        p_challenge_id: webauthnAssertion.challengeId,
+        p_session_id: sessionId,
+        p_student_id: student.id,
+        p_flow: "authentication",
+      }
+    );
+    const consumedAuth = Array.isArray(consumedAuthRows) ? consumedAuthRows[0] : consumedAuthRows;
+    if (consumeAuthErr || !consumedAuth?.challenge) {
+      return {
+        success: false,
+        needsRefresh: true,
+        error: "انتهت صلاحية تحدي توثيق الجهاز. جاري تحديث التحدي.",
+      };
+    }
+
+    const authVerify = verifyWebAuthnAuthentication({
+      payload: webauthnAssertion.response,
+      expectedChallenge: String(consumedAuth.challenge),
+      expectedOrigin: rpInfo.expectedOrigin,
+      expectedRpId: rpInfo.rpId,
+      expectedCredentialId: String(activeCredential.credential_id),
+      publicKeySpki: String(activeCredential.public_key_spki),
+    });
+
+    if (!authVerify.ok) {
+      const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
+      return {
+        success: false,
+        cooldownUntilMs: cd.cooldownUntilMs,
+        error: `تعذر التحقق من مفتاح الجهاز (${cd.waitSeconds} ثانية). يرجى استخدام الجهاز المسجل.`,
+      };
+    }
+
+    const { data: lockStatus, error: lockErr } = await admin.rpc(
+      "verify_webauthn_sign_count_and_session_lock",
+      {
+        p_session_id: sessionId,
+        p_student_id: student.id,
+        p_instructor_id: session.instructor_id,
+        p_credential_id: authVerify.credentialId,
+        p_new_sign_count: authVerify.signCount,
+      }
+    );
+
+    if (lockErr || lockStatus !== "VERIFIED") {
+      const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
+      const msg =
+        lockStatus === "CREDENTIAL_SESSION_MISMATCH"
+          ? "لا يمكن استخدام نفس مفتاح الجهاز لأكثر من طالب في نفس الجلسة."
+          : lockStatus === "CLONED_CREDENTIAL_SUSPECTED"
+            ? "تم رصد عدم تطابق عداد الأمان للمفتاح. يرجى مراجعة المحاضر."
+            : "بيانات مفتاح الجهاز غير متطابقة مع الطالب.";
+      return {
+        success: false,
+        cooldownUntilMs: cd.cooldownUntilMs,
+        error: msg,
+      };
+    }
+  } else if (webauthnAssertion) {
+    return {
+      success: false,
+      needsRefresh: true,
+      error: "لا يوجد مفتاح جهاز مربوط لهذا الحساب بعد. يرجى تحديث الصفحة.",
     };
   }
 
@@ -582,44 +1032,13 @@ export async function submitAttendance(
   );
 
   if (!isValid) {
-    const [{ data: failureRows }, { data: capRows }] = await Promise.all([
-      admin.rpc("record_attendance_attempt_failure", {
-        p_session_id: sessionId,
-        p_actor_key: actorKey,
-        p_cooldown_seconds: COOLDOWN_SECONDS,
-        p_extended_after: EXTENDED_COOLDOWN_AFTER,
-        p_extended_seconds: EXTENDED_COOLDOWN_SECONDS,
-        p_decay_seconds: ATTEMPT_DECAY_SECONDS,
-      }),
-      admin.rpc("record_attendance_attempt_failure", {
-        p_session_id: sessionId,
-        p_actor_key: `student_cap:${student.id}`,
-        p_cooldown_seconds: 1,
-        p_extended_after: EXTENDED_COOLDOWN_AFTER,
-        p_extended_seconds: 60,
-        p_decay_seconds: ATTEMPT_DECAY_SECONDS,
-      }),
-    ]);
-
-    const failure = Array.isArray(failureRows) ? failureRows[0] : failureRows;
-    const cap = Array.isArray(capRows) ? capRows[0] : capRows;
-    const nowAfterFailMs = Date.now();
-    const resolvedCooldownMs =
-      resolveActiveCooldownMs(
-        failure?.locked_until,
-        cap?.locked_until,
-        nowAfterFailMs
-      ) || nowAfterFailMs + COOLDOWN_SECONDS * 1000;
-    const waitSeconds = Math.max(
-      1,
-      Math.ceil((resolvedCooldownMs - nowAfterFailMs) / 1000)
-    );
+    const cd = await recordFailureWithCooldown(admin, sessionId, actorKey, student.id);
 
     return {
       success: false,
       isWrongOTP: true,
-      cooldownUntilMs: resolvedCooldownMs,
-      error: `الرمز غير صحيح. تم تجميد المحاولة لمدة ${waitSeconds} ثانية.`,
+      cooldownUntilMs: cd.cooldownUntilMs,
+      error: `الرمز غير صحيح. تم تجميد المحاولة لمدة ${cd.waitSeconds} ثانية.`,
     };
   }
 

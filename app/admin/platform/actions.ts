@@ -282,7 +282,7 @@ export async function getPlatformWorkspaceDataAction(): Promise<
       .order("created_at", { ascending: false }),
     admin
       .from("students")
-      .select("id, instructor_id, student_code, name, academic_year, has_device_bound, is_active, created_at")
+      .select("id, instructor_id, student_code, name, academic_year, has_device_bound, has_webauthn_credential, is_active, created_at")
       .order("created_at", { ascending: false })
       .limit(500),
     admin
@@ -420,7 +420,7 @@ export async function getPlatformWorkspaceDataAction(): Promise<
     academic_year: st.academic_year ?? null,
     instructor_id: st.instructor_id,
     instructor_name: instructorNameMap.get(st.instructor_id) ?? st.instructor_id,
-    has_device_bound: Boolean(st.has_device_bound),
+    has_device_bound: Boolean(st.has_device_bound || st.has_webauthn_credential),
     is_active: Boolean(st.is_active),
     courses_titles: studentCourseTitles.get(st.id) ?? [],
     created_at: st.created_at,

@@ -561,6 +561,7 @@ export async function fetchStudentsData(): Promise<{
         name,
         academic_year,
         has_device_bound,
+        has_webauthn_credential,
         is_active,
         created_at
       )
@@ -581,6 +582,7 @@ export async function fetchStudentsData(): Promise<{
           name: string;
           academic_year: string | null;
           has_device_bound: boolean;
+          has_webauthn_credential?: boolean;
           is_active: boolean;
           created_at: string;
         }
@@ -590,6 +592,7 @@ export async function fetchStudentsData(): Promise<{
           name: string;
           academic_year: string | null;
           has_device_bound: boolean;
+          has_webauthn_credential?: boolean;
           is_active: boolean;
           created_at: string;
         }>
@@ -606,7 +609,7 @@ export async function fetchStudentsData(): Promise<{
       academic_year: stu.academic_year,
       serial_number: row.serial_number ?? null,
       section_group: row.section_group ?? null,
-      has_device_bound: stu.has_device_bound,
+      has_device_bound: Boolean(stu.has_device_bound || stu.has_webauthn_credential),
       is_active: stu.is_active,
       notes: row.notes ?? null,
       created_at: stu.created_at,
