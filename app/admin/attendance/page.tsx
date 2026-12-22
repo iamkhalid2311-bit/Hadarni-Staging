@@ -15,16 +15,20 @@ import {
   CheckCircle2,
   AlertTriangle,
   Download,
+  RefreshCw,
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { buildAttendanceQrUrl, sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
+  dedupeAttendeesByStudent,
+  filterManualCandidates,
+  mergeServerConfirmedAttendee,
+  shouldApplyAttendanceSnapshot,
+  type LiveAttendeeItem,
+} from "@/lib/attendance-live";
+import {
   closeSessionAction,
-  getSessionAttendeesAction,
-  getSessionManualCandidatesAction,
-  getSessionOtpAction,
   getSessionsManagementInitAction,
-  recordManualAttendanceAction,
   startSessionAction,
   type InstructorCourseOption,
   type InstructorSessionRecord,
@@ -32,7 +36,6 @@ import {
 } from "./actions";
 import {
   decideFirstEnrollmentRequestAction,
-  getInstructorEnrollmentRequestsAction,
   type InstructorEnrollmentRequestItem,
 } from "@/app/admin/security/actions";
 import {
@@ -93,11 +96,19 @@ export default function InstructorSessionsPage() {
     useState<InstructorSessionRecord | null>(null);
   const [attendees, setAttendees] = useState<AttendeeItem[]>([]);
   const [loadingAttendees, setLoadingAttendees] = useState(false);
+  const [refreshingAttendees, setRefreshingAttendees] = useState(false);
+  const [realtimeStatus, setRealtimeStatus] = useState<
+    "connecting" | "subscribed" | "reconnecting"
+  >("connecting");
+  const attendanceSeqRef = useRef(0);
+  const latestAppliedSeqRef = useRef(0);
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualCandidates, setManualCandidates] = useState<ManualAttendanceCandidate[]>([]);
+  const [manualSearchQuery, setManualSearchQuery] = useState("");
   const [manualStudentId, setManualStudentId] = useState("");
   const [manualReason, setManualReason] = useState("");
   const [manualError, setManualError] = useState("");
+  const [manualSuccess, setManualSuccess] = useState("");
   const [manualBusy, setManualBusy] = useState(false);
 
   // Action busy / inline confirmation states (no blocking alert()/confirm())
@@ -179,82 +190,240 @@ export default function InstructorSessionsPage() {
   }, [showLivePanel, confirmCloseTarget]);
 
   const observedSessionId = presentingSession?.id ?? viewingHistorySession?.id ?? null;
+  const presentingSessionId = presentingSession?.id ?? null;
 
-  // Load attendees when presenting QR or inspecting a session's attendance history
+  const applyAttendanceSnapshot = useCallback(
+    (targetSessionId: string, list: AttendeeItem[], seq: number) => {
+      if (!shouldApplyAttendanceSnapshot(seq, latestAppliedSeqRef.current)) {
+        return;
+      }
+      latestAppliedSeqRef.current = seq;
+      const deduped = dedupeAttendeesByStudent(list as LiveAttendeeItem[]) as AttendeeItem[];
+      setAttendees(deduped);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetSessionId ? { ...s, attendance_count: deduped.length } : s
+        )
+      );
+    },
+    []
+  );
+
+  const fetchLiveSlice = useCallback(
+    async (
+      sessionId: string,
+      include: string,
+      options?: { updateAttendees?: boolean; updateEnrollment?: boolean; updateOtp?: boolean }
+    ) => {
+      const seq = options?.updateAttendees ? ++attendanceSeqRef.current : 0;
+      const enrollEpoch = enrollmentPollEpochRef.current;
+      const res = await fetch(
+        `/api/admin/attendance/live?sessionId=${encodeURIComponent(sessionId)}&include=${encodeURIComponent(include)}`,
+        { method: "GET", cache: "no-store" }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        otp?: string;
+        qrToken?: string;
+        timing?: ServerTimingMetadata | null;
+        attendees?: AttendeeItem[];
+        enrollmentRequests?: InstructorEnrollmentRequestItem[];
+      };
+
+      if (!res.ok) {
+        return data;
+      }
+
+      if (options?.updateOtp) {
+        if (data.otp) setOtp(data.otp);
+        if (data.qrToken) setQrToken(data.qrToken);
+        if (data.timing) {
+          projectorClockOffsetMsRef.current = data.timing.serverNowMs - Date.now();
+          setProjectorTiming(data.timing);
+          setProjectorCountdownSec(data.timing.remainingSeconds);
+        }
+      }
+
+      if (options?.updateAttendees && Array.isArray(data.attendees)) {
+        applyAttendanceSnapshot(sessionId, data.attendees, seq);
+      }
+
+      if (
+        options?.updateEnrollment &&
+        Array.isArray(data.enrollmentRequests) &&
+        enrollmentPollEpochRef.current === enrollEpoch
+      ) {
+        setEnrollmentRequests(data.enrollmentRequests);
+        setEnrollmentPanelError("");
+      }
+
+      return data;
+    },
+    [applyAttendanceSnapshot]
+  );
+
+  // Load attendees on session inspect/present & keep live list synchronized via authenticated Realtime + safe reconciliation
   useEffect(() => {
     if (!observedSessionId) return;
 
     let cancelled = false;
-    const loadAttendees = async () => {
+    attendanceSeqRef.current = 0;
+    latestAppliedSeqRef.current = 0;
+
+    const loadInitial = async () => {
       setLoadingAttendees(true);
-      const res = await getSessionAttendeesAction(observedSessionId);
-      if (!cancelled) {
-        setAttendees((res.attendees as unknown as AttendeeItem[]) || []);
-        setLoadingAttendees(false);
+      try {
+        const seq = ++attendanceSeqRef.current;
+        const res = await fetch(
+          `/api/admin/attendance/live?sessionId=${encodeURIComponent(observedSessionId)}&include=attendees`,
+          { method: "GET", cache: "no-store" }
+        );
+        if (!cancelled && res.ok) {
+          const data = (await res.json()) as { attendees?: AttendeeItem[] };
+          if (Array.isArray(data.attendees)) {
+            applyAttendanceSnapshot(observedSessionId, data.attendees, seq);
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingAttendees(false);
+        }
       }
     };
-    loadAttendees();
+    loadInitial();
 
-    if (!presentingSession) {
+    if (!presentingSessionId) {
       return () => {
         cancelled = true;
       };
     }
 
-    const channel = supabase
-      .channel(`attendance_changes_${presentingSession.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "attendance",
-          filter: `session_id=eq.${presentingSession.id}`,
-        },
-        async () => {
-          const res = await getSessionAttendeesAction(presentingSession.id);
-          if (!cancelled) {
-            const list = (res.attendees as unknown as AttendeeItem[]) || [];
-            setAttendees(list);
-            setSessions((prev) =>
-              prev.map((s) =>
-                s.id === presentingSession.id ? { ...s, attendance_count: list.length } : s
-              )
-            );
+    setRealtimeStatus("connecting");
+    let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+    let reconcileTimer: ReturnType<typeof setInterval> | null = null;
+    let authSub: { unsubscribe: () => void } | null = null;
+
+    const reconcile = async () => {
+      if (cancelled) return;
+      try {
+        await fetchLiveSlice(presentingSessionId, "attendees,enrollment", {
+          updateAttendees: true,
+          updateEnrollment: true,
+        });
+      } catch {
+        // Keep interval alive on transient network drops
+      }
+    };
+
+    const startRealtime = async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          supabase.realtime.setAuth(session.access_token);
+        }
+      } catch {
+        // Fallback polling continues safely
+      }
+
+      if (cancelled) return;
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange(
+        (_event: string, nextSession: { access_token?: string } | null) => {
+          if (nextSession?.access_token) {
+            supabase.realtime.setAuth(nextSession.access_token);
           }
         }
-      )
-      .subscribe();
+      );
+      authSub = subscription;
+
+      activeChannel = supabase
+        .channel(`attendance_changes_${presentingSessionId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "attendance",
+            filter: `session_id=eq.${presentingSessionId}`,
+          },
+          async () => {
+            if (cancelled) return;
+            try {
+              await fetchLiveSlice(presentingSessionId, "attendees", {
+                updateAttendees: true,
+              });
+            } catch {
+              // Reconciliation timer handles missed refreshes
+            }
+          }
+        )
+        .subscribe((status: string) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            setRealtimeStatus("subscribed");
+            reconcile();
+          } else if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            setRealtimeStatus("reconnecting");
+            reconcile();
+          }
+        });
+    };
+
+    startRealtime();
+    reconcileTimer = setInterval(reconcile, 3000);
+
+    const onVisibilityOrOnline = () => {
+      if (document.visibilityState === "visible") {
+        reconcile();
+      }
+    };
+    window.addEventListener("online", onVisibilityOrOnline);
+    window.addEventListener("focus", onVisibilityOrOnline);
+    document.addEventListener("visibilitychange", onVisibilityOrOnline);
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      if (reconcileTimer) clearInterval(reconcileTimer);
+      window.removeEventListener("online", onVisibilityOrOnline);
+      window.removeEventListener("focus", onVisibilityOrOnline);
+      document.removeEventListener("visibilitychange", onVisibilityOrOnline);
+      authSub?.unsubscribe();
+      if (activeChannel) supabase.removeChannel(activeChannel);
     };
-  }, [observedSessionId, presentingSession, supabase]);
+  }, [observedSessionId, presentingSessionId, supabase, applyAttendanceSnapshot, fetchLiveSlice]);
 
-  // Synchronized server-aligned polling + boundary refresh (max <=2s lag) while presenting
+  // Synchronized server-aligned OTP polling + boundary refresh (non-queued route handler)
   useEffect(() => {
-    if (!presentingSession?.id) return;
+    if (!presentingSessionId) return;
 
     let cancelled = false;
     let boundaryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const refreshOtp = async () => {
-      const res = await getSessionOtpAction(presentingSession.id);
-      if (cancelled) return;
-      if ("otp" in res && res.otp) setOtp(res.otp);
-      if ("qrToken" in res && res.qrToken) setQrToken(res.qrToken);
-      if ("timing" in res && res.timing) {
-        projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
-        setProjectorTiming(res.timing);
-        setProjectorCountdownSec(res.timing.remainingSeconds);
-
-        if (boundaryTimer) clearTimeout(boundaryTimer);
-        const msUntilNextBoundary = Math.max(
-          250,
-          res.timing.stepEndsAtMs - res.timing.serverNowMs + 150
-        );
-        boundaryTimer = setTimeout(refreshOtp, msUntilNextBoundary);
+      try {
+        const res = await fetchLiveSlice(presentingSessionId, "otp", {
+          updateOtp: true,
+        });
+        if (cancelled) return;
+        if (res?.timing) {
+          if (boundaryTimer) clearTimeout(boundaryTimer);
+          const msUntilNextBoundary = Math.max(
+            250,
+            res.timing.stepEndsAtMs - res.timing.serverNowMs + 150
+          );
+          boundaryTimer = setTimeout(refreshOtp, msUntilNextBoundary);
+        }
+      } catch {
+        // Retry on next 2s interval
       }
     };
 
@@ -265,11 +434,11 @@ export default function InstructorSessionsPage() {
       clearInterval(interval);
       if (boundaryTimer) clearTimeout(boundaryTimer);
     };
-  }, [presentingSession]);
+  }, [presentingSessionId, fetchLiveSlice]);
 
   // Smooth server-aligned countdown display on projector
   useEffect(() => {
-    if (!presentingSession?.id || !projectorTiming) return;
+    if (!presentingSessionId || !projectorTiming) return;
     const tick = setInterval(() => {
       const serverNow = Date.now() + projectorClockOffsetMsRef.current;
       const remSec = Math.max(
@@ -279,40 +448,24 @@ export default function InstructorSessionsPage() {
       setProjectorCountdownSec(remSec);
     }, 250);
     return () => clearInterval(tick);
-  }, [presentingSession?.id, projectorTiming]);
+  }, [presentingSessionId, projectorTiming]);
 
-  // Poll first-time WebAuthn enrollment approval requests while presenting
-  const loadEnrollmentRequests = useCallback(async (sessionId: string) => {
-    const startEpoch = enrollmentPollEpochRef.current;
-    const res = await getInstructorEnrollmentRequestsAction(sessionId);
-    if (res.ok && enrollmentPollEpochRef.current === startEpoch) {
-      setEnrollmentRequests(res.requests);
-      setEnrollmentPanelError("");
-    }
-  }, []);
+  const loadEnrollmentRequests = useCallback(
+    async (sessionId: string) => {
+      await fetchLiveSlice(sessionId, "enrollment", { updateEnrollment: true });
+    },
+    [fetchLiveSlice]
+  );
 
   useEffect(() => {
-    if (!presentingSession?.id) {
+    if (!presentingSessionId) {
       setEnrollmentRequests([]);
       setEnrollmentPanelSuccess("");
       setEnrollmentPanelError("");
       return;
     }
-    let cancelled = false;
-    const poll = async () => {
-      const startEpoch = enrollmentPollEpochRef.current;
-      const res = await getInstructorEnrollmentRequestsAction(presentingSession.id);
-      if (!cancelled && res.ok && enrollmentPollEpochRef.current === startEpoch) {
-        setEnrollmentRequests(res.requests);
-      }
-    };
-    poll();
-    const timer = setInterval(poll, 3500);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [presentingSession?.id]);
+    loadEnrollmentRequests(presentingSessionId);
+  }, [presentingSessionId, loadEnrollmentRequests]);
 
   const handleDecideSessionEnrollment = async (
     requestId: string,
@@ -435,18 +588,11 @@ export default function InstructorSessionsPage() {
     setShowLivePanel(false);
     setShowManualForm(false);
     try {
-      const res = await getSessionOtpAction(sessionRecord.id);
-      if ("error" in res && res.error) {
-        setPageBanner({ type: "err", text: res.error });
+      const data = await fetchLiveSlice(sessionRecord.id, "otp", { updateOtp: true });
+      if (data.error) {
+        setPageBanner({ type: "err", text: data.error });
         setPresentingSession(null);
         return;
-      }
-      setOtp("otp" in res ? res.otp || "" : "");
-      setQrToken("qrToken" in res ? res.qrToken || "" : "");
-      if ("timing" in res && res.timing) {
-        projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
-        setProjectorTiming(res.timing);
-        setProjectorCountdownSec(res.timing.remainingSeconds);
       }
       setPresentingSession(sessionRecord);
     } catch {
@@ -529,6 +675,19 @@ export default function InstructorSessionsPage() {
     }
   };
 
+  const handleRefreshAttendeesNow = async () => {
+    if (!presentingSession || refreshingAttendees) return;
+    setRefreshingAttendees(true);
+    try {
+      await fetchLiveSlice(presentingSession.id, "attendees,enrollment", {
+        updateAttendees: true,
+        updateEnrollment: true,
+      });
+    } finally {
+      setRefreshingAttendees(false);
+    }
+  };
+
   const openManualFallback = async () => {
     if (!presentingSession || loadingManualCandidates) return;
     if (showManualForm) {
@@ -537,12 +696,21 @@ export default function InstructorSessionsPage() {
     }
     setLoadingManualCandidates(true);
     setManualError("");
+    setManualSuccess("");
     try {
-      const res = await getSessionManualCandidatesAction(presentingSession.id);
-      if (res.error) {
-        setManualError(res.error);
+      const res = await fetch(
+        `/api/admin/attendance/manual?sessionId=${encodeURIComponent(presentingSession.id)}`,
+        { method: "GET", cache: "no-store" }
+      );
+      const data = (await res.json()) as {
+        candidates?: ManualAttendanceCandidate[];
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setManualError(data.error || "تعذر تحميل قائمة الطلاب المسجلين.");
       }
-      setManualCandidates(res.candidates);
+      setManualCandidates(data.candidates ?? []);
+      setManualSearchQuery("");
       setManualStudentId("");
       setManualReason("");
       setShowManualForm(true);
@@ -563,33 +731,57 @@ export default function InstructorSessionsPage() {
 
     setManualBusy(true);
     setManualError("");
+    setManualSuccess("");
     try {
-      const res = await recordManualAttendanceAction(
-        presentingSession.id,
-        manualStudentId,
-        manualReason,
-        "manual"
-      );
-      if (res.error) {
-        setManualError(res.error);
+      const res = await fetch("/api/admin/attendance/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: presentingSession.id,
+          studentId: manualStudentId,
+          reason: manualReason,
+          status: "manual",
+        }),
+      });
+      const data = (await res.json()) as {
+        success?: boolean;
+        attendee?: AttendeeItem | null;
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setManualError(data.error || "تعذر تسجيل الحضور اليدوي.");
         return;
       }
 
-      const [attRes, candRes] = await Promise.all([
-        getSessionAttendeesAction(presentingSession.id),
-        getSessionManualCandidatesAction(presentingSession.id),
-      ]);
-      const list = (attRes.attendees as unknown as AttendeeItem[]) || [];
-      setAttendees(list);
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === presentingSession.id ? { ...s, attendance_count: list.length } : s
-        )
-      );
-      setManualCandidates(candRes.candidates);
+      if (data.attendee) {
+        const nextSeq = ++attendanceSeqRef.current;
+        latestAppliedSeqRef.current = nextSeq;
+        const nextMerged = mergeServerConfirmedAttendee(
+          attendees as LiveAttendeeItem[],
+          data.attendee as LiveAttendeeItem
+        ) as AttendeeItem[];
+        setAttendees(nextMerged);
+        setSessions((curr) =>
+          curr.map((s) =>
+            s.id === presentingSession.id
+              ? { ...s, attendance_count: nextMerged.length }
+              : s
+          )
+        );
+      } else {
+        await fetchLiveSlice(presentingSession.id, "attendees", {
+          updateAttendees: true,
+        });
+      }
+
+      setManualCandidates((prev) => prev.filter((c) => c.id !== manualStudentId));
+      setManualSearchQuery("");
       setManualStudentId("");
       setManualReason("");
+      setManualSuccess("تم تسجيل الحضور اليدوي بنجاح.");
       setShowManualForm(false);
+    } catch {
+      setManualError("تعذر الاتصال بالخادم لتسجيل الحضور اليدوي. حاول مرة أخرى.");
     } finally {
       setManualBusy(false);
     }
@@ -776,9 +968,35 @@ export default function InstructorSessionsPage() {
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-4">
               <div>
                 <h2 className="text-lg font-extrabold">المحضر اللحظي</h2>
-                <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>{attendees.length} طالب مسجل</p>
+                <div className="flex items-center gap-2">
+                  <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>{attendees.length} طالب مسجل</p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      realtimeStatus === "subscribed"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        realtimeStatus === "subscribed" ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+                      }`}
+                    />
+                    {realtimeStatus === "subscribed" ? "مزامنة فورية" : "مزامنة تلقائية"}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={refreshingAttendees}
+                  aria-busy={refreshingAttendees}
+                  aria-label="تحديث سجل الحضور"
+                  onClick={handleRefreshAttendeesNow}
+                  className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${refreshingAttendees ? "animate-spin" : ""}`} />
+                </button>
                 <button
                   type="button"
                   disabled={loadingManualCandidates}
@@ -893,6 +1111,15 @@ export default function InstructorSessionsPage() {
                 </div>
               )}
 
+              {manualSuccess && (
+                <p
+                  role="status"
+                  className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                >
+                  {manualSuccess}
+                </p>
+              )}
+
               {showManualForm && (
                 <form
                   onSubmit={submitManualFallback}
@@ -907,6 +1134,17 @@ export default function InstructorSessionsPage() {
                     </p>
                   )}
                   <div>
+                    <label htmlFor="manual-student-search" className="sr-only">
+                      بحث باسم الطالب أو الكود الجامعي
+                    </label>
+                    <input
+                      id="manual-student-search"
+                      type="search"
+                      value={manualSearchQuery}
+                      onChange={(e) => setManualSearchQuery(e.target.value)}
+                      placeholder="ابحث بالاسم أو الكود الجامعي..."
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-2 text-xs mb-2"
+                    />
                     <label htmlFor="manual-student-select" className="sr-only">
                       اختيار الطالب
                     </label>
@@ -918,7 +1156,7 @@ export default function InstructorSessionsPage() {
                       required
                     >
                       <option value="">-- اختر الطالب المقيد بالمادة --</option>
-                      {manualCandidates.map((c) => (
+                      {filterManualCandidates(manualCandidates, manualSearchQuery).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.student_code})
                         </option>

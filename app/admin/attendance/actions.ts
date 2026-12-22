@@ -1,18 +1,17 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import {
   assertInstructorOwnsSession,
   requireActiveInstructor,
 } from "@/lib/auth";
 import { isValidUuid } from "@/lib/security";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import type { ServerTimingMetadata } from "@/lib/totp";
 import {
-  generateQrToken,
-  generateTOTP,
-  getServerTimingMetadata,
-  type ServerTimingMetadata,
-} from "@/lib/totp";
+  fetchManualCandidatesForInstructor,
+  fetchSessionAttendeesForInstructor,
+  getSessionDisplayTokensForInstructor,
+  recordManualAttendanceForInstructor,
+} from "@/lib/instructor-attendance";
 
 export interface InstructorSessionSummary {
   id: string;
@@ -59,45 +58,8 @@ function computeLifecycleStatus(session: {
 async function getSessionDisplayTokensInternal(
   sessionId: string,
   instructorId: string
-): Promise<
-  | {
-      otp: string;
-      qrToken: string;
-      remainingSeconds: number;
-      timing: ServerTimingMetadata;
-      error?: undefined;
-    }
-  | {
-      error: string;
-      otp?: undefined;
-      qrToken?: undefined;
-      remainingSeconds?: undefined;
-      timing?: undefined;
-    }
-> {
-  const admin = createAdminSupabaseClient();
-  const { data: secretRow, error } = await admin
-    .from("session_secrets")
-    .select("secret_key")
-    .eq("session_id", sessionId)
-    .eq("instructor_id", instructorId)
-    .single();
-
-  if (error || !secretRow?.secret_key) {
-    return { error: "تعذر استرجاع رمز الجلسة." };
-  }
-
-  const nowMs = Date.now();
-  const timing = getServerTimingMetadata(nowMs);
-  const otp = generateTOTP(secretRow.secret_key, timing.step);
-  const qrToken = generateQrToken(secretRow.secret_key, sessionId, nowMs);
-
-  return {
-    otp,
-    qrToken,
-    remainingSeconds: timing.remainingSeconds,
-    timing,
-  };
+) {
+  return getSessionDisplayTokensForInstructor(sessionId, instructorId);
 }
 
 export async function getInstructorAttendanceInitAction() {
@@ -323,8 +285,6 @@ export async function startSessionAction(courseId: string) {
     return { error: "تعذر تهيئة رموز العرض للجلسة وتم إغلاقها بأمان. يرجى المحاولة مرة أخرى." };
   }
 
-  revalidatePath("/admin/attendance");
-
   return {
     session,
     otp: tokens.otp,
@@ -378,7 +338,6 @@ export async function closeSessionAction(sessionId: string) {
     return { error: "تعذر إغلاق الجلسة." };
   }
 
-  revalidatePath("/admin/attendance");
   return { success: true };
 }
 
@@ -388,28 +347,12 @@ export async function getSessionAttendeesAction(sessionId: string) {
     return { attendees: [] };
   }
 
-  const { supabase, userId } = auth.context;
-  const sessionCheck = await assertInstructorOwnsSession(supabase, sessionId, userId);
-  if (!sessionCheck.ok) {
-    return { attendees: [] };
-  }
-
-  const { data } = await supabase
-    .from("attendance")
-    .select(
-      `
-      status,
-      attendance_source,
-      manual_reason,
-      recorded_at,
-      students (id, name, student_code, academic_year)
-    `
-    )
-    .eq("session_id", sessionId)
-    .eq("instructor_id", userId)
-    .order("recorded_at", { ascending: false });
-
-  return { attendees: data ?? [] };
+  const { attendees } = await fetchSessionAttendeesForInstructor(
+    auth.context.supabase,
+    sessionId,
+    auth.context.userId
+  );
+  return { attendees };
 }
 
 export interface ManualAttendanceCandidate {
@@ -428,61 +371,11 @@ export async function getSessionManualCandidatesAction(sessionId: string): Promi
     return { candidates: [], error: auth.error };
   }
 
-  const { supabase, userId } = auth.context;
-  const sessionCheck = await assertInstructorOwnsSession(supabase, sessionId, userId);
-  if (!sessionCheck.ok || !sessionCheck.isActive || !sessionCheck.courseId) {
-    return { candidates: [], error: "الجلسة غير نشطة أو غير مصرح بها." };
-  }
-
-  const [{ data: enrollments, error: enrollErr }, { data: attended }] =
-    await Promise.all([
-      supabase
-        .from("course_enrollments")
-        .select(
-          `
-          students!inner (
-            id,
-            student_code,
-            name,
-            academic_year,
-            is_active
-          )
-        `
-        )
-        .eq("course_id", sessionCheck.courseId)
-        .eq("instructor_id", userId)
-        .is("removed_at", null),
-      supabase
-        .from("attendance")
-        .select("student_id")
-        .eq("session_id", sessionId)
-        .eq("instructor_id", userId),
-    ]);
-
-  if (enrollErr) {
-    return { candidates: [], error: "تعذر تحميل قائمة الطلاب المسجلين." };
-  }
-
-  const attendedIds = new Set((attended ?? []).map((a) => a.student_id));
-  const candidates: ManualAttendanceCandidate[] = [];
-
-  for (const row of enrollments ?? []) {
-    const rel = row.students as unknown as
-      | (ManualAttendanceCandidate & { is_active?: boolean })
-      | Array<ManualAttendanceCandidate & { is_active?: boolean }>
-      | null;
-    const st = Array.isArray(rel) ? rel[0] : rel;
-    if (!st || !st.is_active || attendedIds.has(st.id)) continue;
-    candidates.push({
-      id: st.id,
-      student_code: st.student_code,
-      name: st.name,
-      academic_year: st.academic_year,
-    });
-  }
-
-  candidates.sort((a, b) => a.name.localeCompare(b.name, "ar"));
-  return { candidates };
+  return fetchManualCandidatesForInstructor(
+    auth.context.supabase,
+    sessionId,
+    auth.context.userId
+  );
 }
 
 export async function recordManualAttendanceAction(
@@ -497,65 +390,15 @@ export async function recordManualAttendanceAction(
     return { error: auth.error };
   }
 
-  if (!isValidUuid(sessionId) || !isValidUuid(studentId)) {
-    return { error: "بيانات الجلسة أو الطالب غير صالحة." };
-  }
-
-  const trimmedReason = typeof reason === "string" ? reason.trim() : "";
-  if (trimmedReason.length < 3 || trimmedReason.length > 300) {
-    return { error: "يرجى كتابة سبب واضح للتسجيل اليدوي (من 3 إلى 300 حرف)." };
-  }
-
-  if (status !== "manual" && status !== "absent") {
-    return { error: "حالة الحضور اليدوي غير صالحة." };
-  }
-
-  const cleanNotes =
-    typeof notes === "string" && notes.trim().length > 0
-      ? notes.trim().slice(0, 500)
-      : null;
-
-  const { supabase } = auth.context;
-  const { error } = await supabase.rpc("instructor_record_manual_attendance", {
-    p_session_id: sessionId,
-    p_student_id: studentId,
-    p_reason: trimmedReason,
-    p_status: status,
-    p_notes: cleanNotes,
-  });
-
-  if (error) {
-    const msg = error.message ?? "";
-    if (msg.includes("ALREADY_ATTENDED")) {
-      return { error: "تم تسجيل حضور هذا الطالب مسبقاً في هذه الجلسة." };
+  return recordManualAttendanceForInstructor(
+    auth.context.supabase,
+    auth.context.userId,
+    {
+      sessionId,
+      studentId,
+      reason,
+      status,
+      notes,
     }
-    if (msg.includes("SESSION_CLOSED")) {
-      return { error: "لا يمكن التسجيل اليدوي في جلسة مغلقة." };
-    }
-    if (msg.includes("COURSE_ARCHIVED")) {
-      return { error: "لا يمكن تسجيل الحضور اليدوي لمادة مؤرشفة." };
-    }
-    if (
-      msg.includes("SESSION_NOT_OWNED") ||
-      msg.includes("STUDENT_NOT_OWNED") ||
-      msg.includes("UNAUTHORIZED_COURSE") ||
-      msg.includes("UNAUTHORIZED_INSTRUCTOR")
-    ) {
-      return { error: "غير مصرح لك بتسجيل حضور هذا الطالب في هذه الجلسة." };
-    }
-    if (msg.includes("STUDENT_NOT_ENROLLED")) {
-      return { error: "الطالب غير مقيد في مادة هذه الجلسة." };
-    }
-    if (msg.includes("STUDENT_INACTIVE")) {
-      return { error: "حساب الطالب غير نشط." };
-    }
-    if (msg.includes("INSTRUCTOR_SUSPENDED")) {
-      return { error: "تم تعليق حسابك من قبل إدارة المنصة." };
-    }
-    console.error("[recordManualAttendanceAction] RPC error:", msg);
-    return { error: "تعذر تسجيل الحضور اليدوي." };
-  }
-
-  revalidatePath("/admin/attendance");
-  return { success: true };
+  );
 }

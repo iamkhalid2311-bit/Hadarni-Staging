@@ -12,6 +12,7 @@ import type {
 import { isValidUuid } from "@/lib/security";
 import { buildCredentialReference } from "@/lib/security-engine";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { fetchInstructorEnrollmentRequests } from "@/lib/instructor-attendance";
 import type { AttestationAssuranceStatus } from "@/lib/webauthn";
 
 export interface InstructorSecurityEventItem {
@@ -872,72 +873,11 @@ export async function getInstructorEnrollmentRequestsAction(
     return { ok: false, error: auth.error };
   }
 
-  if (sessionId && !isValidUuid(sessionId)) {
-    return { ok: false, error: "معرف الجلسة غير صالح." };
-  }
-
-  const { supabase, userId } = auth.context;
-  let query = supabase
-    .from("webauthn_enrollment_requests")
-    .select("*")
-    .eq("instructor_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  if (sessionId) {
-    query = query.eq("session_id", sessionId);
-  }
-
-  const [{ data: rows, error }, { data: stuRows }, { data: courseRows }] =
-    await Promise.all([
-      query,
-      supabase
-        .from("students")
-        .select("id, name, student_code")
-        .eq("instructor_id", userId),
-      supabase
-        .from("courses")
-        .select("id, title")
-        .eq("instructor_id", userId),
-    ]);
-
-  if (error) {
-    console.error("[getInstructorEnrollmentRequestsAction] Failed:", error.message);
-    return { ok: false, error: "تعذر تحميل طلبات ربط الأجهزة." };
-  }
-
-  const studentMap = new Map((stuRows ?? []).map((s) => [s.id, s]));
-  const courseMap = new Map((courseRows ?? []).map((c) => [c.id, c.title]));
-  const nowIso = new Date().toISOString();
-
-  const requests: InstructorEnrollmentRequestItem[] = (rows ?? []).map((er) => {
-    const stu = studentMap.get(er.student_id);
-    let effectiveStatus = er.status as EnrollmentRequestStatus;
-    if (
-      (effectiveStatus === "pending" || effectiveStatus === "approved") &&
-      er.expires_at &&
-      er.expires_at <= nowIso
-    ) {
-      effectiveStatus = "expired";
-    }
-    return {
-      id: er.id,
-      student_id: er.student_id,
-      student_name: stu?.name ?? "طالب غير معروف",
-      student_code: stu?.student_code ?? "—",
-      session_id: er.session_id,
-      course_id: er.course_id,
-      course_title: er.course_id ? (courseMap.get(er.course_id) ?? null) : null,
-      status: effectiveStatus,
-      review_note: er.review_note ?? null,
-      expires_at: er.expires_at ?? null,
-      reviewed_at: er.reviewed_at ?? null,
-      consumed_at: er.consumed_at ?? null,
-      created_at: er.created_at,
-    };
-  });
-
-  return { ok: true, requests };
+  return fetchInstructorEnrollmentRequests(
+    auth.context.supabase,
+    auth.context.userId,
+    sessionId
+  );
 }
 
 export async function decideFirstEnrollmentRequestAction(
