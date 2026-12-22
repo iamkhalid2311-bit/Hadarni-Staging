@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NavLinkStatusIndicator } from "@/components/ui/loading";
 
 export default function Home() {
   return (
@@ -22,15 +23,17 @@ export default function Home() {
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-8">
           <Link 
             href="/login" 
-            className="w-full sm:w-auto rounded-full bg-blue-600 text-white px-10 py-4 text-lg font-bold hover:bg-blue-700 transition shadow-xl shadow-blue-500/25"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-full bg-blue-600 text-white px-10 py-4 text-lg font-bold hover:bg-blue-700 transition shadow-xl shadow-blue-500/25"
           >
-            تسجيل الدخول
+            <span>تسجيل الدخول</span>
+            <NavLinkStatusIndicator />
           </Link>
           <Link 
             href="/signup" 
-            className="w-full sm:w-auto rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-foreground px-10 py-4 text-lg font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-foreground px-10 py-4 text-lg font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
           >
-            إنشاء حساب جديد
+            <span>إنشاء حساب جديد</span>
+            <NavLinkStatusIndicator />
           </Link>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { LoadingSpinner, NavLinkStatusIndicator } from "@/components/ui/loading";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,12 +69,25 @@ export function SignupForm() {
 
           {state?.error ? <p className="text-sm text-rose-600 dark:text-rose-200">{state.error}</p> : null}
 
-          <Button type="submit" className="w-full" disabled={isPending}>
-            {isPending ? "جاري إنشاء الحساب..." : "إنشاء حساب"}
+          <Button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-2"
+            disabled={isPending}
+            aria-busy={isPending}
+          >
+            {isPending && <LoadingSpinner size="sm" />}
+            <span>{isPending ? "جاري إنشاء الحساب..." : "إنشاء حساب"}</span>
           </Button>
           
           <p className="text-center text-sm mt-4 opacity-70">
-            لديك حساب بالفعل؟ <Link href="/login" className="text-blue-600 font-bold hover:underline">تسجيل الدخول</Link>
+            لديك حساب بالفعل؟{" "}
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1 text-blue-600 font-bold hover:underline"
+            >
+              <span>تسجيل الدخول</span>
+              <NavLinkStatusIndicator />
+            </Link>
           </p>
         </form>
       </CardContent>

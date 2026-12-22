@@ -1,6 +1,6 @@
 import { adminLogoutAction } from "@/app/admin/actions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/loading";
 import Link from "next/link";
 import { BookOpen, Users, QrCode, BarChart3, ShieldAlert } from "lucide-react";
 
@@ -72,9 +72,13 @@ export default async function InstructorOverviewPage() {
         </div>
 
         <form action={adminLogoutAction}>
-          <Button type="submit" variant="destructive" className="font-bold">
+          <SubmitButton
+            variant="destructive"
+            pendingText="جاري تسجيل الخروج..."
+            className="font-bold"
+          >
             تسجيل الخروج
-          </Button>
+          </SubmitButton>
         </form>
       </section>
 

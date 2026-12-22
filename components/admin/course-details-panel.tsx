@@ -25,6 +25,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { LoadingSpinner, NavLinkStatusIndicator } from "@/components/ui/loading";
 import {
   editStudentProfileAction,
   reactivateStudentEnrollmentAction,
@@ -154,6 +155,8 @@ export function CourseDetailsPanel({
       setEditingNoteId(null);
       setBanner({ type: "ok", text: "تم حفظ ملاحظة الطالب لهذه المادة." });
       router.refresh();
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء حفظ الملاحظة." });
     } finally {
       setBusy(false);
     }
@@ -177,6 +180,8 @@ export function CourseDetailsPanel({
       setEditingStudent(null);
       setBanner({ type: "ok", text: "تم تحديث بيانات الطالب بنجاح." });
       router.refresh();
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء تحديث بيانات الطالب." });
     } finally {
       setBusy(false);
     }
@@ -195,6 +200,8 @@ export function CourseDetailsPanel({
       }
       setBanner({ type: "ok", text: "تم حفظ إعدادات المادة." });
       router.refresh();
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء حفظ إعدادات المادة." });
     } finally {
       setBusy(false);
     }
@@ -278,6 +285,9 @@ export function CourseDetailsPanel({
         router.push("/admin/courses");
         router.refresh();
       }
+    } catch {
+      setConfirmModal(null);
+      setBanner({ type: "err", text: "حدث خطأ غير متوقع في الاتصال بالخادم. حاول مرة أخرى." });
     } finally {
       setBusy(false);
     }
@@ -294,6 +304,7 @@ export function CourseDetailsPanel({
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>العودة إلى المواد الدراسية</span>
+            <NavLinkStatusIndicator />
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-heading font-extrabold">{course.title}</h1>
@@ -805,9 +816,11 @@ export function CourseDetailsPanel({
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                aria-busy={busy}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
-                {busy ? "جاري الحفظ..." : "حفظ"}
+                {busy && <LoadingSpinner size="sm" />}
+                <span>{busy ? "جاري الحفظ..." : "حفظ"}</span>
               </button>
             </div>
           </form>
@@ -855,14 +868,16 @@ export function CourseDetailsPanel({
             <button
               type="button"
               disabled={busy}
+              aria-busy={busy}
               onClick={handleConfirmAction}
-              className={`rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
                 confirmModal.kind === "reactivate_enrollment" || confirmModal.kind === "restore"
                   ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
                   : "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
               }`}
             >
-              {busy ? "جاري التنفيذ..." : "تأكيد"}
+              {busy && <LoadingSpinner size="sm" />}
+              <span>{busy ? "جاري التنفيذ..." : "تأكيد"}</span>
             </button>
           </div>
         </ModalDialog>

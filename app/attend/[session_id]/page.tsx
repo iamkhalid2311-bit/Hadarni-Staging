@@ -20,6 +20,7 @@ import {
   type ClientWebAuthnRegistrationOptions,
 } from "@/lib/webauthn-client";
 import type { EnrollmentRequestStatus } from "@/lib/database.types";
+import { InlineLoadingBanner, LoadingSpinner } from "@/components/ui/loading";
 
 export default function StudentAttendPage() {
   const { session_id } = useParams() as { session_id: string };
@@ -35,6 +36,10 @@ export default function StudentAttendPage() {
     "none" | "RECORDED" | "ALREADY_RECORDED"
   >("none");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedOtp, setSelectedOtp] = useState<string | null>(null);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionsFetchError, setOptionsFetchError] = useState(false);
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
 
   // Server-driven anti-cheat & timing states
   const [cooldownTime, setCooldownTime] = useState(0);
@@ -139,11 +144,14 @@ export default function StudentAttendPage() {
         return;
       }
 
-      const webAuthnSupported = isWebAuthnSupportedInBrowser();
-      const res = await getSessionOptions(session_id, trimmed, tokenToSend, {
-        webAuthnSupported,
-        forceRefresh: opts?.forceRefresh,
-      });
+      setLoadingOptions(true);
+      setOptionsFetchError(false);
+      try {
+        const webAuthnSupported = isWebAuthnSupportedInBrowser();
+        const res = await getSessionOptions(session_id, trimmed, tokenToSend, {
+          webAuthnSupported,
+          forceRefresh: opts?.forceRefresh,
+        });
 
       if (
         ("status" in res && res.status === "ALREADY_RECORDED") ||
@@ -260,6 +268,12 @@ export default function StudentAttendPage() {
           setStepCountdownSec(null);
         }
         if (res.courseTitle) setCourseTitle(res.courseTitle);
+      }
+      } catch {
+        setOptionsFetchError(true);
+        setErrorMsg("تعذر الاتصال بالخادم للتحقق من الجلسة. تأكد من الإنترنت وأعد المحاولة.");
+      } finally {
+        setLoadingOptions(false);
       }
     },
     [session_id, hasCheckedUrl]
@@ -474,6 +488,11 @@ export default function StudentAttendPage() {
       if (res.status === "approved") {
         await fetchOptions(studentCode);
       }
+    } catch {
+      setEnrollmentFeedback({
+        type: "err",
+        text: "تعذر إرسال طلب الموافقة بسبب انقطاع الاتصال. حاول مرة أخرى.",
+      });
     } finally {
       setEnrollmentBusy(false);
     }
@@ -579,6 +598,11 @@ export default function StudentAttendPage() {
       setRecoveryReason("");
       setShowRecoveryForm(false);
       setRecoveryFeedback({ type: "ok", text: res.message });
+    } catch {
+      setRecoveryFeedback({
+        type: "err",
+        text: "تعذر إرسال طلب الاستعادة بسبب مشكلة في الشبكة. حاول مرة أخرى.",
+      });
     } finally {
       setRecoveryBusy(false);
     }
@@ -596,6 +620,7 @@ export default function StudentAttendPage() {
     }
 
     setIsSubmitting(true);
+    setSelectedOtp(otp);
     isPausedForInteractionRef.current = true;
     setErrorMsg("");
 
@@ -678,8 +703,11 @@ export default function StudentAttendPage() {
       if (res.needsRefresh) {
         await fetchOptions(studentCode, { forceRefresh: true });
       }
+    } catch {
+      setErrorMsg("تعذر إرسال الحضور بسبب خطأ في الشبكة. يرجى المحاولة مرة أخرى.");
     } finally {
       setIsSubmitting(false);
+      setSelectedOtp(null);
       isPausedForInteractionRef.current = false;
     }
   };
@@ -839,10 +867,20 @@ export default function StudentAttendPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => fetchOptions(studentCode)}
-                      className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                      disabled={refreshingStatus}
+                      aria-busy={refreshingStatus}
+                      onClick={async () => {
+                        setRefreshingStatus(true);
+                        try {
+                          await fetchOptions(studentCode);
+                        } finally {
+                          setRefreshingStatus(false);
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
                     >
-                      تحديث الحالة الآن
+                      {refreshingStatus && <LoadingSpinner size="xs" />}
+                      <span>{refreshingStatus ? "جاري التحديث..." : "تحديث الحالة الآن"}</span>
                     </button>
                   </div>
                 )}
@@ -877,12 +915,16 @@ export default function StudentAttendPage() {
                   <button
                     type="button"
                     disabled={enrollmentBusy}
+                    aria-busy={enrollmentBusy}
                     onClick={handleRequestFirstEnrollmentApproval}
-                    className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
                   >
-                    {enrollmentBusy
-                      ? "جاري إرسال الطلب..."
-                      : "طلب موافقة المحاضر لربط الجهاز"}
+                    {enrollmentBusy && <LoadingSpinner size="sm" />}
+                    <span>
+                      {enrollmentBusy
+                        ? "جاري إرسال الطلب..."
+                        : "طلب موافقة المحاضر لربط الجهاز"}
+                    </span>
                   </button>
                 )}
               </div>
@@ -903,10 +945,14 @@ export default function StudentAttendPage() {
                 <button
                   type="button"
                   disabled={webAuthnRegistering}
+                  aria-busy={webAuthnRegistering}
                   onClick={handleRegisterDeviceWebAuthn}
-                  className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
                 >
-                  {webAuthnRegistering ? "جاري تسجيل مفتاح الجهاز..." : "ربط هذا الجهاز والمتابعة"}
+                  {webAuthnRegistering && <LoadingSpinner size="sm" />}
+                  <span>
+                    {webAuthnRegistering ? "جاري تسجيل مفتاح الجهاز..." : "ربط هذا الجهاز والمتابعة"}
+                  </span>
                 </button>
               </div>
             ) : options.length > 0 ? (
@@ -945,18 +991,44 @@ export default function StudentAttendPage() {
                   {options.map((opt) => (
                     <button
                       key={opt}
+                      type="button"
                       disabled={isSubmitting || isChallengeExpired}
+                      aria-busy={isSubmitting && selectedOtp === opt}
                       onClick={() => handleSelectOTP(opt)}
-                      className="bg-black/5 hover:bg-blue-500/20 dark:bg-white/5 dark:hover:bg-blue-500/20 border border-black/10 dark:border-white/10 py-6 rounded-xl font-mono text-2xl font-bold tracking-widest transition disabled:opacity-50"
+                      className={`inline-flex items-center justify-center gap-2 border py-6 rounded-xl font-mono text-2xl font-bold tracking-widest transition disabled:opacity-50 ${
+                        isSubmitting && selectedOtp === opt
+                          ? "bg-blue-600/20 border-blue-500 text-blue-700 dark:text-blue-200"
+                          : "bg-black/5 hover:bg-blue-500/20 dark:bg-white/5 dark:hover:bg-blue-500/20 border-black/10 dark:border-white/10"
+                      }`}
                     >
-                      {opt}
+                      {isSubmitting && selectedOtp === opt && <LoadingSpinner size="sm" />}
+                      <span>{opt}</span>
                     </button>
                   ))}
                 </div>
+                {isSubmitting && (
+                  <div className="flex justify-center">
+                    <InlineLoadingBanner label="جاري توثيق الجهاز وتسجيل الحضور..." />
+                  </div>
+                )}
               </div>
             ) : requiresRecoveryAuth ? (
               <div className="text-center text-xs opacity-80 py-2">
                 يرجى استخدام نموذج استعادة مفتاح الجهاز بالأسفل وانتظار موافقة المحاضر.
+              </div>
+            ) : loadingOptions ? (
+              <div className="flex justify-center py-6">
+                <InlineLoadingBanner label="جاري التحقق من الجلسة وبيانات الطالب..." />
+              </div>
+            ) : optionsFetchError ? (
+              <div className="text-center space-y-3 py-4">
+                <button
+                  type="button"
+                  onClick={() => fetchOptions(studentCode, { forceRefresh: true })}
+                  className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-xs font-bold transition"
+                >
+                  إعادة التحقق والمحاولة
+                </button>
               </div>
             ) : (
               <p className="text-center text-sm opacity-60 py-6">
@@ -1075,9 +1147,15 @@ export default function StudentAttendPage() {
                       <button
                         type="submit"
                         disabled={recoveryBusy}
-                        className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2 text-xs font-bold transition disabled:opacity-50"
+                        aria-busy={recoveryBusy}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2 text-xs font-bold transition disabled:opacity-50"
                       >
-                        {recoveryBusy ? "جاري إرسال الطلب..." : "إرسال طلب الاستعادة للمحاضر"}
+                        {recoveryBusy && <LoadingSpinner size="xs" />}
+                        <span>
+                          {recoveryBusy
+                            ? "جاري إرسال الطلب..."
+                            : "إرسال طلب الاستعادة للمحاضر"}
+                        </span>
                       </button>
                     </form>
                   )}

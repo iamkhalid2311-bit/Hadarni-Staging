@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { createCourseAction } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { LoadingSpinner } from "@/components/ui/loading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -49,8 +50,14 @@ export function CreateCourseForm() {
           <p className="text-sm text-green-500 font-semibold">تم إضافة المادة بنجاح!</p>
         )}
 
-        <Button type="submit" disabled={isPending} className="w-full bg-blue-600 hover:bg-blue-700">
-          {isPending ? "جاري الإضافة..." : "إضافة المادة"}
+        <Button
+          type="submit"
+          disabled={isPending}
+          aria-busy={isPending}
+          className="w-full inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700"
+        >
+          {isPending && <LoadingSpinner size="sm" />}
+          <span>{isPending ? "جاري الإضافة..." : "إضافة المادة"}</span>
         </Button>
       </form>
     </div>

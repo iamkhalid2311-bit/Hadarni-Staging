@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { isValidUuid } from "@/lib/security";
@@ -11,10 +12,64 @@ export interface AuthenticatedInstructor {
   accountStatus: AccountStatus;
 }
 
+const getPerRequestVerifiedUser = cache(async () => {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.auth.getUser();
+  return { supabase, user: data?.user ?? null, error };
+});
+
+const verifyActiveInstructorForRequest = cache(
+  async (): Promise<
+    | { ok: true; context: AuthenticatedInstructor }
+    | { ok: false; error: string }
+  > => {
+    try {
+      const { supabase, user, error } = await getPerRequestVerifiedUser();
+
+      if (error || !user) {
+        return { ok: false, error: "غير مصرح لك. يرجى تسجيل الدخول." };
+      }
+
+      const { data: instructor, error: instructorError } = await supabase
+        .from("instructors")
+        .select("id, name, account_status")
+        .eq("id", user.id)
+        .single();
+
+      if (instructorError || !instructor) {
+        return { ok: false, error: "الحساب غير مسجل كمحاضر في المنظومة." };
+      }
+
+      if (instructor.account_status !== "active") {
+        return {
+          ok: false,
+          error: "تم تعليق حسابك من قبل إدارة المنصة. يرجى التواصل مع الدعم.",
+        };
+      }
+
+      return {
+        ok: true,
+        context: {
+          supabase,
+          userId: user.id,
+          email: user.email,
+          name: instructor.name,
+          accountStatus: "active",
+        },
+      };
+    } catch (err) {
+      console.error("[requireActiveInstructor] Verification failed:", err);
+      return { ok: false, error: "تعذر التحقق من صلاحيات الجلسة." };
+    }
+  }
+);
+
 /**
  * Verifies the caller via Supabase Auth (`getUser()`) and confirms an active
  * (`account_status === 'active'`) instructor profile exists in `public.instructors`.
  * `userId` is always derived from the verified server session, never from client input.
+ * Uses React `cache()` so repeated checks within a single server request deduplicate safely
+ * without ever sharing state across requests or users.
  */
 export async function requireActiveInstructor(): Promise<
   | { ok: true; context: AuthenticatedInstructor }
@@ -24,50 +79,45 @@ export async function requireActiveInstructor(): Promise<
     throw new Error("requireActiveInstructor must only execute on the server.");
   }
 
-  try {
-    const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase.auth.getUser();
-
-    if (error || !data?.user) {
-      return { ok: false, error: "غير مصرح لك. يرجى تسجيل الدخول." };
-    }
-
-    const { data: instructor, error: instructorError } = await supabase
-      .from("instructors")
-      .select("id, name, account_status")
-      .eq("id", data.user.id)
-      .single();
-
-    if (instructorError || !instructor) {
-      return { ok: false, error: "الحساب غير مسجل كمحاضر في المنظومة." };
-    }
-
-    if (instructor.account_status !== "active") {
-      return {
-        ok: false,
-        error: "تم تعليق حسابك من قبل إدارة المنصة. يرجى التواصل مع الدعم.",
-      };
-    }
-
-    return {
-      ok: true,
-      context: {
-        supabase,
-        userId: data.user.id,
-        email: data.user.email,
-        name: instructor.name,
-        accountStatus: "active",
-      },
-    };
-  } catch (err) {
-    console.error("[requireActiveInstructor] Verification failed:", err);
-    return { ok: false, error: "تعذر التحقق من صلاحيات الجلسة." };
-  }
+  return verifyActiveInstructorForRequest();
 }
+
+const verifyPlatformAdminForRequest = cache(
+  async (): Promise<
+    | { ok: true; adminUserId: string; admin: ReturnType<typeof createAdminSupabaseClient> }
+    | { ok: false; error: string }
+  > => {
+    try {
+      const { user, error } = await getPerRequestVerifiedUser();
+      if (error || !user) {
+        return { ok: false, error: "غير مصرح لك." };
+      }
+
+      const admin = createAdminSupabaseClient();
+      const { data: adminRow, error: adminErr } = await admin
+        .from("platform_admins")
+        .select("user_id, is_active, revoked_at")
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .is("revoked_at", null)
+        .maybeSingle();
+
+      if (adminErr || !adminRow) {
+        return { ok: false, error: "صلاحيات مالك المنصة غير متوفرة." };
+      }
+
+      return { ok: true, adminUserId: user.id, admin };
+    } catch (err) {
+      console.error("[requirePlatformAdmin] Verification failed:", err);
+      return { ok: false, error: "تعذر التحقق من صلاحيات مالك المنصة." };
+    }
+  }
+);
 
 /**
  * Verifies caller identity via `getUser()` and confirms an active, unrevoked
  * entry in `public.platform_admins` using server-only admin client.
+ * Deduplicated per server request via React `cache()`.
  */
 export async function requirePlatformAdmin(): Promise<
   | { ok: true; adminUserId: string; admin: ReturnType<typeof createAdminSupabaseClient> }
@@ -77,31 +127,7 @@ export async function requirePlatformAdmin(): Promise<
     throw new Error("requirePlatformAdmin must only execute on the server.");
   }
 
-  try {
-    const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data?.user) {
-      return { ok: false, error: "غير مصرح لك." };
-    }
-
-    const admin = createAdminSupabaseClient();
-    const { data: adminRow, error: adminErr } = await admin
-      .from("platform_admins")
-      .select("user_id, is_active, revoked_at")
-      .eq("user_id", data.user.id)
-      .eq("is_active", true)
-      .is("revoked_at", null)
-      .maybeSingle();
-
-    if (adminErr || !adminRow) {
-      return { ok: false, error: "صلاحيات مالك المنصة غير متوفرة." };
-    }
-
-    return { ok: true, adminUserId: data.user.id, admin };
-  } catch (err) {
-    console.error("[requirePlatformAdmin] Verification failed:", err);
-    return { ok: false, error: "تعذر التحقق من صلاحيات مالك المنصة." };
-  }
+  return verifyPlatformAdminForRequest();
 }
 
 export async function assertInstructorOwnsCourse(

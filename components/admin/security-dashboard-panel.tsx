@@ -36,6 +36,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { LoadingSpinner } from "@/components/ui/loading";
 import type { SecurityEventType, SecurityRiskLevel } from "@/lib/database.types";
 
 interface InitialDashboardData {
@@ -188,7 +189,7 @@ export function SecurityDashboardPanel({
 
   // Student trust history modal
   const [trustDetail, setTrustDetail] = useState<StudentTrustHistoryDetail | null>(null);
-  const [loadingTrust, setLoadingTrust] = useState(false);
+  const [loadingTrustStudentId, setLoadingTrustStudentId] = useState<string | null>(null);
 
   // Session report
   const [reportSessionId, setReportSessionId] = useState(
@@ -201,10 +202,15 @@ export function SecurityDashboardPanel({
 
   const reloadDashboard = async (nextFilters: SecurityDashboardFilters = filters) => {
     setLoading(true);
-    const res = await getInstructorSecurityDashboardAction(nextFilters);
-    setData(res);
-    if (res.error) setBanner({ type: "err", text: res.error });
-    setLoading(false);
+    try {
+      const res = await getInstructorSecurityDashboardAction(nextFilters);
+      setData(res);
+      if (res.error) setBanner({ type: "err", text: res.error });
+    } catch {
+      setBanner({ type: "err", text: "تعذر تحديث مركز الأمان. يرجى المحاولة مرة أخرى." });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -244,25 +250,36 @@ export function SecurityDashboardPanel({
   const loadSessionReport = async (sessId: string) => {
     if (!sessId) return;
     setLoadingReport(true);
-    const res = await getSessionSecurityReportAction(sessId);
-    if (!res.ok) {
-      setBanner({ type: "err", text: res.error });
-      setSessionReport(null);
-    } else {
-      setSessionReport(res.report);
+    try {
+      const res = await getSessionSecurityReportAction(sessId);
+      if (!res.ok) {
+        setBanner({ type: "err", text: res.error });
+        setSessionReport(null);
+      } else {
+        setSessionReport(res.report);
+      }
+    } catch {
+      setBanner({ type: "err", text: "تعذر تحميل التقرير الأمني للجلسة. حاول مرة أخرى." });
+    } finally {
+      setLoadingReport(false);
     }
-    setLoadingReport(false);
   };
 
   const openStudentTrustHistory = async (studentId: string) => {
-    setLoadingTrust(true);
-    const res = await getStudentTrustHistoryAction(studentId);
-    if (!res.ok) {
-      setBanner({ type: "err", text: res.error });
-    } else {
-      setTrustDetail(res.data);
+    if (loadingTrustStudentId) return;
+    setLoadingTrustStudentId(studentId);
+    try {
+      const res = await getStudentTrustHistoryAction(studentId);
+      if (!res.ok) {
+        setBanner({ type: "err", text: res.error });
+      } else {
+        setTrustDetail(res.data);
+      }
+    } catch {
+      setBanner({ type: "err", text: "تعذر تحميل سجل ثقة الطالب. حاول مرة أخرى." });
+    } finally {
+      setLoadingTrustStudentId(null);
     }
-    setLoadingTrust(false);
   };
 
   const handleMarkReviewed = async (eventId: string, markGroup: boolean) => {
@@ -282,6 +299,8 @@ export function SecurityDashboardPanel({
         text: `تم تسجيل مراجعة التنبيه (${res.reviewedCount} سجل) مع بقاء السجل الأصلي محفوظاً.`,
       });
       await reloadDashboard();
+    } catch {
+      setBanner({ type: "err", text: "تعذر تسجيل المراجعة بسبب خطأ في الاتصال. حاول مرة أخرى." });
     } finally {
       setReviewBusy(false);
     }
@@ -623,10 +642,13 @@ export function SecurityDashboardPanel({
               </select>
               <button
                 type="button"
+                disabled={loading}
+                aria-busy={loading}
                 onClick={() => reloadDashboard()}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 text-xs font-bold"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 text-xs font-bold disabled:opacity-50"
               >
-                تطبيق
+                {loading && <LoadingSpinner size="xs" />}
+                <span>تطبيق</span>
               </button>
             </div>
           </div>
@@ -733,10 +755,19 @@ export function SecurityDashboardPanel({
                         {grp.student_id && (
                           <button
                             type="button"
+                            disabled={loadingTrustStudentId !== null}
+                            aria-busy={loadingTrustStudentId === grp.student_id}
                             onClick={() => openStudentTrustHistory(grp.student_id!)}
-                            className="rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 px-3 py-1.5 text-xs font-bold"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 px-3 py-1.5 text-xs font-bold disabled:opacity-50"
                           >
-                            سجل الطالب
+                            {loadingTrustStudentId === grp.student_id && (
+                              <LoadingSpinner size="xs" />
+                            )}
+                            <span>
+                              {loadingTrustStudentId === grp.student_id
+                                ? "جاري الفتح..."
+                                : "سجل الطالب"}
+                            </span>
                           </button>
                         )}
                         {matchingEvent && (
@@ -1093,10 +1124,17 @@ export function SecurityDashboardPanel({
                   <td className="px-4 py-3">
                     <button
                       type="button"
+                      disabled={loadingTrustStudentId !== null}
+                      aria-busy={loadingTrustStudentId === stu.student_id}
                       onClick={() => openStudentTrustHistory(stu.student_id)}
-                      className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                      className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold hover:underline disabled:opacity-50"
                     >
-                      {loadingTrust ? "جاري التحميل..." : "سجل الثقة الكامل"}
+                      {loadingTrustStudentId === stu.student_id && <LoadingSpinner size="xs" />}
+                      <span>
+                        {loadingTrustStudentId === stu.student_id
+                          ? "جاري التحميل..."
+                          : "سجل الثقة الكامل"}
+                      </span>
                     </button>
                   </td>
                 </tr>
@@ -1130,10 +1168,12 @@ export function SecurityDashboardPanel({
             <button
               type="button"
               disabled={!reportSessionId || loadingReport}
+              aria-busy={loadingReport}
               onClick={() => loadSessionReport(reportSessionId)}
-              className="rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-3 text-sm font-bold"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-3 text-sm font-bold"
             >
-              {loadingReport ? "جاري التحميل..." : "تحديث التقرير"}
+              {loadingReport && <LoadingSpinner size="sm" />}
+              <span>{loadingReport ? "جاري التحميل..." : "تحديث التقرير"}</span>
             </button>
           </div>
 
@@ -1334,19 +1374,23 @@ export function SecurityDashboardPanel({
                 <button
                   type="button"
                   disabled={reviewBusy}
+                  aria-busy={reviewBusy}
                   onClick={() => handleMarkReviewed(selectedEvent.id, false)}
-                  className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                 >
-                  تسجيل مراجعة هذا السجل
+                  {reviewBusy && <LoadingSpinner size="xs" />}
+                  <span>{reviewBusy ? "جاري الحفظ..." : "تسجيل مراجعة هذا السجل"}</span>
                 </button>
                 {selectedEvent.dedupe_key && (
                   <button
                     type="button"
                     disabled={reviewBusy}
+                    aria-busy={reviewBusy}
                     onClick={() => handleMarkReviewed(selectedEvent.id, true)}
-                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50"
                   >
-                    مراجعة المجموعة المتكررة
+                    {reviewBusy && <LoadingSpinner size="xs" />}
+                    <span>{reviewBusy ? "جاري الحفظ..." : "مراجعة المجموعة المتكررة"}</span>
                   </button>
                 )}
               </div>
@@ -1398,13 +1442,15 @@ export function SecurityDashboardPanel({
               <button
                 type="submit"
                 disabled={decisionBusy}
-                className={`rounded-xl text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+                aria-busy={decisionBusy}
+                className={`inline-flex items-center gap-1.5 rounded-xl text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
                   decisionTarget.decision === "approved"
                     ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
                     : "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
                 }`}
               >
-                {decisionBusy ? "جاري التنفيذ..." : "تأكيد القرار"}
+                {decisionBusy && <LoadingSpinner size="xs" />}
+                <span>{decisionBusy ? "جاري التنفيذ..." : "تأكيد القرار"}</span>
               </button>
             </div>
           </form>

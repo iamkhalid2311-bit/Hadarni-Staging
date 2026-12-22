@@ -22,6 +22,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { LoadingSpinner, NavLinkStatusIndicator } from "@/components/ui/loading";
 
 export interface ManagedCourseItem {
   id: string;
@@ -80,6 +81,8 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
       setEditingCourse(null);
       setBanner({ type: "ok", text: "تم تحديث بيانات المادة بنجاح." });
       router.refresh();
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء حفظ التعديلات. حاول مرة أخرى." });
     } finally {
       setBusy(false);
     }
@@ -116,6 +119,9 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
       }
       setConfirmAction(null);
       router.refresh();
+    } catch {
+      setConfirmAction(null);
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء تنفيذ العملية. حاول مرة أخرى." });
     } finally {
       setBusy(false);
     }
@@ -211,6 +217,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
                   <span>التفاصيل والطلاب</span>
+                  <NavLinkStatusIndicator />
                 </Link>
                 {!course.archived_at ? (
                   <Link
@@ -219,6 +226,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                   >
                     <QrCode className="h-3.5 w-3.5" />
                     <span>الجلسات</span>
+                    <NavLinkStatusIndicator />
                   </Link>
                 ) : (
                   <button
@@ -323,9 +331,11 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                aria-busy={busy}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
-                {busy ? "جاري الحفظ..." : "حفظ التعديلات"}
+                {busy && <LoadingSpinner size="sm" />}
+                <span>{busy ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
               </button>
             </div>
           </form>
@@ -361,8 +371,9 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
             <button
               type="button"
               disabled={busy}
+              aria-busy={busy}
               onClick={handleExecuteConfirm}
-              className={`rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
                 confirmAction.type === "delete"
                   ? "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
                   : confirmAction.type === "archive"
@@ -370,7 +381,8 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                     : "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
               }`}
             >
-              {busy ? "جاري التنفيذ..." : "تأكيد"}
+              {busy && <LoadingSpinner size="sm" />}
+              <span>{busy ? "جاري التنفيذ..." : "تأكيد"}</span>
             </button>
           </div>
         </ModalDialog>

@@ -40,6 +40,12 @@ import {
   MODAL_CANCEL_BUTTON_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import {
+  InlineLoadingBanner,
+  LoadingSpinner,
+  NavLinkStatusIndicator,
+  PageLoadingSkeleton,
+} from "@/components/ui/loading";
 import type { ServerTimingMetadata } from "@/lib/totp";
 
 interface AttendeeItem {
@@ -96,38 +102,50 @@ export default function InstructorSessionsPage() {
 
   // Action busy / inline confirmation states (no blocking alert()/confirm())
   const [startingBusy, setStartingBusy] = useState(false);
+  const [openingQrSessionId, setOpeningQrSessionId] = useState<string | null>(null);
+  const [exitingPresentationBusy, setExitingPresentationBusy] = useState(false);
+  const [loadingManualCandidates, setLoadingManualCandidates] = useState(false);
   const [confirmCloseTarget, setConfirmCloseTarget] = useState<InstructorSessionRecord | null>(null);
   const [closingBusy, setClosingBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
 
   const reloadManagementData = useCallback(
     async (keepCourseId?: string, deepSessionId?: string) => {
-      const res = await getSessionsManagementInitAction(keepCourseId, deepSessionId);
-      if (res.error) {
-        setPageBanner({ type: "err", text: res.error });
-      }
-      setCourses(res.courses);
-      setSessions(res.sessions);
-      if (keepCourseId !== undefined) {
-        setSelectedCourseId(keepCourseId);
-      } else if (res.initialCourseId) {
-        setSelectedCourseId(res.initialCourseId);
-      }
-      if (res.initialPresentSession) {
-        setPresentingSession(res.initialPresentSession);
-        setOtp(res.otp);
-        setQrToken(res.qrToken);
-        if (res.timing) {
-          projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
-          setProjectorTiming(res.timing);
-          setProjectorCountdownSec(res.timing.remainingSeconds);
+      try {
+        setLoadError(null);
+        const res = await getSessionsManagementInitAction(keepCourseId, deepSessionId);
+        if (res.error) {
+          setPageBanner({ type: "err", text: res.error });
         }
+        setCourses(res.courses);
+        setSessions(res.sessions);
+        if (keepCourseId !== undefined) {
+          setSelectedCourseId(keepCourseId);
+        } else if (res.initialCourseId) {
+          setSelectedCourseId(res.initialCourseId);
+        }
+        if (res.initialPresentSession) {
+          setPresentingSession(res.initialPresentSession);
+          setOtp(res.otp);
+          setQrToken(res.qrToken);
+          if (res.timing) {
+            projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+            setProjectorTiming(res.timing);
+            setProjectorCountdownSec(res.timing.remainingSeconds);
+          }
+        }
+        if (res.initialHistorySession) {
+          setViewingHistorySession(res.initialHistorySession);
+        }
+      } catch {
+        const msg = "تعذر الاتصال بالخادم لتحميل المواد والجلسات. يرجى المحاولة مرة أخرى.";
+        setLoadError(msg);
+        setPageBanner({ type: "err", text: msg });
+      } finally {
+        setLoading(false);
       }
-      if (res.initialHistorySession) {
-        setViewingHistorySession(res.initialHistorySession);
-      }
-      setLoading(false);
     },
     []
   );
@@ -402,30 +420,40 @@ export default function InstructorSessionsPage() {
         setProjectorCountdownSec(res.timing.remainingSeconds);
       }
       setPresentingSession(createdRecord);
+    } catch {
+      setPageBanner({ type: "err", text: "تعذر الاتصال بالخادم لبدء الجلسة. حاول مرة أخرى." });
     } finally {
       setStartingBusy(false);
     }
   };
 
   const handleOpenQrPresentation = async (sessionRecord: InstructorSessionRecord) => {
-    if (sessionRecord.lifecycle_status !== "active") return;
+    if (sessionRecord.lifecycle_status !== "active" || openingQrSessionId) return;
+    setOpeningQrSessionId(sessionRecord.id);
     setPageBanner(null);
     setViewingHistorySession(null);
     setShowLivePanel(false);
     setShowManualForm(false);
-    setPresentingSession(sessionRecord);
-    const res = await getSessionOtpAction(sessionRecord.id);
-    if ("error" in res && res.error) {
-      setPageBanner({ type: "err", text: res.error });
+    try {
+      const res = await getSessionOtpAction(sessionRecord.id);
+      if ("error" in res && res.error) {
+        setPageBanner({ type: "err", text: res.error });
+        setPresentingSession(null);
+        return;
+      }
+      setOtp("otp" in res ? res.otp || "" : "");
+      setQrToken("qrToken" in res ? res.qrToken || "" : "");
+      if ("timing" in res && res.timing) {
+        projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
+        setProjectorTiming(res.timing);
+        setProjectorCountdownSec(res.timing.remainingSeconds);
+      }
+      setPresentingSession(sessionRecord);
+    } catch {
+      setPageBanner({ type: "err", text: "تعذر الاتصال بالخادم لفتح شاشة QR. حاول مرة أخرى." });
       setPresentingSession(null);
-      return;
-    }
-    setOtp("otp" in res ? res.otp || "" : "");
-    setQrToken("qrToken" in res ? res.qrToken || "" : "");
-    if ("timing" in res && res.timing) {
-      projectorClockOffsetMsRef.current = res.timing.serverNowMs - Date.now();
-      setProjectorTiming(res.timing);
-      setProjectorCountdownSec(res.timing.remainingSeconds);
+    } finally {
+      setOpeningQrSessionId(null);
     }
   };
 
@@ -442,21 +470,27 @@ export default function InstructorSessionsPage() {
   };
 
   const handleExitPresentation = async () => {
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        // ignore
+    if (exitingPresentationBusy) return;
+    setExitingPresentationBusy(true);
+    try {
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore
+        }
       }
+      setPresentingSession(null);
+      setShowLivePanel(false);
+      setShowManualForm(false);
+      setOtp("");
+      setQrToken("");
+      setProjectorTiming(null);
+      setProjectorCountdownSec(null);
+      await reloadManagementData(selectedCourseId);
+    } finally {
+      setExitingPresentationBusy(false);
     }
-    setPresentingSession(null);
-    setShowLivePanel(false);
-    setShowManualForm(false);
-    setOtp("");
-    setQrToken("");
-    setProjectorTiming(null);
-    setProjectorCountdownSec(null);
-    await reloadManagementData(selectedCourseId);
   };
 
   const handleConfirmCloseSession = async () => {
@@ -496,20 +530,27 @@ export default function InstructorSessionsPage() {
   };
 
   const openManualFallback = async () => {
-    if (!presentingSession) return;
+    if (!presentingSession || loadingManualCandidates) return;
     if (showManualForm) {
       setShowManualForm(false);
       return;
     }
+    setLoadingManualCandidates(true);
     setManualError("");
-    const res = await getSessionManualCandidatesAction(presentingSession.id);
-    if (res.error) {
-      setManualError(res.error);
+    try {
+      const res = await getSessionManualCandidatesAction(presentingSession.id);
+      if (res.error) {
+        setManualError(res.error);
+      }
+      setManualCandidates(res.candidates);
+      setManualStudentId("");
+      setManualReason("");
+      setShowManualForm(true);
+    } catch {
+      setManualError("تعذر تحميل قائمة الطلاب المسجلين. حاول مرة أخرى.");
+    } finally {
+      setLoadingManualCandidates(false);
     }
-    setManualCandidates(res.candidates);
-    setManualStudentId("");
-    setManualReason("");
-    setShowManualForm(true);
   };
 
   const submitManualFallback = async (e: React.FormEvent) => {
@@ -667,11 +708,17 @@ export default function InstructorSessionsPage() {
 
             <button
               type="button"
+              disabled={exitingPresentationBusy}
+              aria-busy={exitingPresentationBusy}
               onClick={handleExitPresentation}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3.5 py-2 text-xs sm:text-sm font-bold transition"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3.5 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
             >
-              <ArrowRight className="h-4 w-4" />
-              <span>إدارة الجلسات</span>
+              {exitingPresentationBusy ? (
+                <LoadingSpinner size="sm" />
+              ) : (
+                <ArrowRight className="h-4 w-4" />
+              )}
+              <span>{exitingPresentationBusy ? "جاري العودة..." : "إدارة الجلسات"}</span>
             </button>
 
             <button
@@ -686,13 +733,17 @@ export default function InstructorSessionsPage() {
 
         {/* Primary Full-Viewport Centered QR Display */}
         <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8 gap-6 sm:gap-8">
-          <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center">
-            <QRCodeSVG
-              value={qrValue}
-              size={512}
-              level="M"
-              style={{ width: "min(78vw, 54vh, 460px)", height: "auto" }}
-            />
+          <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center min-h-[240px] min-w-[240px]">
+            {qrToken ? (
+              <QRCodeSVG
+                value={qrValue}
+                size={512}
+                level="M"
+                style={{ width: "min(78vw, 54vh, 460px)", height: "auto" }}
+              />
+            ) : (
+              <InlineLoadingBanner label="جاري تجهيز رمز QR..." />
+            )}
           </div>
 
           <div className="text-center space-y-2">
@@ -730,10 +781,19 @@ export default function InstructorSessionsPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={loadingManualCandidates}
+                  aria-busy={loadingManualCandidates}
                   onClick={openManualFallback}
-                  className="rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition disabled:opacity-50"
                 >
-                  {showManualForm ? "إخفاء اليدوي" : "تسجيل يدوي"}
+                  {loadingManualCandidates && <LoadingSpinner size="xs" />}
+                  <span>
+                    {loadingManualCandidates
+                      ? "جاري التجهيز..."
+                      : showManualForm
+                        ? "إخفاء اليدوي"
+                        : "تسجيل يدوي"}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -884,15 +944,19 @@ export default function InstructorSessionsPage() {
                   <button
                     type="submit"
                     disabled={manualBusy}
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-xl py-2 text-sm font-bold transition disabled:opacity-50"
+                    aria-busy={manualBusy}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl py-2 text-sm font-bold transition disabled:opacity-50"
                   >
-                    {manualBusy ? "جاري التسجيل..." : "تأكيد التسجيل اليدوي"}
+                    {manualBusy && <LoadingSpinner size="sm" />}
+                    <span>{manualBusy ? "جاري التسجيل..." : "تأكيد التسجيل اليدوي"}</span>
                   </button>
                 </form>
               )}
 
               {loadingAttendees ? (
-                <p className="text-center text-sm opacity-60 py-8">جاري تحميل الحضور...</p>
+                <div className="flex justify-center py-8">
+                  <InlineLoadingBanner label="جاري تحميل سجل الحضور..." />
+                </div>
               ) : attendees.length === 0 ? (
                 <p className="text-center opacity-55 py-10 italic text-sm">
                   في انتظار مسح الطلاب للرمز...
@@ -958,10 +1022,12 @@ export default function InstructorSessionsPage() {
               <button
                 type="button"
                 disabled={closingBusy}
+                aria-busy={closingBusy}
                 onClick={handleConfirmCloseSession}
-                className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
               >
-                {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
+                {closingBusy && <LoadingSpinner size="sm" />}
+                <span>{closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}</span>
               </button>
             </div>
           </ModalDialog>
@@ -998,8 +1064,17 @@ export default function InstructorSessionsPage() {
       )}
 
       {loading ? (
-        <div className="glass-panel rounded-3xl p-12 text-center opacity-70 font-semibold">
-          جاري تحميل المواد والجلسات...
+        <PageLoadingSkeleton variant="attendance" label="جاري تحميل المواد والجلسات..." />
+      ) : loadError && courses.length === 0 ? (
+        <div className="glass-panel rounded-3xl p-8 text-center space-y-4">
+          <p className="text-sm font-bold text-red-600 dark:text-red-400">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => reloadManagementData(selectedCourseId || undefined)}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
+          >
+            إعادة المحاولة
+          </button>
         </div>
       ) : courses.length === 0 ? (
         <div className="glass-panel rounded-3xl p-10 text-center space-y-4">
@@ -1033,11 +1108,21 @@ export default function InstructorSessionsPage() {
                 {globalOpenSession.lifecycle_status === "active" && (
                   <button
                     type="button"
+                    disabled={openingQrSessionId === globalOpenSession.id}
+                    aria-busy={openingQrSessionId === globalOpenSession.id}
                     onClick={() => handleOpenQrPresentation(globalOpenSession)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
                   >
-                    <QrCode className="h-4 w-4" />
-                    عرض شاشة QR
+                    {openingQrSessionId === globalOpenSession.id ? (
+                      <LoadingSpinner size="sm" />
+                    ) : (
+                      <QrCode className="h-4 w-4" />
+                    )}
+                    <span>
+                      {openingQrSessionId === globalOpenSession.id
+                        ? "جاري الفتح..."
+                        : "عرض شاشة QR"}
+                    </span>
                   </button>
                 )}
                 <button
@@ -1083,9 +1168,10 @@ export default function InstructorSessionsPage() {
                   type="button"
                   onClick={handleStartSession}
                   disabled={!selectedCourseId || startingBusy || Boolean(globalOpenSession)}
+                  aria-busy={startingBusy}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-3 px-4 text-sm font-bold transition"
                 >
-                  <QrCode className="h-4 w-4" />
+                  {startingBusy ? <LoadingSpinner size="sm" /> : <QrCode className="h-4 w-4" />}
                   <span>{startingBusy ? "جاري إنشاء الجلسة..." : "بدء جلسة جديدة"}</span>
                 </button>
               </div>
@@ -1146,11 +1232,19 @@ export default function InstructorSessionsPage() {
                         {sess.lifecycle_status === "active" && (
                           <button
                             type="button"
+                            disabled={openingQrSessionId === sess.id}
+                            aria-busy={openingQrSessionId === sess.id}
                             onClick={() => handleOpenQrPresentation(sess)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
                           >
-                            <QrCode className="h-4 w-4" />
-                            عرض QR
+                            {openingQrSessionId === sess.id ? (
+                              <LoadingSpinner size="sm" />
+                            ) : (
+                              <QrCode className="h-4 w-4" />
+                            )}
+                            <span>
+                              {openingQrSessionId === sess.id ? "جاري الفتح..." : "عرض QR"}
+                            </span>
                           </button>
                         )}
                         <button
@@ -1162,9 +1256,10 @@ export default function InstructorSessionsPage() {
                         </button>
                         <Link
                           href={`/admin/security?tab=report&sessionId=${sess.id}`}
-                          className="rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-3.5 py-2 text-xs font-bold transition"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-3.5 py-2 text-xs font-bold transition"
                         >
-                          تقرير الأمان
+                          <span>تقرير الأمان</span>
+                          <NavLinkStatusIndicator />
                         </Link>
                         {sess.is_active && (
                           <button
@@ -1221,7 +1316,9 @@ export default function InstructorSessionsPage() {
               </div>
 
               {loadingAttendees ? (
-                <p className="py-6 text-center text-sm opacity-60">جاري تحميل السجلات...</p>
+                <div className="flex justify-center py-6">
+                  <InlineLoadingBanner label="جاري تحميل السجلات..." />
+                </div>
               ) : attendees.length === 0 ? (
                 <p className="py-8 text-center text-sm opacity-60">
                   لا توجد سجلات حضور مسجلة في هذه الجلسة.

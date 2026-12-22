@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NavLinkStatusIndicator } from "@/components/ui/loading";
 
 interface InstructorNavbarProps {
   canAccessPlatformAdmin: boolean;
@@ -42,21 +43,23 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
               <Link
                 key={item.href}
                 href={item.href}
-                className={`text-sm font-semibold transition whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 text-sm font-semibold transition whitespace-nowrap ${
                   isActive(item.href, item.exact)
                     ? "text-blue-600 dark:text-blue-400 font-extrabold"
                     : "hover:text-blue-500 opacity-85 hover:opacity-100"
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                <NavLinkStatusIndicator />
               </Link>
             ))}
             {canAccessPlatformAdmin && (
               <Link
                 href="/platform"
-                className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-extrabold hover:bg-amber-500/25 transition whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-extrabold hover:bg-amber-500/25 transition whitespace-nowrap"
               >
-                إدارة المنصة
+                <span>إدارة المنصة</span>
+                <NavLinkStatusIndicator />
               </Link>
             )}
           </nav>
@@ -86,22 +89,24 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
-              className={`block rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+              className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-bold transition ${
                 isActive(item.href, item.exact)
                   ? "bg-blue-600/10 text-blue-600 dark:text-blue-400"
                   : "hover:bg-black/5 dark:hover:bg-white/5"
               }`}
             >
-              {item.label}
+              <span>{item.label}</span>
+              <NavLinkStatusIndicator />
             </Link>
           ))}
           {canAccessPlatformAdmin && (
             <Link
               href="/platform"
               onClick={() => setMobileOpen(false)}
-              className="block rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
+              className="flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
             >
-              لوحة إدارة المنصة
+              <span>لوحة إدارة المنصة</span>
+              <NavLinkStatusIndicator />
             </Link>
           )}
         </nav>

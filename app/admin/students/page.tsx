@@ -21,6 +21,12 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import {
+  InlineLoadingBanner,
+  LoadingSpinner,
+  NavLinkStatusIndicator,
+  PageLoadingSkeleton,
+} from "@/components/ui/loading";
 
 type Course = { id: string; title: string };
 type SortKey = "name" | "student_code" | "academic_year" | "course_title" | "created_at";
@@ -59,13 +65,22 @@ export default function StudentsPage() {
   >(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
-    const data = await fetchStudentsData();
-    setStudents(data.students);
-    setCourses(data.courses);
-    setLoading(false);
+    setLoadError(null);
+    try {
+      const data = await fetchStudentsData();
+      setStudents(data.students);
+      setCourses(data.courses);
+    } catch {
+      const msg = "تعذر تحميل بيانات الطلاب. يرجى التحقق من الاتصال والمحاولة مجدداً.";
+      setLoadError(msg);
+      setBanner({ type: "err", text: msg });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -203,6 +218,8 @@ export default function StudentsPage() {
           text: `تم حفظ ملاحظة الطالب "${student.name}" لمادة "${student.course_title}".`,
         });
       }
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء حفظ الملاحظة." });
     } finally {
       setBusy(false);
     }
@@ -226,6 +243,8 @@ export default function StudentsPage() {
       setEditingStudent(null);
       setBanner({ type: "ok", text: "تم تحديث بيانات الطالب بنجاح." });
       await loadData();
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء تحديث بيانات الطالب." });
     } finally {
       setBusy(false);
     }
@@ -252,6 +271,8 @@ export default function StudentsPage() {
           ? `تم تعطيل الطالب "${student.name}".`
           : `تم تفعيل الطالب "${student.name}".`,
       });
+    } catch {
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء تحديث حالة الطالب." });
     } finally {
       setBusy(false);
     }
@@ -302,6 +323,9 @@ export default function StudentsPage() {
         }
       }
       setConfirmModal(null);
+    } catch {
+      setConfirmModal(null);
+      setBanner({ type: "err", text: "تعذر الاتصال بالخادم أثناء تنفيذ العملية. حاول مرة أخرى." });
     } finally {
       setBusy(false);
     }
@@ -360,7 +384,9 @@ export default function StudentsPage() {
             />
           </div>
         </div>
-        {isUploading && <p className="text-blue-500 font-bold text-sm">جاري رفع ومعالجة البيانات...</p>}
+        {isUploading && (
+          <InlineLoadingBanner label="جاري رفع ومعالجة بيانات الكشف..." />
+        )}
         {uploadMsg && (
           <p
             role="alert"
@@ -430,8 +456,19 @@ export default function StudentsPage() {
       {/* Students Table */}
       <div className="glass-panel rounded-2xl overflow-x-auto">
         {loading ? (
-          <div className="p-12 text-center">
-            <p className="opacity-60 font-semibold">جاري تحميل البيانات...</p>
+          <div className="p-6">
+            <PageLoadingSkeleton variant="students" label="جاري تحميل بيانات الطلاب..." />
+          </div>
+        ) : loadError && students.length === 0 ? (
+          <div className="p-10 text-center space-y-4">
+            <p className="text-sm font-bold text-red-600 dark:text-red-400">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadData}
+              className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
+            >
+              إعادة المحاولة
+            </button>
           </div>
         ) : (
           <table className="w-full text-sm text-right">
@@ -485,9 +522,10 @@ export default function StudentsPage() {
                     <td className="px-4 py-3 text-xs">
                       <Link
                         href={`/admin/courses/${s.course_id}`}
-                        className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
                       >
-                        {s.course_title}
+                        <span>{s.course_title}</span>
+                        <NavLinkStatusIndicator />
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-xs">{s.academic_year || "—"}</td>
@@ -533,10 +571,13 @@ export default function StudentsPage() {
                           />
                           <button
                             type="button"
+                            disabled={busy}
+                            aria-busy={busy}
                             onClick={() => handleSaveNotes(s)}
-                            className="text-emerald-600 text-xs font-bold hover:underline"
+                            className="inline-flex items-center gap-1 text-emerald-600 text-xs font-bold hover:underline disabled:opacity-50"
                           >
-                            حفظ
+                            {busy && <LoadingSpinner size="xs" />}
+                            <span>{busy ? "حفظ..." : "حفظ"}</span>
                           </button>
                           <button
                             type="button"
@@ -689,9 +730,11 @@ export default function StudentsPage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                aria-busy={busy}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
-                {busy ? "جاري الحفظ..." : "حفظ"}
+                {busy && <LoadingSpinner size="sm" />}
+                <span>{busy ? "جاري الحفظ..." : "حفظ"}</span>
               </button>
             </div>
           </form>
@@ -735,14 +778,16 @@ export default function StudentsPage() {
             <button
               type="button"
               disabled={busy}
+              aria-busy={busy}
               onClick={handleExecuteConfirm}
-              className={`rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${
                 confirmModal.kind === "toggle_global_active" && !confirmModal.student.is_active
                   ? "bg-emerald-600 hover:bg-emerald-700 focus-visible:ring-emerald-500"
                   : "bg-red-600 hover:bg-red-700 focus-visible:ring-red-500"
               }`}
             >
-              {busy ? "جاري التنفيذ..." : "تأكيد"}
+              {busy && <LoadingSpinner size="sm" />}
+              <span>{busy ? "جاري التنفيذ..." : "تأكيد"}</span>
             </button>
           </div>
         </ModalDialog>

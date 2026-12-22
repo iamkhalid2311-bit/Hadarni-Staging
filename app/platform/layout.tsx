@@ -4,7 +4,7 @@ import Link from "next/link";
 import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
 import { adminLogoutAction } from "@/app/admin/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { NavLinkStatusIndicator, SubmitButton } from "@/components/ui/loading";
 
 export default async function PlatformLayout({
   children,
@@ -43,16 +43,22 @@ export default async function PlatformLayout({
             {instructorAuth.ok && (
               <Link
                 href="/admin"
-                className="rounded-xl border border-black/10 dark:border-white/15 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/10 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/15 px-3 py-1.5 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/10 transition"
               >
-                بوابة المحاضر
+                <span>بوابة المحاضر</span>
+                <NavLinkStatusIndicator />
               </Link>
             )}
             <ThemeToggle />
             <form action={adminLogoutAction}>
-              <Button type="submit" size="sm" variant="destructive" className="font-bold">
+              <SubmitButton
+                size="sm"
+                variant="destructive"
+                pendingText="جاري الخروج..."
+                className="font-bold"
+              >
                 خروج
-              </Button>
+              </SubmitButton>
             </form>
           </div>
         </div>

@@ -19,6 +19,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { LoadingSpinner } from "@/components/ui/loading";
 
 interface PlatformWorkspaceProps {
   currentAdminUserId: string;
@@ -784,14 +785,18 @@ export function PlatformInstructorsPanel({
               <Button
                 type="submit"
                 disabled={isSaving}
+                aria-busy={isSaving}
                 variant={pendingAction.targetStatus === "suspended" ? "destructive" : "default"}
-                className="font-bold rounded-xl px-5 py-2 h-auto"
+                className="inline-flex items-center justify-center gap-2 font-bold rounded-xl px-5 py-2 h-auto"
               >
-                {isSaving
-                  ? "جاري التنفيذ..."
-                  : pendingAction.targetStatus === "suspended"
-                    ? "تأكيد التعليق"
-                    : "تأكيد التفعيل"}
+                {isSaving && <LoadingSpinner size="sm" />}
+                <span>
+                  {isSaving
+                    ? "جاري التنفيذ..."
+                    : pendingAction.targetStatus === "suspended"
+                      ? "تأكيد التعليق"
+                      : "تأكيد التفعيل"}
+                </span>
               </Button>
             </div>
           </form>
