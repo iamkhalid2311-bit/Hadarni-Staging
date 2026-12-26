@@ -58,8 +58,8 @@ describe("Modal & Dialog Contrast Accessibility Audit", () => {
     ];
 
     const dialogFiles = [
-      "app/admin/attendance/page.tsx",
-      "app/admin/students/page.tsx",
+      "app/instructor/attendance/page.tsx",
+      "app/instructor/students/page.tsx",
       "components/admin/course-details-panel.tsx",
       "components/admin/courses-manager.tsx",
       "components/admin/platform-instructors-panel.tsx",

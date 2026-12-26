@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
 import { loginAction } from "@/app/login/actions";
 
-export function LoginForm() {
+export function LoginForm({ initialNext = "" }: { initialNext?: string }) {
   const [state, action, isPending] = useActionState(loginAction, undefined);
 
   if (!hasSupabaseEnv()) {
@@ -33,6 +33,7 @@ export function LoginForm() {
       </CardHeader>
       <CardContent>
         <form action={action} className="space-y-4">
+          <input type="hidden" name="next" value={initialNext} />
           <div className="space-y-2">
             <Label htmlFor="email">البريد الإلكتروني</Label>
             <Input

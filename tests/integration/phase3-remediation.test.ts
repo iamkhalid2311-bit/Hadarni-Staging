@@ -1060,14 +1060,14 @@ describe("Hadarni Phase 3 Regression Suite", () => {
       return fd;
     };
 
-    // 1. Pure Platform Admin (no instructors row) logs in -> redirects to /platform
+    // 1. Pure Platform Admin (no instructors row) logs in -> redirects to /platform-admin
     await expect(loginAction(undefined, form("owner@uni.local", "secret123"))).rejects.toThrow(
-      "REDIRECT:/platform"
+      "REDIRECT:/platform-admin"
     );
 
-    // 2. Active Instructor logs in -> redirects to /admin
+    // 2. Active Instructor logs in -> redirects to /instructor
     await expect(loginAction(undefined, form("a@uni.local", "secret123"))).rejects.toThrow(
-      "REDIRECT:/admin"
+      "REDIRECT:/instructor"
     );
 
     // 3. Suspended Instructor logs in -> rejected with suspension error

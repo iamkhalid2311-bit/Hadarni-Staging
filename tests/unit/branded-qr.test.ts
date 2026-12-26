@@ -242,7 +242,7 @@ describe("Hadarni Lecture-Hall Standard Square QR Geometry, SVG Decoding & Layou
     expect(brandedQrSrc).not.toContain("linearGradient");
 
     const pageSrc = fs.readFileSync(
-      path.join(rootDir, "app", "admin", "attendance", "page.tsx"),
+      path.join(rootDir, "app", "instructor", "attendance", "page.tsx"),
       "utf8"
     );
     expect(pageSrc).toContain('data-testid="qr-presentation-stage"');

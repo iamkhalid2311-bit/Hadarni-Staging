@@ -3,12 +3,14 @@
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { normalizeSafeRedirectPath, ROUTES } from "@/lib/routes";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function loginAction(prevState: unknown, formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const requestedNext = String(formData.get("next") ?? "").trim();
 
   if (!email || !EMAIL_REGEX.test(email) || !password) {
     return { error: "يرجى إدخال بريد إلكتروني صحيح وكلمة مرور." };
@@ -42,7 +44,12 @@ export async function loginAction(prevState: unknown, formData: FormData) {
   ]);
 
   if (platformAdmin) {
-    redirect("/platform");
+    const allowed =
+      instructor && instructor.account_status === "active"
+        ? [ROUTES.platformAdmin, ROUTES.instructor]
+        : [ROUTES.platformAdmin];
+    const target = normalizeSafeRedirectPath(requestedNext, allowed, ROUTES.platformAdmin);
+    redirect(target);
   }
 
   if (!instructor) {
@@ -57,7 +64,12 @@ export async function loginAction(prevState: unknown, formData: FormData) {
     };
   }
 
-  redirect("/admin");
+  const target = normalizeSafeRedirectPath(
+    requestedNext,
+    [ROUTES.instructor],
+    ROUTES.instructor
+  );
+  redirect(target);
 }
 
 export async function signupAction(prevState: unknown, formData: FormData) {
@@ -111,5 +123,5 @@ export async function signupAction(prevState: unknown, formData: FormData) {
     };
   }
 
-  redirect("/admin");
+  redirect(ROUTES.instructor);
 }

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
-import { InstructorNavbar } from "@/components/admin/instructor-navbar";
+import { ROUTES } from "@/lib/routes";
 
-export default async function AdminLayout({
+export default async function LegacyAdminLayout({
   children,
 }: {
   children: ReactNode;
@@ -13,17 +13,9 @@ export default async function AdminLayout({
     requirePlatformAdmin(),
   ]);
 
-  if (!auth.ok) {
-    if (platformAuth.ok) {
-      redirect("/platform");
-    }
-    redirect("/login");
+  if (!auth.ok && !platformAuth.ok) {
+    redirect(ROUTES.login);
   }
 
-  return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <InstructorNavbar canAccessPlatformAdmin={platformAuth.ok} />
-      <div className="flex-1">{children}</div>
-    </div>
-  );
+  return <>{children}</>;
 }

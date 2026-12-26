@@ -1,10 +1,20 @@
 import { redirect } from "next/navigation";
-import { requirePlatformAdmin } from "@/lib/auth";
+import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
+import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
 export default async function LegacyAdminPlatformRedirectPage() {
-  const auth = await requirePlatformAdmin();
-  if (!auth.ok) {
-    redirect("/admin");
+  const [platformAuth, instructorAuth] = await Promise.all([
+    requirePlatformAdmin(),
+    requireActiveInstructor(),
+  ]);
+
+  if (platformAuth.ok) {
+    redirect(ROUTES.platformAdmin);
   }
-  redirect("/platform");
+
+  if (instructorAuth.ok) {
+    redirect(ROUTES.instructor);
+  }
+
+  redirect(buildLoginRedirectUrl(ROUTES.platformAdmin));
 }

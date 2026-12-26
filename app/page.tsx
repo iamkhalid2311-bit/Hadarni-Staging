@@ -36,6 +36,16 @@ export default function Home() {
             <NavLinkStatusIndicator />
           </Link>
         </div>
+
+        <div className="pt-2">
+          <Link
+            href="/student"
+            className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            <span>بوابة الطالب وتسجيل الحضور</span>
+            <NavLinkStatusIndicator />
+          </Link>
+        </div>
       </div>
     </main>
   );

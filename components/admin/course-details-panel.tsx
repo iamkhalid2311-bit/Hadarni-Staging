@@ -285,7 +285,7 @@ export function CourseDetailsPanel({
           setConfirmModal(null);
           return;
         }
-        router.push("/admin/courses");
+        router.push("/instructor/courses");
         router.refresh();
       }
     } catch {
@@ -302,7 +302,7 @@ export function CourseDetailsPanel({
       <div className="glass-panel rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
           <Link
-            href="/admin/courses"
+            href="/instructor/courses"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
           >
             <ArrowRight className="h-3.5 w-3.5" />
@@ -330,7 +330,7 @@ export function CourseDetailsPanel({
         <div className="flex flex-wrap gap-2">
           {!course.archived_at && (
             <Link
-              href={`/admin/attendance?courseId=${course.id}`}
+              href={`/instructor/attendance?courseId=${course.id}`}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-xs sm:text-sm font-bold transition"
             >
               <QrCode className="h-4 w-4" />
@@ -338,7 +338,7 @@ export function CourseDetailsPanel({
             </Link>
           )}
           <Link
-            href="/admin/students"
+            href="/instructor/students"
             className="inline-flex items-center gap-2 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 px-4 py-2.5 text-xs sm:text-sm font-bold transition"
           >
             رفع كشف Excel
@@ -664,7 +664,7 @@ export function CourseDetailsPanel({
                       </p>
                     </div>
                     <Link
-                      href={`/admin/attendance?courseId=${course.id}&sessionId=${s.id}`}
+                      href={`/instructor/attendance?courseId=${course.id}&sessionId=${s.id}`}
                       className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition text-center"
                     >
                       {active ? "فتح عرض QR" : "عرض سجل الجلسة"}

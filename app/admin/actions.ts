@@ -43,10 +43,10 @@ export async function createCourseAction(prevState: unknown, formData: FormData)
     return { error: "حدث خطأ أثناء إضافة المادة." };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/courses");
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/analytics");
+  revalidatePath("/instructor");
+  revalidatePath("/instructor/courses");
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/analytics");
   return { success: true };
 }
 
@@ -94,11 +94,11 @@ export async function updateCourseAction(
     return { error: updated ? "تعذر تحديث بيانات المادة." : "غير مصرح لك بتعديل هذه المادة." };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/courses");
-  revalidatePath(`/admin/courses/${courseId}`);
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/students");
+  revalidatePath("/instructor");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/students");
   return { success: true };
 }
 
@@ -156,12 +156,12 @@ export async function setCourseArchivedAction(
     return { error: archived ? "تعذر أرشفة المادة." : "تعذر استعادة المادة." };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/courses");
-  revalidatePath(`/admin/courses/${courseId}`);
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/analytics");
+  revalidatePath("/instructor");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/analytics");
   return { success: true };
 }
 
@@ -233,9 +233,9 @@ export async function deleteCourseSafeAction(
     };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/courses");
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/analytics");
+  revalidatePath("/instructor");
+  revalidatePath("/instructor/courses");
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/analytics");
   return { success: true };
 }

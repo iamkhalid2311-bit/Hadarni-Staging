@@ -1,6 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
+import { buildLoginRedirectUrl, matchesAllowedPrefix } from "@/lib/routes";
+
+const PROTECTED_PAGE_PREFIXES = [
+  "/platform-admin",
+  "/instructor",
+  "/admin",
+  "/platform",
+] as const;
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -36,10 +44,18 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
-  if (!user && (pathname.startsWith("/admin") || pathname.startsWith("/platform"))) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+  if (!user && matchesAllowedPrefix(pathname, PROTECTED_PAGE_PREFIXES)) {
+    const loginTarget = buildLoginRedirectUrl(pathname, request.nextUrl.searchParams);
+    const redirectUrl = request.nextUrl.clone();
+    const qIndex = loginTarget.indexOf("?");
+    if (qIndex === -1) {
+      redirectUrl.pathname = loginTarget;
+      redirectUrl.search = "";
+    } else {
+      redirectUrl.pathname = loginTarget.slice(0, qIndex);
+      redirectUrl.search = loginTarget.slice(qIndex);
+    }
+    return NextResponse.redirect(redirectUrl);
   }
 
   return supabaseResponse;

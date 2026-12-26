@@ -212,7 +212,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
             <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
               <div className="grid grid-cols-2 gap-2">
                 <Link
-                  href={`/admin/courses/${course.id}`}
+                  href={`/instructor/courses/${course.id}`}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 py-2 px-3 text-xs font-bold transition"
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
@@ -221,7 +221,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 </Link>
                 {!course.archived_at ? (
                   <Link
-                    href={`/admin/attendance?courseId=${course.id}`}
+                    href={`/instructor/attendance?courseId=${course.id}`}
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 text-xs font-bold transition"
                   >
                     <QrCode className="h-3.5 w-3.5" />

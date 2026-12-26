@@ -810,8 +810,8 @@ export async function reviewSecurityAlertAction(
     return { error: "تعذر تسجيل مراجعة التنبيه الأمني." };
   }
 
-  revalidatePath("/admin/security");
-  revalidatePath("/admin");
+  revalidatePath("/instructor/security");
+  revalidatePath("/instructor");
   return { success: true, reviewedCount: Number(data ?? 1) };
 }
 
@@ -855,10 +855,10 @@ export async function decideRecoveryRequestAction(
     return { error: "تعذر حفظ قرار الاستعادة." };
   }
 
-  revalidatePath("/admin/security");
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
-  revalidatePath("/admin");
+  revalidatePath("/instructor/security");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
+  revalidatePath("/instructor");
   return {
     success: true,
     status: data === "REJECTED" ? "REJECTED" : "APPROVED",
@@ -942,9 +942,9 @@ export async function decideFirstEnrollmentRequestAction(
 
   const outcome: "APPROVED" | "REJECTED" | "EXPIRED" = rawOutcome;
 
-  revalidatePath("/admin/security");
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin");
+  revalidatePath("/instructor/security");
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor");
 
   return {
     success: true,

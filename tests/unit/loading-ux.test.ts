@@ -34,15 +34,15 @@ const ROOT = process.cwd();
 describe("Global Loading UX, Responsiveness & Route Skeletons", () => {
   it("provides route-level loading.tsx files for all dynamic application segments", () => {
     const requiredLoadingFiles = [
-      "app/admin/loading.tsx",
-      "app/admin/courses/loading.tsx",
-      "app/admin/courses/[courseId]/loading.tsx",
-      "app/admin/students/loading.tsx",
-      "app/admin/attendance/loading.tsx",
-      "app/admin/security/loading.tsx",
-      "app/admin/analytics/loading.tsx",
-      "app/admin/platform/loading.tsx",
-      "app/platform/loading.tsx",
+      "app/instructor/loading.tsx",
+      "app/instructor/courses/loading.tsx",
+      "app/instructor/courses/[courseId]/loading.tsx",
+      "app/instructor/students/loading.tsx",
+      "app/instructor/attendance/loading.tsx",
+      "app/instructor/security/loading.tsx",
+      "app/instructor/analytics/loading.tsx",
+      "app/platform-admin/loading.tsx",
+      "app/student/loading.tsx",
       "app/attend/[session_id]/loading.tsx",
     ];
 
@@ -147,16 +147,16 @@ describe("Global Loading UX, Responsiveness & Route Skeletons", () => {
 
   it("protects logout forms and all key interactive views with loading states & finally cleanup", () => {
     const guardedScreens = [
-      "app/admin/page.tsx",
-      "app/platform/layout.tsx",
+      "app/instructor/page.tsx",
+      "app/platform-admin/layout.tsx",
       "components/admin/instructor-navbar.tsx",
       "components/auth/login-form.tsx",
       "components/auth/signup-form.tsx",
       "components/admin/create-course-form.tsx",
       "components/admin/courses-manager.tsx",
       "components/admin/course-details-panel.tsx",
-      "app/admin/students/page.tsx",
-      "app/admin/attendance/page.tsx",
+      "app/instructor/students/page.tsx",
+      "app/instructor/attendance/page.tsx",
       "components/admin/security-dashboard-panel.tsx",
       "components/admin/platform-instructors-panel.tsx",
       "app/attend/[session_id]/page.tsx",
@@ -172,17 +172,17 @@ describe("Global Loading UX, Responsiveness & Route Skeletons", () => {
     }
 
     // Logout forms must use SubmitButton (useFormStatus) rather than unguarded submit Button
-    expect(fs.readFileSync(path.join(ROOT, "app/admin/page.tsx"), "utf8")).toContain(
+    expect(fs.readFileSync(path.join(ROOT, "app/instructor/page.tsx"), "utf8")).toContain(
       "<SubmitButton"
     );
-    expect(fs.readFileSync(path.join(ROOT, "app/platform/layout.tsx"), "utf8")).toContain(
+    expect(fs.readFileSync(path.join(ROOT, "app/platform-admin/layout.tsx"), "utf8")).toContain(
       "<SubmitButton"
     );
 
     // Every client mutation/async workflow must reset pending state in finally + handle errors
     for (const rel of [
-      "app/admin/attendance/page.tsx",
-      "app/admin/students/page.tsx",
+      "app/instructor/attendance/page.tsx",
+      "app/instructor/students/page.tsx",
       "app/attend/[session_id]/page.tsx",
       "components/admin/security-dashboard-panel.tsx",
       "components/admin/courses-manager.tsx",

@@ -168,9 +168,8 @@ export async function setPlatformInstructorStatusAction(
     return { error: "تعذر تحديث حالة الحساب." };
   }
 
-  revalidatePath("/admin/platform");
-  revalidatePath("/platform");
-  revalidatePath("/admin");
+  revalidatePath("/platform-admin");
+  revalidatePath("/instructor");
   return { success: true };
 }
 

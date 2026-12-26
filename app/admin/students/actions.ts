@@ -75,8 +75,8 @@ export async function deleteStudentAction(studentId: string) {
     return { error: "فشل حذف الطالب." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
   return { success: true };
 }
 
@@ -125,12 +125,12 @@ export async function removeStudentFromCourseAction(
     return { error: "تعذر إزالة قيد الطالب من المادة حالياً." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
-  revalidatePath(`/admin/courses/${courseId}`);
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/analytics");
-  revalidatePath("/admin");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/analytics");
+  revalidatePath("/instructor");
   return { success: true, softRemoved: Boolean(softRemoved) };
 }
 
@@ -179,12 +179,12 @@ export async function reactivateStudentEnrollmentAction(
     return { error: "تعذر إعادة قيد الطالب في المادة." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
-  revalidatePath(`/admin/courses/${courseId}`);
-  revalidatePath("/admin/attendance");
-  revalidatePath("/admin/analytics");
-  revalidatePath("/admin");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
+  revalidatePath("/instructor/attendance");
+  revalidatePath("/instructor/analytics");
+  revalidatePath("/instructor");
   return { success: true };
 }
 
@@ -258,8 +258,8 @@ export async function editStudentProfileAction(
     return { error: "تعذر تحديث بيانات الطالب." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
   return { success: true };
 }
 
@@ -293,8 +293,8 @@ export async function toggleStudentActiveAction(
     return { error: "تعذر تحديث حالة الطالب." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
   return { success: true };
 }
 
@@ -323,8 +323,8 @@ export async function resetFingerprintAction(studentId: string) {
     return { error: "فشل إعادة ضبط بصمة الجهاز." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
   return {
     success: true,
     message: "تم مسح بصمة الجهاز بنجاح. يمكن للطالب التسجيل من جهاز جديد.",
@@ -387,8 +387,8 @@ export async function updateStudentNotesAction(
     return { error: "الطالب غير مقيد في هذه المادة." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath("/instructor/students");
+  revalidatePath(`/instructor/courses/${courseId}`);
   return { success: true };
 }
 
@@ -515,9 +515,9 @@ export async function uploadStudentsAction(
     return { error: "فشل رفع بيانات الطلاب وربطهم بالمادة. لم يتم حفظ أي تغييرات." };
   }
 
-  revalidatePath("/admin/students");
-  revalidatePath("/admin/courses");
-  revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
   return { success: true };
 }
 

@@ -12,12 +12,12 @@ interface InstructorNavbarProps {
 }
 
 const NAV_ITEMS = [
-  { href: "/admin", label: "الرئيسية", exact: true },
-  { href: "/admin/courses", label: "موادي الدراسية", exact: false },
-  { href: "/admin/students", label: "الطلاب", exact: false },
-  { href: "/admin/attendance", label: "الجلسات والحضور", exact: false },
-  { href: "/admin/security", label: "الأمان والتنبيهات", exact: false },
-  { href: "/admin/analytics", label: "التقارير", exact: false },
+  { href: "/instructor", label: "الرئيسية", exact: true },
+  { href: "/instructor/courses", label: "موادي الدراسية", exact: false },
+  { href: "/instructor/students", label: "الطلاب", exact: false },
+  { href: "/instructor/attendance", label: "الجلسات والحضور", exact: false },
+  { href: "/instructor/security", label: "الأمان والتنبيهات", exact: false },
+  { href: "/instructor/analytics", label: "التقارير", exact: false },
 ];
 
 export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarProps) {
@@ -32,7 +32,7 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6 lg:gap-8">
           <Link
-            href="/admin"
+            href="/instructor"
             className="font-heading text-lg font-extrabold text-blue-600 dark:text-blue-400 whitespace-nowrap"
           >
             حضّرني | بوابة المحاضر
@@ -55,7 +55,7 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
             ))}
             {canAccessPlatformAdmin && (
               <Link
-                href="/platform"
+                href="/platform-admin"
                 className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-extrabold hover:bg-amber-500/25 transition whitespace-nowrap"
               >
                 <span>إدارة المنصة</span>
@@ -101,7 +101,7 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
           ))}
           {canAccessPlatformAdmin && (
             <Link
-              href="/platform"
+              href="/platform-admin"
               onClick={() => setMobileOpen(false)}
               className="flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
             >
