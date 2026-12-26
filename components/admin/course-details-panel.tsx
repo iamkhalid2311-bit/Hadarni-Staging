@@ -34,6 +34,7 @@ import {
   updateStudentNotesAction,
 } from "@/app/admin/students/actions";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
+import { computeSessionLifecycleStatus } from "@/lib/session-lifecycle";
 
 export interface CourseStudentDetail {
   student_id: string;
@@ -55,6 +56,8 @@ export interface CourseSessionDetail {
   is_active: boolean;
   opened_at: string;
   closed_at: string | null;
+  expires_at?: string | null;
+  close_reason?: string | null;
   attendance_count: number;
 }
 
@@ -621,10 +624,9 @@ export function CourseDetailsPanel({
           ) : (
             <div className="space-y-3">
               {sessions.map((s) => {
-                const expired =
-                  s.is_active &&
-                  s.closed_at === null &&
-                  Date.now() - new Date(s.opened_at).getTime() > 12 * 3600 * 1000;
+                const lifecycle = computeSessionLifecycleStatus(s);
+                const active = lifecycle === "active";
+                const expired = lifecycle === "expired";
                 return (
                   <div
                     key={s.id}
@@ -634,17 +636,17 @@ export function CourseDetailsPanel({
                       <div className="flex items-center gap-2">
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                            !s.is_active || s.closed_at
-                              ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
-                              : expired
-                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            expired
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : !active
+                                ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
                                 : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           }`}
                         >
-                          {!s.is_active || s.closed_at
-                            ? "منتهية"
-                            : expired
-                              ? "منتهية الصلاحية"
+                          {expired
+                            ? "منتهية الصلاحية"
+                            : !active
+                              ? "منتهية"
                               : "نشطة"}
                         </span>
                         <span className="text-xs font-bold opacity-75">
@@ -653,6 +655,9 @@ export function CourseDetailsPanel({
                       </div>
                       <p className="text-xs opacity-70">
                         فتحت: {new Date(s.opened_at).toLocaleString("ar-EG")}
+                        {s.expires_at
+                          ? ` • الإغلاق المحدد: ${new Date(s.expires_at).toLocaleString("ar-EG")}`
+                          : ""}
                         {s.closed_at
                           ? ` • أُغلقت: ${new Date(s.closed_at).toLocaleString("ar-EG")}`
                           : ""}
@@ -662,7 +667,7 @@ export function CourseDetailsPanel({
                       href={`/admin/attendance?courseId=${course.id}&sessionId=${s.id}`}
                       className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition text-center"
                     >
-                      {s.is_active && !expired ? "فتح عرض QR" : "عرض سجل الجلسة"}
+                      {active ? "فتح عرض QR" : "عرض سجل الجلسة"}
                     </Link>
                   </div>
                 );

@@ -46,10 +46,12 @@ import {
   verifyQrTokenSignature,
 } from "@/lib/totp";
 import type { EnrollmentRequestStatus } from "@/lib/database.types";
+import {
+  DEFAULT_SESSION_DURATION_MINUTES,
+  evaluateSessionValidity,
+} from "@/lib/session-lifecycle";
 
-const MAX_SESSION_AGE_HOURS = 12;
-const MAX_SESSION_AGE_MS = MAX_SESSION_AGE_HOURS * 60 * 60 * 1000;
-const CLOCK_SKEW_TOLERANCE_MS = 10 * 1000;
+const MAX_SESSION_AGE_HOURS = Math.ceil(DEFAULT_SESSION_DURATION_MINUTES / 60);
 const COOLDOWN_SECONDS = 30;
 const EXTENDED_COOLDOWN_AFTER = 5;
 const EXTENDED_COOLDOWN_SECONDS = 120;
@@ -113,59 +115,6 @@ async function recordFailureWithCooldown(
   return { cooldownUntilMs: resolvedCooldownMs, waitSeconds };
 }
 
-type SessionValidityResult =
-  | { ok: true }
-  | {
-      ok: false;
-      reason: "NOT_FOUND" | "INSTRUCTOR_SUSPENDED" | "MANUALLY_ENDED" | "EXPIRED";
-      error: string;
-    };
-
-function evaluateSessionValidity(
-  session: {
-    is_active: boolean;
-    opened_at: string;
-    closed_at: string | null;
-  } | null,
-  instructorAccountStatus: string | null | undefined,
-  nowMs: number = Date.now()
-): SessionValidityResult {
-  if (!session) {
-    return {
-      ok: false,
-      reason: "NOT_FOUND",
-      error: "رابط الجلسة غير صالح أو الجلسة غير موجودة.",
-    };
-  }
-  if (instructorAccountStatus !== "active") {
-    return {
-      ok: false,
-      reason: "INSTRUCTOR_SUSPENDED",
-      error: "الجلسة غير متاحة حالياً بسبب تعليق حساب المحاضر.",
-    };
-  }
-  if (!session.is_active || session.closed_at !== null) {
-    return {
-      ok: false,
-      reason: "MANUALLY_ENDED",
-      error: "تم إغلاق هذه الجلسة من قِبل المحاضر وهي غير متاحة للتسجيل.",
-    };
-  }
-  const openedMs = new Date(session.opened_at).getTime();
-  if (
-    Number.isNaN(openedMs) ||
-    openedMs > nowMs + CLOCK_SKEW_TOLERANCE_MS ||
-    nowMs - openedMs > MAX_SESSION_AGE_MS
-  ) {
-    return {
-      ok: false,
-      reason: "EXPIRED",
-      error: "انتهت صلاحية هذه الجلسة لتجاوز المدة القصوى المسموح بها.",
-    };
-  }
-  return { ok: true };
-}
-
 function extractCourseTitle(coursesData: unknown): string {
   const courses = coursesData as
     | { title?: string }
@@ -183,7 +132,9 @@ async function fetchSessionWithInstructorStatus(
 ) {
   const { data: session, error: sessionError } = await admin
     .from("sessions")
-    .select("id, course_id, instructor_id, is_active, opened_at, closed_at, courses(title)")
+    .select(
+      "id, course_id, instructor_id, is_active, opened_at, closed_at, expires_at, close_reason, courses(title)"
+    )
     .eq("id", sessionId)
     .maybeSingle();
 

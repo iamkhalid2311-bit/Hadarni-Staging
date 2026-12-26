@@ -11,6 +11,10 @@ import {
 import type {
   EnrollmentRequestStatus,
 } from "@/lib/database.types";
+import {
+  isAllowedExtensionMinutes,
+  type SessionExtensionMinutes,
+} from "@/lib/session-lifecycle";
 import type { InstructorEnrollmentRequestItem } from "@/app/admin/security/actions";
 import type { LiveAttendeeItem, ManualCandidateItem } from "@/lib/attendance-live";
 
@@ -157,6 +161,12 @@ function mapManualRpcError(msg: string): string {
   if (msg.includes("ALREADY_ATTENDED")) {
     return "تم تسجيل حضور هذا الطالب مسبقاً في هذه الجلسة.";
   }
+  if (msg.includes("SESSION_EXPIRED")) {
+    return "انتهت صلاحية هذه الجلسة ولا يمكن التسجيل اليدوي بعد انتهاء الوقت المحدد.";
+  }
+  if (msg.includes("COURSE_ARCHIVED")) {
+    return "المادة مؤرشفة ولا يمكن تسجيل الحضور فيها.";
+  }
   if (msg.includes("SESSION_CLOSED")) {
     return "لا يمكن التسجيل اليدوي في جلسة مغلقة.";
   }
@@ -272,6 +282,114 @@ export async function recordManualAttendanceForInstructor(
   }
 
   return { success: true, attendee };
+}
+
+export async function reconcileExpiredSessions(): Promise<number> {
+  try {
+    const admin = createAdminSupabaseClient();
+    const { data, error } = await admin.rpc("close_expired_attendance_sessions");
+    if (error) {
+      return 0;
+    }
+    return typeof data === "number" ? data : Number(data ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function mapExtensionRpcError(msg: string): { error: string; status: number } {
+  if (msg.includes("INVALID_EXTENSION_DURATION") || msg.includes("INVALID_SESSION_ID")) {
+    return { error: "مدة التمديد المسموح بها هي 15 أو 30 دقيقة فقط.", status: 400 };
+  }
+  if (msg.includes("UNAUTHORIZED_INSTRUCTOR") || msg.includes("SESSION_NOT_OWNED") || msg.includes("UNAUTHORIZED_COURSE")) {
+    return { error: "غير مصرح لك بتمديد هذه الجلسة.", status: 403 };
+  }
+  if (msg.includes("INSTRUCTOR_SUSPENDED")) {
+    return { error: "تم تعليق حسابك من قبل إدارة المنصة.", status: 403 };
+  }
+  if (msg.includes("COURSE_ARCHIVED")) {
+    return { error: "لا يمكن تمديد جلسة لمادة مؤرشفة.", status: 409 };
+  }
+  if (msg.includes("SESSION_EXPIRED")) {
+    return { error: "انتهت صلاحية الجلسة بالفعل ولا يمكن تمديدها بعد انتهاء وقتها.", status: 409 };
+  }
+  if (msg.includes("SESSION_CLOSED")) {
+    return { error: "الجلسة مغلقة بالفعل ولا يمكن تمديدها.", status: 409 };
+  }
+  return { error: "تعذر تمديد مدة الجلسة.", status: 500 };
+}
+
+export async function extendSessionForInstructor(
+  supabase: ServerSupabase,
+  userId: string,
+  sessionId: string,
+  extensionMinutes: number
+): Promise<
+  | {
+      success: true;
+      sessionId: string;
+      previousExpiresAt: string;
+      newExpiresAt: string;
+      extensionMinutes: SessionExtensionMinutes;
+      extendedAt: string;
+      status: 200;
+      error?: undefined;
+    }
+  | {
+      error: string;
+      status: number;
+      success?: undefined;
+    }
+> {
+  if (!isValidUuid(sessionId) || !isValidUuid(userId)) {
+    return { error: "معرف الجلسة غير صالح.", status: 400 };
+  }
+
+  if (!isAllowedExtensionMinutes(extensionMinutes)) {
+    return { error: "مدة التمديد المسموح بها هي 15 أو 30 دقيقة فقط.", status: 400 };
+  }
+
+  const { data: rpcData, error } = await supabase.rpc(
+    "instructor_extend_session_atomic",
+    {
+      p_session_id: sessionId,
+      p_extension_minutes: extensionMinutes,
+    }
+  );
+
+  if (error) {
+    const mapped = mapExtensionRpcError(error.message ?? "");
+    if (mapped.status >= 500) {
+      console.error("[extendSessionForInstructor] RPC error:", error.message);
+    }
+    return mapped;
+  }
+
+  const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as
+    | {
+        session_id?: string;
+        previous_expires_at?: string;
+        new_expires_at?: string;
+        extension_minutes?: number;
+        extended_at?: string;
+      }
+    | null
+    | undefined;
+
+  if (!row?.new_expires_at || !row?.previous_expires_at) {
+    return { error: "تعذر تأكيد تمديد مدة الجلسة.", status: 500 };
+  }
+
+  return {
+    success: true,
+    sessionId: row.session_id ?? sessionId,
+    previousExpiresAt: row.previous_expires_at,
+    newExpiresAt: row.new_expires_at,
+    extensionMinutes:
+      row.extension_minutes === 30 ? 30 : 15,
+    extendedAt: row.extended_at ?? new Date().toISOString(),
+    status: 200,
+  };
 }
 
 export async function fetchInstructorEnrollmentRequests(

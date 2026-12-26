@@ -1,6 +1,7 @@
 export type AccountStatus = "active" | "suspended";
 export type AttendanceStatus = "present" | "manual" | "absent";
 export type AttendanceSource = "electronic" | "manual";
+export type SessionCloseReason = "manual" | "expired" | "instructor_suspended";
 
 export interface InstructorRow {
   id: string;
@@ -52,6 +53,18 @@ export interface SessionRow {
   is_active: boolean;
   opened_at: string;
   closed_at: string | null;
+  expires_at?: string;
+  close_reason?: SessionCloseReason | null;
+}
+
+export interface SessionExtensionRow {
+  id: string;
+  session_id: string;
+  instructor_id: string;
+  previous_expires_at: string;
+  new_expires_at: string;
+  extension_minutes: 15 | 30;
+  created_at: string;
 }
 
 export interface AttendanceRow {

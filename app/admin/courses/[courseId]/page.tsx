@@ -77,7 +77,7 @@ export default async function CourseDetailsPage({
         .order("enrolled_at", { ascending: false }),
       supabase
         .from("sessions")
-        .select("id, is_active, opened_at, closed_at, attendance(count)")
+        .select("id, is_active, opened_at, closed_at, expires_at, close_reason, attendance(count)")
         .eq("course_id", courseId)
         .eq("instructor_id", userId)
         .order("opened_at", { ascending: false }),
@@ -144,11 +144,21 @@ export default async function CourseDetailsPage({
 
   const sessions: CourseSessionDetail[] = (sessionRows ?? []).map((s) => {
     const attRel = s.attendance as unknown as Array<{ count?: number }> | null;
+    const row = s as {
+      id: string;
+      is_active: boolean;
+      opened_at: string;
+      closed_at: string | null;
+      expires_at?: string | null;
+      close_reason?: string | null;
+    };
     return {
-      id: s.id,
-      is_active: s.is_active,
-      opened_at: s.opened_at,
-      closed_at: s.closed_at,
+      id: row.id,
+      is_active: row.is_active,
+      opened_at: row.opened_at,
+      closed_at: row.closed_at,
+      expires_at: row.expires_at ?? null,
+      close_reason: row.close_reason ?? null,
       attendance_count: Number(attRel?.[0]?.count ?? 0),
     };
   });

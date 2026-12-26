@@ -5,6 +5,7 @@ import {
   fetchInstructorEnrollmentRequests,
   fetchSessionAttendeesForInstructor,
   getSessionDisplayTokensForInstructor,
+  reconcileExpiredSessions,
 } from "@/lib/instructor-attendance";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
   );
 
   const { supabase, userId } = auth.context;
-  const sessionCheck = await assertInstructorOwnsSession(supabase, sessionId, userId);
+  let sessionCheck = await assertInstructorOwnsSession(supabase, sessionId, userId);
   if (!sessionCheck.ok) {
     return NextResponse.json(
       { error: "الجلسة غير موجودة أو غير مصرح بها." },
@@ -44,13 +45,36 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (sessionCheck.isExpired) {
+    await reconcileExpiredSessions();
+    const refreshed = await assertInstructorOwnsSession(supabase, sessionId, userId);
+    if (refreshed.ok) {
+      sessionCheck = refreshed;
+    }
+  }
+
   const wantOtp = parts.has("otp");
   const wantAttendees = parts.has("attendees");
   const wantEnrollment = parts.has("enrollment");
 
+  const sessionMeta = {
+    sessionOpenedAt: sessionCheck.openedAt ?? null,
+    sessionExpiresAt: sessionCheck.expiresAt ?? null,
+    sessionClosedAt: sessionCheck.closedAt ?? null,
+    sessionClosed: !sessionCheck.isActive,
+    sessionExpired: Boolean(sessionCheck.isExpired || sessionCheck.closeReason === "expired"),
+    closeReason: sessionCheck.isExpired ? "expired" : (sessionCheck.closeReason ?? null),
+    serverNowMs: Date.now(),
+  };
+
   if (wantOtp && !sessionCheck.isActive) {
     return NextResponse.json(
-      { error: "الجلسة غير نشطة.", sessionClosed: true },
+      {
+        error: sessionMeta.sessionExpired
+          ? "انتهت مدة الجلسة وتم إغلاقها تلقائياً."
+          : "الجلسة غير نشطة.",
+        ...sessionMeta,
+      },
       { status: 409, headers: NO_STORE_HEADERS }
     );
   }
@@ -70,7 +94,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       ok: true,
-      serverNowMs: Date.now(),
+      ...sessionMeta,
       ...(tokensRes
         ? {
             otp: tokensRes.otp ?? "",

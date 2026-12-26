@@ -7,9 +7,16 @@ import {
 import { isValidUuid } from "@/lib/security";
 import type { ServerTimingMetadata } from "@/lib/totp";
 import {
+  computeSessionLifecycleStatus,
+  resolveSessionExpiresAtMs,
+  type SessionLifecycleStatus,
+} from "@/lib/session-lifecycle";
+import {
+  extendSessionForInstructor,
   fetchManualCandidatesForInstructor,
   fetchSessionAttendeesForInstructor,
   getSessionDisplayTokensForInstructor,
+  reconcileExpiredSessions,
   recordManualAttendanceForInstructor,
 } from "@/lib/instructor-attendance";
 
@@ -18,6 +25,7 @@ export interface InstructorSessionSummary {
   course_id: string;
   is_active: boolean;
   opened_at: string;
+  expires_at?: string;
 }
 
 export interface InstructorCourseOption {
@@ -34,25 +42,10 @@ export interface InstructorSessionRecord {
   is_active: boolean;
   opened_at: string;
   closed_at: string | null;
-  lifecycle_status: "active" | "ended" | "expired";
+  expires_at: string;
+  close_reason: string | null;
+  lifecycle_status: SessionLifecycleStatus;
   attendance_count: number;
-}
-
-const MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
-
-function computeLifecycleStatus(session: {
-  is_active: boolean;
-  opened_at: string;
-  closed_at: string | null;
-}): "active" | "ended" | "expired" {
-  if (!session.is_active || session.closed_at !== null) {
-    return "ended";
-  }
-  const openedMs = new Date(session.opened_at).getTime();
-  if (Number.isNaN(openedMs) || Date.now() - openedMs > MAX_SESSION_AGE_MS) {
-    return "expired";
-  }
-  return "active";
 }
 
 async function getSessionDisplayTokensInternal(
@@ -74,6 +67,8 @@ export async function getInstructorAttendanceInitAction() {
     };
   }
 
+  await reconcileExpiredSessions();
+
   const { supabase, userId } = auth.context;
   const { data: courses } = await supabase
     .from("courses")
@@ -89,10 +84,12 @@ export async function getInstructorAttendanceInitAction() {
 
   const { data: activeSession } = await supabase
     .from("sessions")
-    .select("id, course_id, is_active, opened_at")
+    .select("id, course_id, is_active, opened_at, closed_at, expires_at")
     .eq("instructor_id", userId)
     .in("course_id", courseIds)
     .eq("is_active", true)
+    .is("closed_at", null)
+    .gt("expires_at", new Date().toISOString())
     .order("opened_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -140,6 +137,8 @@ export async function getSessionsManagementInitAction(
     };
   }
 
+  await reconcileExpiredSessions();
+
   const { supabase, userId } = auth.context;
   const [{ data: courseRows }, { data: sessionRows }] = await Promise.all([
     supabase
@@ -150,7 +149,7 @@ export async function getSessionsManagementInitAction(
       .order("created_at", { ascending: false }),
     supabase
       .from("sessions")
-      .select("id, course_id, is_active, opened_at, closed_at, courses(title, code), attendance(count)")
+      .select("id, course_id, is_active, opened_at, closed_at, expires_at, close_reason, courses(title, code), attendance(count)")
       .eq("instructor_id", userId)
       .order("opened_at", { ascending: false })
       .limit(100),
@@ -162,6 +161,7 @@ export async function getSessionsManagementInitAction(
     code: c.code ?? null,
   }));
 
+  const nowMs = Date.now();
   const sessions: InstructorSessionRecord[] = (sessionRows ?? []).map((row) => {
     const courseRel = row.courses as unknown as
       | { title?: string; code?: string | null }
@@ -169,6 +169,12 @@ export async function getSessionsManagementInitAction(
       | null;
     const courseObj = Array.isArray(courseRel) ? courseRel[0] : courseRel;
     const attRel = row.attendance as unknown as Array<{ count?: number }> | null;
+    const expiresMs = resolveSessionExpiresAtMs(row);
+    const expiresAtIso = Number.isNaN(expiresMs)
+      ? row.opened_at
+      : new Date(expiresMs).toISOString();
+    const closeReason =
+      (row as { close_reason?: string | null }).close_reason ?? null;
     return {
       id: row.id,
       course_id: row.course_id,
@@ -177,7 +183,18 @@ export async function getSessionsManagementInitAction(
       is_active: row.is_active,
       opened_at: row.opened_at,
       closed_at: row.closed_at,
-      lifecycle_status: computeLifecycleStatus(row),
+      expires_at: expiresAtIso,
+      close_reason: closeReason,
+      lifecycle_status: computeSessionLifecycleStatus(
+        {
+          is_active: row.is_active,
+          opened_at: row.opened_at,
+          closed_at: row.closed_at,
+          expires_at: expiresAtIso,
+          close_reason: closeReason,
+        },
+        nowMs
+      ),
       attendance_count: Number(attRel?.[0]?.count ?? 0),
     };
   });
@@ -236,6 +253,8 @@ export async function startSessionAction(courseId: string) {
   if (!isValidUuid(courseId)) {
     return { error: "معرف المادة غير صالح." };
   }
+
+  await reconcileExpiredSessions();
 
   const { supabase, userId } = auth.context;
   const { data, error: rpcError } = await supabase.rpc("start_session_atomic", {
@@ -306,6 +325,23 @@ export async function getSessionOtpAction(sessionId: string) {
   }
 
   return await getSessionDisplayTokensInternal(sessionId, userId);
+}
+
+export async function extendSessionAction(
+  sessionId: string,
+  extensionMinutes: number
+) {
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    return { error: auth.error };
+  }
+
+  return extendSessionForInstructor(
+    auth.context.supabase,
+    auth.context.userId,
+    sessionId,
+    extensionMinutes
+  );
 }
 
 export async function closeSessionAction(sessionId: string) {

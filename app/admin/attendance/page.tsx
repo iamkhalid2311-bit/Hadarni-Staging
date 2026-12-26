@@ -50,6 +50,12 @@ import {
   PageLoadingSkeleton,
 } from "@/components/ui/loading";
 import type { ServerTimingMetadata } from "@/lib/totp";
+import {
+  DEFAULT_SESSION_DURATION_MINUTES,
+  formatRemainingDuration,
+  resolveSessionExpiresAtMs,
+  type SessionExtensionMinutes,
+} from "@/lib/session-lifecycle";
 
 interface AttendeeItem {
   status: string;
@@ -119,6 +125,17 @@ export default function InstructorSessionsPage() {
   const [confirmCloseTarget, setConfirmCloseTarget] = useState<InstructorSessionRecord | null>(null);
   const [closingBusy, setClosingBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [extendingState, setExtendingState] = useState<{
+    sessionId: string;
+    minutes: SessionExtensionMinutes;
+  } | null>(null);
+  const [extensionBanner, setExtensionBanner] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [sessionClockOffsetMs, setSessionClockOffsetMs] = useState(0);
+  const [sessionNowTickMs, setSessionNowTickMs] = useState(() => Date.now());
+  const autoCloseReconciledRef = useRef<string | null>(null);
 
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
 
@@ -209,6 +226,92 @@ export default function InstructorSessionsPage() {
     []
   );
 
+  const applyServerLifecycleUpdate = useCallback(
+    (
+      targetSessionId: string,
+      meta: {
+        serverNowMs?: number;
+        sessionExpiresAt?: string | null;
+        sessionClosedAt?: string | null;
+        sessionClosed?: boolean;
+        sessionExpired?: boolean;
+        closeReason?: string | null;
+      }
+    ) => {
+      if (typeof meta.serverNowMs === "number") {
+        setSessionClockOffsetMs(meta.serverNowMs - Date.now());
+      }
+
+      const closedFlag = Boolean(meta.sessionClosed);
+      const nextLifecycle = closedFlag
+        ? meta.sessionExpired || meta.closeReason === "expired"
+          ? ("expired" as const)
+          : ("ended" as const)
+        : undefined;
+
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== targetSessionId) return s;
+          return {
+            ...s,
+            expires_at: meta.sessionExpiresAt ?? s.expires_at,
+            closed_at: closedFlag
+              ? (meta.sessionClosedAt ?? s.closed_at ?? new Date(meta.serverNowMs ?? Date.now()).toISOString())
+              : s.closed_at,
+            close_reason: closedFlag
+              ? (meta.closeReason ?? s.close_reason ?? (meta.sessionExpired ? "expired" : "manual"))
+              : s.close_reason,
+            is_active: closedFlag ? false : s.is_active,
+            lifecycle_status: nextLifecycle ?? s.lifecycle_status,
+          };
+        })
+      );
+
+      setPresentingSession((prev) => {
+        if (!prev || prev.id !== targetSessionId) return prev;
+        if (closedFlag) {
+          const closedRecord: InstructorSessionRecord = {
+            ...prev,
+            expires_at: meta.sessionExpiresAt ?? prev.expires_at,
+            closed_at:
+              meta.sessionClosedAt ??
+              prev.closed_at ??
+              new Date(meta.serverNowMs ?? Date.now()).toISOString(),
+            close_reason:
+              meta.closeReason ??
+              prev.close_reason ??
+              (meta.sessionExpired ? "expired" : "manual"),
+            is_active: false,
+            lifecycle_status: meta.sessionExpired ? "expired" : "ended",
+          };
+          setViewingHistorySession(closedRecord);
+          setShowLivePanel(false);
+          setShowManualForm(false);
+          setOtp("");
+          setQrToken("");
+          setProjectorTiming(null);
+          setProjectorCountdownSec(null);
+          setExtensionBanner(null);
+          setPageBanner({
+            type: "err",
+            text: meta.sessionExpired
+              ? "انتهت مدة الجلسة وتم إغلاقها تلقائياً مع حفظ جميع سجلات الحضور."
+              : "تم إغلاق الجلسة وتوقف استقبال الحضور مع حفظ جميع السجلات.",
+          });
+          if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+          }
+          return null;
+        }
+        if (meta.sessionExpiresAt && meta.sessionExpiresAt !== prev.expires_at) {
+          return { ...prev, expires_at: meta.sessionExpiresAt };
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
   const fetchLiveSlice = useCallback(
     async (
       sessionId: string,
@@ -229,7 +332,15 @@ export default function InstructorSessionsPage() {
         timing?: ServerTimingMetadata | null;
         attendees?: AttendeeItem[];
         enrollmentRequests?: InstructorEnrollmentRequestItem[];
+        serverNowMs?: number;
+        sessionExpiresAt?: string | null;
+        sessionClosedAt?: string | null;
+        sessionClosed?: boolean;
+        sessionExpired?: boolean;
+        closeReason?: string | null;
       };
+
+      applyServerLifecycleUpdate(sessionId, data);
 
       if (!res.ok) {
         return data;
@@ -240,6 +351,7 @@ export default function InstructorSessionsPage() {
         if (data.qrToken) setQrToken(data.qrToken);
         if (data.timing) {
           projectorClockOffsetMsRef.current = data.timing.serverNowMs - Date.now();
+          setSessionClockOffsetMs(data.timing.serverNowMs - Date.now());
           setProjectorTiming(data.timing);
           setProjectorCountdownSec(data.timing.remainingSeconds);
         }
@@ -260,7 +372,7 @@ export default function InstructorSessionsPage() {
 
       return data;
     },
-    [applyAttendanceSnapshot]
+    [applyAttendanceSnapshot, applyServerLifecycleUpdate]
   );
 
   // Load attendees on session inspect/present & keep live list synchronized via authenticated Realtime + safe reconciliation
@@ -280,7 +392,16 @@ export default function InstructorSessionsPage() {
           { method: "GET", cache: "no-store" }
         );
         if (!cancelled && res.ok) {
-          const data = (await res.json()) as { attendees?: AttendeeItem[] };
+          const data = (await res.json()) as {
+            attendees?: AttendeeItem[];
+            serverNowMs?: number;
+            sessionExpiresAt?: string | null;
+            sessionClosedAt?: string | null;
+            sessionClosed?: boolean;
+            sessionExpired?: boolean;
+            closeReason?: string | null;
+          };
+          applyServerLifecycleUpdate(observedSessionId, data);
           if (Array.isArray(data.attendees)) {
             applyAttendanceSnapshot(observedSessionId, data.attendees, seq);
           }
@@ -399,7 +520,7 @@ export default function InstructorSessionsPage() {
       authSub?.unsubscribe();
       if (activeChannel) supabase.removeChannel(activeChannel);
     };
-  }, [observedSessionId, presentingSessionId, supabase, applyAttendanceSnapshot, fetchLiveSlice]);
+  }, [observedSessionId, presentingSessionId, supabase, applyAttendanceSnapshot, applyServerLifecycleUpdate, fetchLiveSlice]);
 
   // Synchronized server-aligned OTP polling + boundary refresh (non-queued route handler)
   useEffect(() => {
@@ -449,6 +570,33 @@ export default function InstructorSessionsPage() {
     }, 250);
     return () => clearInterval(tick);
   }, [presentingSessionId, projectorTiming]);
+
+  const activeCountdownSession = useMemo(
+    () => presentingSession ?? sessions.find((s) => s.is_active && s.closed_at === null) ?? null,
+    [presentingSession, sessions]
+  );
+
+  // Server-synchronized 1s lifecycle countdown & automatic closure reconciliation at deadline
+  useEffect(() => {
+    if (!activeCountdownSession) return;
+    const tick = setInterval(() => {
+      const nowMs = Date.now();
+      setSessionNowTickMs(nowMs);
+      const serverNowMs = nowMs + sessionClockOffsetMs;
+      const expiresMs = resolveSessionExpiresAtMs(activeCountdownSession);
+      if (
+        !Number.isNaN(expiresMs) &&
+        serverNowMs >= expiresMs &&
+        autoCloseReconciledRef.current !== activeCountdownSession.id
+      ) {
+        autoCloseReconciledRef.current = activeCountdownSession.id;
+        void fetchLiveSlice(activeCountdownSession.id, "attendees", {
+          updateAttendees: true,
+        });
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [activeCountdownSession, sessionClockOffsetMs, fetchLiveSlice]);
 
   const loadEnrollmentRequests = useCallback(
     async (sessionId: string) => {
@@ -548,6 +696,11 @@ export default function InstructorSessionsPage() {
         return;
       }
 
+      const openedMs = new Date(res.session.opened_at).getTime();
+      const fallbackExpiresAt = Number.isNaN(openedMs)
+        ? new Date(Date.now() + DEFAULT_SESSION_DURATION_MINUTES * 60_000).toISOString()
+        : new Date(openedMs + DEFAULT_SESSION_DURATION_MINUTES * 60_000).toISOString();
+
       const createdRecord: InstructorSessionRecord = {
         id: res.session.id,
         course_id: res.session.course_id,
@@ -556,10 +709,14 @@ export default function InstructorSessionsPage() {
         is_active: res.session.is_active,
         opened_at: res.session.opened_at,
         closed_at: null,
+        expires_at: res.session.expires_at ?? fallbackExpiresAt,
+        close_reason: null,
         lifecycle_status: "active",
         attendance_count: 0,
       };
 
+      autoCloseReconciledRef.current = null;
+      setExtensionBanner(null);
       setSessions((prev) => [createdRecord, ...prev]);
       setViewingHistorySession(null);
       setShowLivePanel(false);
@@ -600,6 +757,82 @@ export default function InstructorSessionsPage() {
       setPresentingSession(null);
     } finally {
       setOpeningQrSessionId(null);
+    }
+  };
+
+  const handleExtendSession = async (
+    sessionRecord: InstructorSessionRecord,
+    minutes: SessionExtensionMinutes
+  ) => {
+    if (extendingState || !sessionRecord.is_active || sessionRecord.closed_at !== null) {
+      return;
+    }
+
+    setExtendingState({ sessionId: sessionRecord.id, minutes });
+    setExtensionBanner(null);
+    setPageBanner(null);
+
+    try {
+      const res = await fetch("/api/admin/attendance/extend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          sessionId: sessionRecord.id,
+          extensionMinutes: minutes,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        newExpiresAt?: string;
+        extensionMinutes?: number;
+        serverNowMs?: number;
+      };
+
+      if (typeof data.serverNowMs === "number") {
+        setSessionClockOffsetMs(data.serverNowMs - Date.now());
+      }
+
+      if (!res.ok || !data.newExpiresAt) {
+        const msg = data.error || "تعذر تمديد مدة الجلسة.";
+        setExtensionBanner({ type: "err", text: msg });
+        setPageBanner({ type: "err", text: msg });
+        if (res.status === 409) {
+          await reloadManagementData(selectedCourseId || undefined);
+        }
+        return;
+      }
+
+      const nextExpiresAt = data.newExpiresAt;
+      autoCloseReconciledRef.current = null;
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === sessionRecord.id
+            ? { ...s, expires_at: nextExpiresAt, lifecycle_status: "active" }
+            : s
+        )
+      );
+      setPresentingSession((prev) =>
+        prev && prev.id === sessionRecord.id
+          ? { ...prev, expires_at: nextExpiresAt, lifecycle_status: "active" }
+          : prev
+      );
+
+      const formattedNewDeadline = new Date(nextExpiresAt).toLocaleTimeString("ar-EG", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const okMsg = `تم تمديد الجلسة +${minutes} دقيقة. موعد الإغلاق الجديد: ${formattedNewDeadline}`;
+      setExtensionBanner({ type: "ok", text: okMsg });
+      setPageBanner({ type: "ok", text: okMsg });
+    } catch {
+      const msg = "تعذر الاتصال بالخادم لتمديد الجلسة. حاول مرة أخرى.";
+      setExtensionBanner({ type: "err", text: msg });
+      setPageBanner({ type: "err", text: msg });
+    } finally {
+      setExtendingState(null);
     }
   };
 
@@ -836,6 +1069,14 @@ export default function InstructorSessionsPage() {
   // ── Full-Viewport QR Presentation Mode (F-03) ──
   if (presentingSession) {
     const qrValue = buildAttendanceQrUrl(presentingSession.id, qrToken);
+    const syncedNowMs = sessionNowTickMs + sessionClockOffsetMs;
+    const sessionExpiresMs = resolveSessionExpiresAtMs(presentingSession);
+    const sessionRemainingMs = Number.isNaN(sessionExpiresMs)
+      ? 0
+      : Math.max(0, sessionExpiresMs - syncedNowMs);
+    const isEndingSoon = sessionRemainingMs > 0 && sessionRemainingMs <= 15 * 60_000;
+    const isCriticalSoon = sessionRemainingMs > 0 && sessionRemainingMs <= 5 * 60_000;
+    const isExtendingThis = extendingState?.sessionId === presentingSession.id;
     const pendingEnrollmentRequests = enrollmentRequests.filter((r) => r.status === "pending");
     const statusPriority: Record<string, number> = {
       pending: 0,
@@ -865,9 +1106,52 @@ export default function InstructorSessionsPage() {
               {presentingSession.course_title}
               {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
             </h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
+                isCriticalSoon
+                  ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                  : isEndingSoon
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : "bg-slate-500/10 text-slate-700 dark:text-slate-200"
+              }`}
+              title={`تنتهي تلقائياً في ${new Date(sessionExpiresMs).toLocaleTimeString("ar-EG")}`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              <span>متبقي: {formatRemainingDuration(sessionRemainingMs)}</span>
+              <span className="opacity-70">
+                (حتى{" "}
+                {new Date(sessionExpiresMs).toLocaleTimeString("ar-EG", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                )
+              </span>
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
+              aria-busy={isExtendingThis && extendingState?.minutes === 15}
+              onClick={() => handleExtendSession(presentingSession, 15)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
+            >
+              {isExtendingThis && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
+              <span>+15 دقيقة</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
+              aria-busy={isExtendingThis && extendingState?.minutes === 30}
+              onClick={() => handleExtendSession(presentingSession, 30)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
+            >
+              {isExtendingThis && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
+              <span>+30 دقيقة</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowLivePanel((v) => !v)}
@@ -922,6 +1206,27 @@ export default function InstructorSessionsPage() {
             </button>
           </div>
         </header>
+
+        {extensionBanner && (
+          <div
+            role="status"
+            className={`mx-4 sm:mx-6 mt-3 rounded-xl border px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-2 ${
+              extensionBanner.type === "ok"
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+            }`}
+          >
+            <span>{extensionBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setExtensionBanner(null)}
+              className="opacity-70 hover:opacity-100"
+              aria-label="إخفاء التنبيه"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Primary Full-Viewport Centered QR Display */}
         <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8 gap-6 sm:gap-8">
@@ -1330,49 +1635,88 @@ export default function InstructorSessionsPage() {
       ) : (
         <>
           {/* Global Open Session Notice (single-active-session constraint awareness) */}
-          {globalOpenSession && (
-            <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
-                  {globalOpenSession.lifecycle_status === "active"
-                    ? `توجد جلسة نشطة حالياً لمادة: ${globalOpenSession.course_title}`
-                    : `توجد جلسة منتهية الصلاحية لم تُغلق بعد لمادة: ${globalOpenSession.course_title}`}
-                </p>
-                <p className="text-xs opacity-80">
-                  يسمح النظام بجلسة مفتوحة واحدة في كل مرة لكل محاضر لضمان دقة التحضير.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {globalOpenSession.lifecycle_status === "active" && (
+          {globalOpenSession && (() => {
+            const globalSyncedNowMs = sessionNowTickMs + sessionClockOffsetMs;
+            const globalExpiresMs = resolveSessionExpiresAtMs(globalOpenSession);
+            const globalRemainingMs = Number.isNaN(globalExpiresMs)
+              ? 0
+              : Math.max(0, globalExpiresMs - globalSyncedNowMs);
+            const globalActive =
+              globalOpenSession.lifecycle_status === "active" && globalRemainingMs > 0;
+            const globalExtending = extendingState?.sessionId === globalOpenSession.id;
+            return (
+              <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
+                    {globalActive
+                      ? `توجد جلسة نشطة حالياً لمادة: ${globalOpenSession.course_title}`
+                      : `توجد جلسة منتهية الصلاحية لم تُغلق بعد لمادة: ${globalOpenSession.course_title}`}
+                  </p>
+                  <p className="text-xs opacity-80">
+                    بدأت: {new Date(globalOpenSession.opened_at).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
+                    {" • "}
+                    الإغلاق المحدد: {new Date(globalExpiresMs).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}
+                    {globalActive && (
+                      <span className="font-bold tabular-nums">
+                        {" • "}متبقي: {formatRemainingDuration(globalRemainingMs)}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {globalActive && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={Boolean(extendingState)}
+                        aria-busy={globalExtending && extendingState?.minutes === 15}
+                        onClick={() => handleExtendSession(globalOpenSession, 15)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                      >
+                        {globalExtending && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
+                        <span>+15 دقيقة</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(extendingState)}
+                        aria-busy={globalExtending && extendingState?.minutes === 30}
+                        onClick={() => handleExtendSession(globalOpenSession, 30)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                      >
+                        {globalExtending && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
+                        <span>+30 دقيقة</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={openingQrSessionId === globalOpenSession.id}
+                        aria-busy={openingQrSessionId === globalOpenSession.id}
+                        onClick={() => handleOpenQrPresentation(globalOpenSession)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                      >
+                        {openingQrSessionId === globalOpenSession.id ? (
+                          <LoadingSpinner size="sm" />
+                        ) : (
+                          <QrCode className="h-4 w-4" />
+                        )}
+                        <span>
+                          {openingQrSessionId === globalOpenSession.id
+                            ? "جاري الفتح..."
+                            : "عرض شاشة QR"}
+                        </span>
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    disabled={openingQrSessionId === globalOpenSession.id}
-                    aria-busy={openingQrSessionId === globalOpenSession.id}
-                    onClick={() => handleOpenQrPresentation(globalOpenSession)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                    onClick={() => setConfirmCloseTarget(globalOpenSession)}
+                    className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold transition"
                   >
-                    {openingQrSessionId === globalOpenSession.id ? (
-                      <LoadingSpinner size="sm" />
-                    ) : (
-                      <QrCode className="h-4 w-4" />
-                    )}
-                    <span>
-                      {openingQrSessionId === globalOpenSession.id
-                        ? "جاري الفتح..."
-                        : "عرض شاشة QR"}
-                    </span>
+                    إنهاء الجلسة
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setConfirmCloseTarget(globalOpenSession)}
-                  className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold transition"
-                >
-                  إنهاء الجلسة
-                </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Course Selection Card */}
           <section className="glass-panel rounded-3xl p-6 space-y-5">
@@ -1441,23 +1785,44 @@ export default function InstructorSessionsPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {courseSessions.map((sess) => (
+                  {courseSessions.map((sess) => {
+                    const sessSyncedNowMs = sessionNowTickMs + sessionClockOffsetMs;
+                    const sessExpiresMs = resolveSessionExpiresAtMs(sess);
+                    const sessRemainingMs = Number.isNaN(sessExpiresMs)
+                      ? 0
+                      : Math.max(0, sessExpiresMs - sessSyncedNowMs);
+                    const effectiveStatus =
+                      sess.lifecycle_status === "active" && sessRemainingMs <= 0
+                        ? "expired"
+                        : sess.lifecycle_status;
+                    const sessExtending = extendingState?.sessionId === sess.id;
+                    return (
                     <div
                       key={sess.id}
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03]"
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          {statusBadge(sess.lifecycle_status)}
+                          {statusBadge(effectiveStatus)}
                           <span className="text-xs font-bold opacity-75">
                             الحضور المسجل: {sess.attendance_count}
                           </span>
+                          {effectiveStatus === "active" && (
+                            <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
+                              متبقي: {formatRemainingDuration(sessRemainingMs)}
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-4 text-xs opacity-70">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5" />
                             بدأت: {new Date(sess.opened_at).toLocaleString("ar-EG")}
                           </span>
+                          {!Number.isNaN(sessExpiresMs) && (
+                            <span>
+                              الموعد المحدد للإغلاق: {new Date(sessExpiresMs).toLocaleString("ar-EG")}
+                            </span>
+                          )}
                           {sess.closed_at && (
                             <span>
                               أُغلقت: {new Date(sess.closed_at).toLocaleString("ar-EG")}
@@ -1467,23 +1832,45 @@ export default function InstructorSessionsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {sess.lifecycle_status === "active" && (
-                          <button
-                            type="button"
-                            disabled={openingQrSessionId === sess.id}
-                            aria-busy={openingQrSessionId === sess.id}
-                            onClick={() => handleOpenQrPresentation(sess)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
-                          >
-                            {openingQrSessionId === sess.id ? (
-                              <LoadingSpinner size="sm" />
-                            ) : (
-                              <QrCode className="h-4 w-4" />
-                            )}
-                            <span>
-                              {openingQrSessionId === sess.id ? "جاري الفتح..." : "عرض QR"}
-                            </span>
-                          </button>
+                        {effectiveStatus === "active" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={Boolean(extendingState)}
+                              aria-busy={sessExtending && extendingState?.minutes === 15}
+                              onClick={() => handleExtendSession(sess, 15)}
+                              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                            >
+                              {sessExtending && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
+                              <span>+15 دقيقة</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(extendingState)}
+                              aria-busy={sessExtending && extendingState?.minutes === 30}
+                              onClick={() => handleExtendSession(sess, 30)}
+                              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                            >
+                              {sessExtending && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
+                              <span>+30 دقيقة</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={openingQrSessionId === sess.id}
+                              aria-busy={openingQrSessionId === sess.id}
+                              onClick={() => handleOpenQrPresentation(sess)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                            >
+                              {openingQrSessionId === sess.id ? (
+                                <LoadingSpinner size="sm" />
+                              ) : (
+                                <QrCode className="h-4 w-4" />
+                              )}
+                              <span>
+                                {openingQrSessionId === sess.id ? "جاري الفتح..." : "عرض QR"}
+                              </span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -1505,12 +1892,13 @@ export default function InstructorSessionsPage() {
                             onClick={() => setConfirmCloseTarget(sess)}
                             className="rounded-xl bg-red-600/15 hover:bg-red-600/25 text-red-600 dark:text-red-400 px-3.5 py-2 text-xs font-bold transition"
                           >
-                            {sess.lifecycle_status === "expired" ? "إغلاق المنتهية" : "إنهاء"}
+                            {effectiveStatus === "expired" ? "إغلاق المنتهية" : "إنهاء"}
                           </button>
                         )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
