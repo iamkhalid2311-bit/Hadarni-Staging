@@ -11,6 +11,7 @@ export const ROUTES = {
   home: "/",
   login: "/login",
   signup: "/signup",
+  authCallback: "/auth/callback",
   platformAdmin: "/platform-admin",
   instructor: "/instructor",
   instructorCourses: "/instructor/courses",

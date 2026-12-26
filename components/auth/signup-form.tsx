@@ -67,7 +67,20 @@ export function SignupForm() {
             />
           </div>
 
-          {state?.error ? <p className="text-sm text-rose-600 dark:text-rose-200">{state.error}</p> : null}
+          {state?.success ? (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+            >
+              {state.success}
+            </div>
+          ) : null}
+
+          {state?.error ? (
+            <p role="alert" className="text-sm text-rose-600 dark:text-rose-200">
+              {state.error}
+            </p>
+          ) : null}
 
           <Button
             type="submit"

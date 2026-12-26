@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isLocalhostHostname, parseSafeOrigin } from "@/lib/auth-origin";
 
 export const WEBAUTHN_ALGORITHMS = [-7, -257] as const;
 export type SupportedWebAuthnAlgorithm = (typeof WEBAUTHN_ALGORITHMS)[number];
@@ -103,40 +104,13 @@ export function computeWebAuthnUserHandle(studentId: string): string {
     .toString("base64url");
 }
 
-function isLocalhostHostname(hostname: string): boolean {
-  const normalized = hostname.toLowerCase();
-  return normalized === "localhost" || normalized === "127.0.0.1";
-}
-
 /**
  * Parses and validates an explicit WebAuthn origin URL.
  * Requires HTTPS for all non-local hostnames and rejects paths, query strings,
  * fragments, or embedded credentials.
  */
 export function parseTrustedWebAuthnOrigin(rawOrigin: string): string | null {
-  const trimmed = rawOrigin.trim().replace(/\/+$/, "");
-  if (!trimmed) return null;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-
-  if (parsed.username || parsed.password) return null;
-  if (parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
-
-  const hostname = parsed.hostname.toLowerCase();
-  if (!hostname || !/^[a-z0-9.-]+$/.test(hostname)) return null;
-
-  if (parsed.protocol === "https:") {
-    return parsed.origin.toLowerCase();
-  }
-  if (parsed.protocol === "http:" && isLocalhostHostname(hostname)) {
-    return parsed.origin.toLowerCase();
-  }
-  return null;
+  return parseSafeOrigin(rawOrigin, { allowLocalhostHttp: true });
 }
 
 /**

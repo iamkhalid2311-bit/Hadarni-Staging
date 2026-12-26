@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { parseSafeOrigin } from "@/lib/auth-origin"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -16,32 +17,6 @@ export function sanitizeSpreadsheetCell(value: unknown): string {
   return str;
 }
 
-function parseSafeAppOrigin(raw: string): string | null {
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  if (!trimmed) return null;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-
-  if (parsed.username || parsed.password) return null;
-  if (parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
-
-  const hostname = parsed.hostname.toLowerCase();
-  if (!hostname || !/^[a-z0-9.-]+$/.test(hostname)) return null;
-
-  if (parsed.protocol === "https:") {
-    return parsed.origin.toLowerCase();
-  }
-  if (parsed.protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1")) {
-    return parsed.origin.toLowerCase();
-  }
-  return null;
-}
-
 /**
  * Resolves the public origin encoded in student attendance QR URLs.
  * Prefers configured NEXT_PUBLIC_APP_URL (e.g. the canonical Staging Preview URL)
@@ -54,14 +29,14 @@ export function buildAttendanceQrUrl(
   runtimeOrigin?: string
 ): string {
   const rawConfigured = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim();
-  const configuredOrigin = rawConfigured ? parseSafeAppOrigin(rawConfigured) : null;
+  const configuredOrigin = rawConfigured ? parseSafeOrigin(rawConfigured) : null;
   if (rawConfigured && !configuredOrigin) {
     throw new Error("INVALID_NEXT_PUBLIC_APP_URL");
   }
 
   const rawFallback =
     runtimeOrigin ?? (typeof window !== "undefined" ? window.location.origin : "");
-  const fallbackOrigin = rawFallback ? parseSafeAppOrigin(rawFallback) : "";
+  const fallbackOrigin = rawFallback ? parseSafeOrigin(rawFallback) : "";
   if (rawFallback && fallbackOrigin === null) {
     throw new Error("INVALID_QR_RUNTIME_ORIGIN");
   }

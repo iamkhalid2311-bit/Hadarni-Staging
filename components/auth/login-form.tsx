@@ -11,7 +11,15 @@ import { Label } from "@/components/ui/label";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
 import { loginAction } from "@/app/login/actions";
 
-export function LoginForm({ initialNext = "" }: { initialNext?: string }) {
+export function LoginForm({
+  initialNext = "",
+  authErrorMessage = "",
+  confirmedNotice = "",
+}: {
+  initialNext?: string;
+  authErrorMessage?: string;
+  confirmedNotice?: string;
+}) {
   const [state, action, isPending] = useActionState(loginAction, undefined);
 
   if (!hasSupabaseEnv()) {
@@ -32,6 +40,24 @@ export function LoginForm({ initialNext = "" }: { initialNext?: string }) {
         <CardTitle className="text-center text-2xl font-heading">تسجيل الدخول</CardTitle>
       </CardHeader>
       <CardContent>
+        {confirmedNotice ? (
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+          >
+            {confirmedNotice}
+          </div>
+        ) : null}
+
+        {authErrorMessage ? (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
+          >
+            {authErrorMessage}
+          </div>
+        ) : null}
+
         <form action={action} className="space-y-4">
           <input type="hidden" name="next" value={initialNext} />
           <div className="space-y-2">

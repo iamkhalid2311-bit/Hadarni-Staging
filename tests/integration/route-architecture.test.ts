@@ -309,7 +309,7 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
       expect(`${loc.pathname}${loc.search}`).toBe(expectedPathPrefix);
     }
 
-    // Direct QR attendance links with ?qt= pass through untouched
+    // Direct QR attendance links with ?qt= and /auth/callback pass through untouched
     const attendRes = await updateSession(
       new NextRequest(
         "https://hadarni.local/attend/30000000-0000-4000-8000-000000000001?qt=59943600.abcdef0123456789"
@@ -317,6 +317,12 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
     );
     expect(attendRes.status).toBe(200);
     expect(attendRes.headers.get("location")).toBeNull();
+
+    const callbackRes = await updateSession(
+      new NextRequest("https://hadarni.local/auth/callback?code=abc123")
+    );
+    expect(callbackRes.status).toBe(200);
+    expect(callbackRes.headers.get("location")).toBeNull();
   });
 
   it(

@@ -6,11 +6,18 @@ import Link from "next/link";
 import { BookOpen, Users, QrCode, BarChart3, ShieldAlert } from "lucide-react";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
-export default async function InstructorOverviewPage() {
+export default async function InstructorOverviewPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ confirmed?: string }>;
+} = {}) {
   const auth = await requireActiveInstructor();
   if (!auth.ok) {
     redirect(buildLoginRedirectUrl(ROUTES.instructor));
   }
+
+  const sp = searchParams ? await searchParams : undefined;
+  const emailJustConfirmed = sp?.confirmed === "1";
 
   const { supabase, userId, name, email } = auth.context;
 
@@ -59,6 +66,15 @@ export default async function InstructorOverviewPage() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8 space-y-8">
+      {emailJustConfirmed && (
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-5 py-3.5 text-sm font-bold text-emerald-800 dark:text-emerald-200"
+        >
+          تم تأكيد بريدك الإلكتروني وتفعيل حساب المحاضر بنجاح.
+        </div>
+      )}
+
       <section className="glass-panel rounded-3xl p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-heading font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
