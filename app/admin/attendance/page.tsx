@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { QRCodeSVG } from "qrcode.react";
+import { BrandedQr } from "@/components/admin/branded-qr";
+import type { BrandedQrVariant } from "@/lib/branded-qr";
 import * as XLSX from "xlsx";
 import {
   Maximize2,
@@ -86,6 +87,8 @@ export default function InstructorSessionsPage() {
   const projectorClockOffsetMsRef = useRef(0);
   const [showLivePanel, setShowLivePanel] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
+  const [isDistractionFreeFullscreen, setIsDistractionFreeFullscreen] = useState(false);
+  const [qrVariant, setQrVariant] = useState<BrandedQrVariant>("conservative");
   const presentationRef = useRef<HTMLDivElement>(null);
 
   // First-time WebAuthn enrollment approval queue for presenting session
@@ -188,11 +191,24 @@ export default function InstructorSessionsPage() {
   // Keep fullscreen indicator synced with ESC key / native fullscreen changes
   useEffect(() => {
     const onFsChange = () => {
-      setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+      const active = Boolean(document.fullscreenElement);
+      setIsBrowserFullscreen(active);
+      if (!active) {
+        setIsDistractionFreeFullscreen(false);
+      }
+    };
+    const onEscExit = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isDistractionFreeFullscreen && !showLivePanel && !confirmCloseTarget) {
+        setIsDistractionFreeFullscreen(false);
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, []);
+    document.addEventListener("keydown", onEscExit);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("keydown", onEscExit);
+    };
+  }, [isDistractionFreeFullscreen, showLivePanel, confirmCloseTarget]);
 
   // Dismiss only the slide-over live attendance drawer on Escape without closing QR presentation
   useEffect(() => {
@@ -837,14 +853,26 @@ export default function InstructorSessionsPage() {
   };
 
   const handleToggleBrowserFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await (presentationRef.current ?? document.documentElement).requestFullscreen?.();
-      } else {
-        await document.exitFullscreen?.();
+    const nextState = !(isBrowserFullscreen || isDistractionFreeFullscreen);
+    if (nextState) {
+      setShowLivePanel(false);
+      setIsDistractionFreeFullscreen(true);
+      try {
+        if (!document.fullscreenElement) {
+          await (presentationRef.current ?? document.documentElement).requestFullscreen?.();
+        }
+      } catch {
+        // Browser Fullscreen API unavailable or blocked; distraction-free fullscreen fallback stays active.
       }
-    } catch {
-      // Browser fullscreen may be restricted by permissions; viewport presentation remains full-width.
+    } else {
+      setIsDistractionFreeFullscreen(false);
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen?.();
+        }
+      } catch {
+        // ignore
+      }
     }
   };
 
@@ -852,6 +880,7 @@ export default function InstructorSessionsPage() {
     if (exitingPresentationBusy) return;
     setExitingPresentationBusy(true);
     try {
+      setIsDistractionFreeFullscreen(false);
       if (document.fullscreenElement) {
         try {
           await document.exitFullscreen();
@@ -1066,9 +1095,15 @@ export default function InstructorSessionsPage() {
     );
   };
 
+  const memoizedQrValue = useMemo(() => {
+    if (!presentingSession) return "";
+    return buildAttendanceQrUrl(presentingSession.id, qrToken);
+  }, [presentingSession, qrToken]);
+
   // ── Full-Viewport QR Presentation Mode (F-03) ──
   if (presentingSession) {
-    const qrValue = buildAttendanceQrUrl(presentingSession.id, qrToken);
+    const qrValue = memoizedQrValue;
+    const isFullscreenDisplay = isBrowserFullscreen || isDistractionFreeFullscreen;
     const syncedNowMs = sessionNowTickMs + sessionClockOffsetMs;
     const sessionExpiresMs = resolveSessionExpiresAtMs(presentingSession);
     const sessionRemainingMs = Number.isNaN(sessionExpiresMs)
@@ -1095,7 +1130,39 @@ export default function InstructorSessionsPage() {
         ref={presentationRef}
         className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto"
       >
-        {/* Minimal Presentation Header */}
+        {/* Minimal Presentation Header (auto-compact in dedicated Full-Screen Mode) */}
+        {isFullscreenDisplay ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-black/10 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-heading text-base sm:text-lg font-extrabold text-blue-700 dark:text-blue-300">
+                حضّرني
+              </span>
+              <span className="text-sm sm:text-base font-bold opacity-85">
+                {presentingSession.course_title}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                  isCriticalSoon
+                    ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                    : isEndingSoon
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                متبقي: {formatRemainingDuration(sessionRemainingMs)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleBrowserFullscreen}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 px-4 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
+            >
+              <Minimize2 className="h-4 w-4" />
+              <span>خروج من ملء الشاشة</span>
+            </button>
+          </div>
+        ) : (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-950/85 px-4 sm:px-6 py-3 backdrop-blur-xl">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -1169,17 +1236,11 @@ export default function InstructorSessionsPage() {
             <button
               type="button"
               onClick={handleToggleBrowserFullscreen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3 py-2 text-xs sm:text-sm font-bold transition"
-              title={isBrowserFullscreen ? "الخروج من ملء الشاشة" : "تكبير ملء الشاشة"}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
+              title="تفعيل وضع ملء الشاشة للعرض"
             >
-              {isBrowserFullscreen ? (
-                <Minimize2 className="h-4 w-4" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">
-                {isBrowserFullscreen ? "تصغير" : "ملء الشاشة"}
-              </span>
+              <Maximize2 className="h-4 w-4" />
+              <span>ملء الشاشة</span>
             </button>
 
             <button
@@ -1206,8 +1267,9 @@ export default function InstructorSessionsPage() {
             </button>
           </div>
         </header>
+        )}
 
-        {extensionBanner && (
+        {extensionBanner && !isFullscreenDisplay && (
           <div
             role="status"
             className={`mx-4 sm:mx-6 mt-3 rounded-xl border px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-2 ${
@@ -1228,40 +1290,98 @@ export default function InstructorSessionsPage() {
           </div>
         )}
 
-        {/* Primary Full-Viewport Centered QR Display */}
-        <main className="flex-1 flex flex-col items-center justify-center px-4 py-6 sm:py-8 gap-6 sm:gap-8">
-          <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center min-h-[240px] min-w-[240px]">
-            {qrToken ? (
-              <QRCodeSVG
-                value={qrValue}
-                size={512}
-                level="M"
-                style={{ width: "min(78vw, 54vh, 460px)", height: "auto" }}
-              />
-            ) : (
-              <InlineLoadingBanner label="جاري تجهيز رمز QR..." />
-            )}
-          </div>
+        {/* Responsive Branded QR Stage: physical LEFT = TOTP, dominant CENTER/RIGHT = Hadarni Branded QR */}
+        <main
+          dir="ltr"
+          data-testid="qr-presentation-stage"
+          className={`flex-1 w-full mx-auto flex flex-col-reverse md:grid md:items-center md:justify-center gap-6 px-4 sm:px-6 ${
+            isFullscreenDisplay
+              ? "max-w-[1440px] py-3 sm:py-4 md:grid-cols-[minmax(240px,310px)_1fr] lg:grid-cols-[minmax(270px,340px)_1fr] lg:gap-10"
+              : "max-w-7xl py-4 sm:py-6 md:grid-cols-[minmax(230px,300px)_1fr] lg:grid-cols-[minmax(270px,350px)_1fr] lg:gap-10"
+          }`}
+        >
+          {/* Physical LEFT column on Tablet/Desktop (below QR on Mobile via flex-col-reverse) */}
+          <section
+            dir="rtl"
+            aria-label="رمز التحقق السريع"
+            data-testid="qr-totp-left-panel"
+            className="w-full max-w-sm mx-auto md:max-w-none flex flex-col items-center justify-center rounded-3xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-900/75 p-5 sm:p-6 shadow-lg backdrop-blur-xl text-center space-y-4"
+          >
+            <div className="space-y-1">
+              <span className="inline-block rounded-full bg-blue-600/10 px-3 py-0.5 text-xs font-extrabold text-blue-700 dark:text-blue-300">
+                حضّرني
+              </span>
+              <p className="text-xs sm:text-sm font-bold opacity-80">
+                رمز التحقق السريع (يتجدد كل 30 ثانية)
+              </p>
+            </div>
 
-          <div className="text-center space-y-2">
-            <p className="text-xs sm:text-sm font-semibold opacity-75">
-              رمز التحقق السريع (يتجدد تلقائياً كل 30 ثانية)
-            </p>
             <div
               dir="ltr"
-              className="inline-block rounded-2xl bg-blue-600/10 border border-blue-500/20 px-8 py-3 font-mono text-5xl sm:text-7xl font-black tracking-[0.25em] text-blue-600 dark:text-blue-400"
+              className="w-full rounded-2xl bg-blue-600/10 border border-blue-500/25 px-4 py-4 font-mono text-5xl sm:text-6xl xl:text-7xl font-black tracking-[0.2em] text-blue-700 dark:text-blue-300 tabular-nums"
             >
               {otp || "----"}
             </div>
+
             {projectorCountdownSec !== null && (
-              <p className="text-xs sm:text-sm font-bold text-blue-600 dark:text-blue-300">
+              <p className="text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300">
                 يتجدد الرمز خلال{" "}
                 <span dir="ltr" className="font-mono font-black">
                   {projectorCountdownSec}s
                 </span>
               </p>
             )}
-          </div>
+
+            {!isFullscreenDisplay && (
+              <div className="w-full border-t border-black/10 dark:border-white/10 pt-3 space-y-2">
+                <p className="text-[11px] font-bold opacity-70">نمط عرض رمز QR</p>
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/5 dark:bg-white/5 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setQrVariant("conservative")}
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                      qrVariant === "conservative"
+                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
+                        : "opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    أسفل الرمز (أقصى مسافة)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrVariant("center-branded")}
+                    className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                      qrVariant === "center-branded"
+                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
+                        : "opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    حضّرني بالمنتصف
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Dominant Branded QR Container (Top on Mobile, Large Dominant Area on Tablet/Desktop) */}
+          <section
+            dir="rtl"
+            aria-label="رمز QR للحضور"
+            data-testid="qr-code-primary-stage"
+            className="w-full flex items-center justify-center"
+          >
+            {qrToken ? (
+              <BrandedQr
+                value={qrValue}
+                variant={qrVariant}
+                className={isFullscreenDisplay ? "p-5 sm:p-7" : ""}
+              />
+            ) : (
+              <div className="bg-white p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center min-h-[280px] min-w-[280px]">
+                <InlineLoadingBanner label="جاري تجهيز رمز QR..." />
+              </div>
+            )}
+          </section>
         </main>
 
         {/* Collapsible Live Attendance Drawer (never permanently shrinks the QR) */}

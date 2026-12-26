@@ -866,7 +866,7 @@ export async function getSessionOptions(
       continuationExpiresAtMs: admission.continuationExpiresAtMs,
       webauthnRegistrationOptions: {
         challengeId: String(regRow.challenge_id),
-        rp: { id: rpInfo.rpId, name: "Hadarni | حضّرني" },
+        rp: { id: rpInfo.rpId, name: "حضّرني" },
         user: {
           id: computeWebAuthnUserHandle(student.id),
           name: studentCode,

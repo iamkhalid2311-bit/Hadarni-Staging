@@ -17,8 +17,24 @@ const amiri = Amiri({
 });
 
 export const metadata: Metadata = {
-  title: "منصة حضّرني | Hadarni",
+  title: {
+    default: "حضّرني | نظام إدارة الحضور الذكي",
+    template: "%s | حضّرني",
+  },
+  applicationName: "حضّرني",
   description: "نظام إلكتروني ذكي ومحكم لإدارة حضور وانصراف الطلاب",
+  appleWebApp: {
+    capable: true,
+    title: "حضّرني",
+    statusBarStyle: "default",
+  },
+  openGraph: {
+    siteName: "حضّرني",
+    title: "حضّرني",
+    description: "نظام إلكتروني ذكي ومحكم لإدارة حضور وانصراف الطلاب",
+    locale: "ar_EG",
+    type: "website",
+  },
 };
 
 export default async function RootLayout({
