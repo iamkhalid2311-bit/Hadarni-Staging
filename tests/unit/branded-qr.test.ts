@@ -237,5 +237,12 @@ describe("Hadarni Branded QR Design, Geometry, Distance Readability & Metadata",
     expect(pageSrc).toContain('dir="ltr"');
     expect(pageSrc).toContain("isDistractionFreeFullscreen");
     expect(pageSrc).toContain("خروج من ملء الشاشة");
+    expect(pageSrc).toContain('variant="conservative"');
+    expect(pageSrc).not.toContain('setQrVariant("center-branded")');
+    expect(pageSrc).toContain("max-w-[1680px]");
+    expect(brandedQrSrc).toContain("calc(100dvh - 160px)");
+    expect(brandedQrSrc).toContain("calc(100dvh - 136px)");
+    expect(brandedQrSrc).toContain("min(94vw");
+    expect(brandedQrSrc).toContain('maxWidth: "100%"');
   });
 });

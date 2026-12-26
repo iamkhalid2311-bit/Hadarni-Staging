@@ -14,6 +14,7 @@ import {
 export interface BrandedQrProps {
   value: string;
   variant?: BrandedQrVariant;
+  sizeMode?: "standard" | "fullscreen";
   useStandardFallback?: boolean;
   className?: string;
   ariaLabel?: string;
@@ -29,6 +30,7 @@ export interface BrandedQrProps {
 export const BrandedQr = React.memo(function BrandedQr({
   value,
   variant = "conservative",
+  sizeMode = "standard",
   useStandardFallback = false,
   className,
   ariaLabel = "رمز الحضور السريع لمنصة حضّرني",
@@ -92,34 +94,42 @@ export const BrandedQr = React.memo(function BrandedQr({
     }
   }, [value, variant, useStandardFallback]);
 
+  const targetQrDimension =
+    sizeMode === "fullscreen"
+      ? "min(94vw, calc(100dvh - 136px), 840px)"
+      : "min(94vw, calc(100dvh - 160px), 720px)";
+
   return (
     <div
-      className={`inline-flex flex-col items-center justify-center rounded-[2rem] bg-white p-4 sm:p-6 shadow-2xl ring-1 ring-black/10 select-none ${className ?? ""}`}
+      className={`max-w-full flex flex-col items-center justify-center rounded-[1.5rem] sm:rounded-[1.75rem] bg-white p-2.5 sm:p-3.5 shadow-2xl ring-1 ring-black/10 select-none ${className ?? ""}`}
       data-qr-variant={computed.fallback ? "fallback" : computed.model.variant}
+      data-qr-size-mode={sizeMode}
       data-qr-version={computed.model?.version ?? ""}
       data-qr-modules={computed.model?.moduleCount ?? ""}
     >
       {computed.fallback || !computed.model ? (
         <QRCodeSVG
           value={value}
-          size={512}
+          size={720}
           level="M"
           marginSize={4}
           bgColor="#FFFFFF"
           fgColor="#0A0F1A"
-          style={{ width: "min(76vw, 62vh, 540px)", height: "auto" }}
+          style={{ width: targetQrDimension, maxWidth: "100%", height: "auto" }}
           aria-label={ariaLabel}
         />
       ) : (
         <div
-          className="relative flex items-center justify-center bg-white"
-          style={{ width: "min(76vw, 62vh, 560px)", aspectRatio: "1 / 1" }}
+          className="relative flex items-center justify-center bg-white max-w-full"
+          style={{ width: targetQrDimension, maxWidth: "100%", aspectRatio: "1 / 1" }}
         >
           <svg
             viewBox={`0 0 ${computed.model.totalViewBoxSize} ${computed.model.totalViewBoxSize}`}
+            width={840}
+            height={840}
             role="img"
             aria-label={ariaLabel}
-            className="h-full w-full block"
+            className="h-full w-full block max-w-full"
             shapeRendering="geometricPrecision"
           >
             {/* Strict pure white background & >= 4-module quiet zone */}
@@ -210,10 +220,10 @@ export const BrandedQr = React.memo(function BrandedQr({
       {(computed.fallback || computed.model?.variant === "conservative") && (
         <div
           dir="rtl"
-          className="mt-2.5 flex items-center justify-center gap-2.5 border-t border-slate-200 pt-2.5 w-full"
+          className="mt-1.5 flex items-center justify-center gap-2 border-t border-slate-200/90 pt-1.5 w-full"
         >
           <span className="h-2 w-2 rounded-sm bg-[#0A0F1A]" aria-hidden="true" />
-          <span className="font-heading text-lg sm:text-2xl font-extrabold tracking-tight text-[#0A0F1A]">
+          <span className="font-heading text-base sm:text-xl font-extrabold tracking-tight text-[#0A0F1A]">
             حضّرني
           </span>
           <span className="text-[11px] sm:text-xs font-bold text-slate-600">

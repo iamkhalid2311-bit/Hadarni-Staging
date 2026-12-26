@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BrandedQr } from "@/components/admin/branded-qr";
-import type { BrandedQrVariant } from "@/lib/branded-qr";
 import * as XLSX from "xlsx";
 import {
   Maximize2,
@@ -88,7 +87,6 @@ export default function InstructorSessionsPage() {
   const [showLivePanel, setShowLivePanel] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const [isDistractionFreeFullscreen, setIsDistractionFreeFullscreen] = useState(false);
-  const [qrVariant, setQrVariant] = useState<BrandedQrVariant>("conservative");
   const presentationRef = useRef<HTMLDivElement>(null);
 
   // First-time WebAuthn enrollment approval queue for presenting session
@@ -1132,12 +1130,12 @@ export default function InstructorSessionsPage() {
       >
         {/* Minimal Presentation Header (auto-compact in dedicated Full-Screen Mode) */}
         {isFullscreenDisplay ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-black/10 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-heading text-base sm:text-lg font-extrabold text-blue-700 dark:text-blue-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2 border-b border-black/10 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-heading text-base font-extrabold text-blue-700 dark:text-blue-300">
                 حضّرني
               </span>
-              <span className="text-sm sm:text-base font-bold opacity-85">
+              <span className="text-sm font-bold opacity-85">
                 {presentingSession.course_title}
               </span>
               <span
@@ -1156,14 +1154,14 @@ export default function InstructorSessionsPage() {
             <button
               type="button"
               onClick={handleToggleBrowserFullscreen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 px-4 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 px-3.5 py-1.5 text-xs sm:text-sm font-bold transition shadow-sm"
             >
               <Minimize2 className="h-4 w-4" />
               <span>خروج من ملء الشاشة</span>
             </button>
           </div>
         ) : (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-950/85 px-4 sm:px-6 py-3 backdrop-blur-xl">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-950/85 px-4 sm:px-6 py-2.5 backdrop-blur-xl">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -1290,14 +1288,14 @@ export default function InstructorSessionsPage() {
           </div>
         )}
 
-        {/* Responsive Branded QR Stage: physical LEFT = TOTP, dominant CENTER/RIGHT = Hadarni Branded QR */}
+        {/* Responsive Branded QR Stage: physical LEFT = TOTP, dominant RIGHT = Hadarni Branded QR */}
         <main
           dir="ltr"
           data-testid="qr-presentation-stage"
-          className={`flex-1 w-full mx-auto flex flex-col-reverse md:grid md:items-center md:justify-center gap-6 px-4 sm:px-6 ${
+          className={`flex-1 w-full mx-auto flex flex-col-reverse md:grid md:items-center gap-4 md:gap-5 lg:gap-8 ${
             isFullscreenDisplay
-              ? "max-w-[1440px] py-3 sm:py-4 md:grid-cols-[minmax(240px,310px)_1fr] lg:grid-cols-[minmax(270px,340px)_1fr] lg:gap-10"
-              : "max-w-7xl py-4 sm:py-6 md:grid-cols-[minmax(230px,300px)_1fr] lg:grid-cols-[minmax(270px,350px)_1fr] lg:gap-10"
+              ? "max-w-[1680px] px-3 sm:px-5 lg:px-8 py-2 sm:py-3 md:grid-cols-[230px_1fr] lg:grid-cols-[minmax(250px,305px)_1fr]"
+              : "max-w-[1680px] px-3 sm:px-5 lg:px-8 py-2.5 sm:py-3.5 md:grid-cols-[235px_1fr] lg:grid-cols-[minmax(260px,320px)_1fr]"
           }`}
         >
           {/* Physical LEFT column on Tablet/Desktop (below QR on Mobile via flex-col-reverse) */}
@@ -1305,20 +1303,20 @@ export default function InstructorSessionsPage() {
             dir="rtl"
             aria-label="رمز التحقق السريع"
             data-testid="qr-totp-left-panel"
-            className="w-full max-w-sm mx-auto md:max-w-none flex flex-col items-center justify-center rounded-3xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-900/75 p-5 sm:p-6 shadow-lg backdrop-blur-xl text-center space-y-4"
+            className="w-full max-w-sm mx-auto md:max-w-none flex flex-col items-center justify-center rounded-3xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-900/75 px-4 py-4 sm:px-5 sm:py-6 shadow-lg backdrop-blur-xl text-center space-y-3 sm:space-y-4"
           >
             <div className="space-y-1">
               <span className="inline-block rounded-full bg-blue-600/10 px-3 py-0.5 text-xs font-extrabold text-blue-700 dark:text-blue-300">
                 حضّرني
               </span>
               <p className="text-xs sm:text-sm font-bold opacity-80">
-                رمز التحقق السريع (يتجدد كل 30 ثانية)
+                رمز التحقق السريع (كل 30 ثانية)
               </p>
             </div>
 
             <div
               dir="ltr"
-              className="w-full rounded-2xl bg-blue-600/10 border border-blue-500/25 px-4 py-4 font-mono text-5xl sm:text-6xl xl:text-7xl font-black tracking-[0.2em] text-blue-700 dark:text-blue-300 tabular-nums"
+              className="w-full rounded-2xl bg-blue-600/10 border border-blue-500/25 px-3 py-3.5 sm:px-4 sm:py-4 font-mono text-5xl sm:text-6xl xl:text-7xl font-black tracking-[0.2em] text-blue-700 dark:text-blue-300 tabular-nums"
             >
               {otp || "----"}
             </div>
@@ -1331,36 +1329,6 @@ export default function InstructorSessionsPage() {
                 </span>
               </p>
             )}
-
-            {!isFullscreenDisplay && (
-              <div className="w-full border-t border-black/10 dark:border-white/10 pt-3 space-y-2">
-                <p className="text-[11px] font-bold opacity-70">نمط عرض رمز QR</p>
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-black/5 dark:bg-white/5 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setQrVariant("conservative")}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
-                      qrVariant === "conservative"
-                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-                        : "opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    أسفل الرمز (أقصى مسافة)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQrVariant("center-branded")}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
-                      qrVariant === "center-branded"
-                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm"
-                        : "opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    حضّرني بالمنتصف
-                  </button>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* Dominant Branded QR Container (Top on Mobile, Large Dominant Area on Tablet/Desktop) */}
@@ -1368,13 +1336,13 @@ export default function InstructorSessionsPage() {
             dir="rtl"
             aria-label="رمز QR للحضور"
             data-testid="qr-code-primary-stage"
-            className="w-full flex items-center justify-center"
+            className="w-full min-w-0 flex items-center justify-center"
           >
             {qrToken ? (
               <BrandedQr
                 value={qrValue}
-                variant={qrVariant}
-                className={isFullscreenDisplay ? "p-5 sm:p-7" : ""}
+                variant="conservative"
+                sizeMode={isFullscreenDisplay ? "fullscreen" : "standard"}
               />
             ) : (
               <div className="bg-white p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center min-h-[280px] min-w-[280px]">
