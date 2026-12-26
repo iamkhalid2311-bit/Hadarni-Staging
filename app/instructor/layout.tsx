@@ -23,7 +23,7 @@ export default async function InstructorLayout({
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <InstructorNavbar canAccessPlatformAdmin={platformAuth.ok} />
+      <InstructorNavbar />
       <div className="flex-1">{children}</div>
     </div>
   );

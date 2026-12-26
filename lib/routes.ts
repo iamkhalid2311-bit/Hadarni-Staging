@@ -19,7 +19,6 @@ export const ROUTES = {
   instructorAttendance: "/instructor/attendance",
   instructorSecurity: "/instructor/security",
   instructorAnalytics: "/instructor/analytics",
-  student: "/student",
   attendSession: (sessionId: string) => `/attend/${sessionId}`,
 } as const;
 
@@ -269,34 +268,4 @@ export function serializeSearchParams(
     }
   }
   return sp.toString();
-}
-
-/**
- * Validates whether a student entry string is a valid `/attend/[session_id]` path,
- * full URL targeting `/attend/[session_id]`, or raw session UUID, returning a safe
- * in-app `/attend/[session_id]` destination (with preserved query string) or null.
- */
-export function parseStudentSessionTarget(rawInput: string): string | null {
-  const trimmed = rawInput.trim();
-  if (!trimmed) return null;
-
-  const uuidOnly = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if (uuidOnly.test(trimmed)) {
-    return ROUTES.attendSession(trimmed.toLowerCase());
-  }
-
-  try {
-    const parsed = trimmed.startsWith("/")
-      ? new URL(trimmed, "https://hadarni.local")
-      : new URL(trimmed);
-    const match = /^\/attend\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/?$/i.exec(
-      parsed.pathname
-    );
-    if (!match) return null;
-    const qt = parsed.searchParams.get("qt")?.trim();
-    const base = ROUTES.attendSession(match[1].toLowerCase());
-    return qt ? `${base}?qt=${encodeURIComponent(qt)}` : base;
-  } catch {
-    return null;
-  }
 }

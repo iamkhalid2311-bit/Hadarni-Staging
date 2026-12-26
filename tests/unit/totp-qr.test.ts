@@ -150,13 +150,13 @@ describe("30s TOTP, Bounded Challenge Grace & Rotating QR Specification", () => 
     expect(hashContinuationToken("invalid!token$chars")).toBeNull();
   });
 
-  it("builds public QR attendance URLs preferring NEXT_PUBLIC_APP_URL", () => {
+  it("builds public QR attendance URLs preferring canonical NEXT_PUBLIC_APP_URL and rejects insecure origins", () => {
     const sessionId = "30000000-0000-4000-8000-000000000001";
     const token = "123456.abcdef0123456789";
 
     vi.stubEnv(
       "NEXT_PUBLIC_APP_URL",
-      "https://hadarni-staging-git-feat-ph-22a923-iamkhalid2311-4510s-projects.vercel.app/"
+      "https://hadarni-staging-preview.vercel.app/"
     );
     expect(
       buildAttendanceQrUrl(
@@ -165,12 +165,26 @@ describe("30s TOTP, Bounded Challenge Grace & Rotating QR Specification", () => 
         "https://hadarni-staging-ew3r7546s-iamkhalid2311-4510s-projects.vercel.app"
       )
     ).toBe(
-      `https://hadarni-staging-git-feat-ph-22a923-iamkhalid2311-4510s-projects.vercel.app/attend/${sessionId}?qt=${encodeURIComponent(token)}`
+      `https://hadarni-staging-preview.vercel.app/attend/${sessionId}?qt=${encodeURIComponent(token)}`
     );
+
+    // Rejects insecure non-local HTTP NEXT_PUBLIC_APP_URL rather than falling back
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://hadarni-staging-preview.vercel.app");
+    expect(() =>
+      buildAttendanceQrUrl(sessionId, token, "https://hadarni-staging-preview.vercel.app")
+    ).toThrow("INVALID_NEXT_PUBLIC_APP_URL");
 
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     expect(buildAttendanceQrUrl(sessionId, token, "https://hadarni-staging.vercel.app")).toBe(
       `https://hadarni-staging.vercel.app/attend/${sessionId}?qt=${encodeURIComponent(token)}`
+    );
+
+    // Allows localhost http in local development, rejects non-local http fallback
+    expect(buildAttendanceQrUrl(sessionId, token, "http://localhost:3000")).toBe(
+      `http://localhost:3000/attend/${sessionId}?qt=${encodeURIComponent(token)}`
+    );
+    expect(() => buildAttendanceQrUrl(sessionId, token, "http://evil.example")).toThrow(
+      "INVALID_QR_RUNTIME_ORIGIN"
     );
 
     vi.unstubAllEnvs();

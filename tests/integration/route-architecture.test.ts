@@ -7,7 +7,6 @@ import {
   isSafeInternalPath,
   mapLegacyRouteToCanonical,
   normalizeSafeRedirectPath,
-  parseStudentSessionTarget,
   ROUTES,
 } from "@/lib/routes";
 import { buildAttendanceQrUrl } from "@/lib/utils";
@@ -291,7 +290,7 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
     expect(rendered).toBeTruthy();
   }, 15000);
 
-  it("enforces Proxy authentication on /platform-admin, /instructor, /admin, /platform while allowing /student and /attend", async () => {
+  it("enforces Proxy authentication on /platform-admin, /instructor, /admin, /platform while allowing /attend", async () => {
     const { updateSession } = await import("@/lib/supabase/proxy");
 
     // Unauthenticated access to protected routes redirects cleanly with canonical `next`
@@ -310,11 +309,7 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
       expect(`${loc.pathname}${loc.search}`).toBe(expectedPathPrefix);
     }
 
-    // Student portal and QR attendance links with ?qt= pass through untouched
-    const studentRes = await updateSession(new NextRequest("https://hadarni.local/student"));
-    expect(studentRes.status).toBe(200);
-    expect(studentRes.headers.get("location")).toBeNull();
-
+    // Direct QR attendance links with ?qt= pass through untouched
     const attendRes = await updateSession(
       new NextRequest(
         "https://hadarni.local/attend/30000000-0000-4000-8000-000000000001?qt=59943600.abcdef0123456789"
@@ -381,36 +376,34 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
   );
 
   it(
-    "supports /student portal entry, validates QR session targets, and preserves /attend/[session_id]?qt=... compatibility",
-    async () => {
-    const StudentPortalPage = (await import("@/app/student/page")).default;
-    const SESSION_ID = "30000000-0000-4000-8000-000000000001";
+    "removes standalone /student portal while preserving /attend/[session_id]?qt=... QR attendance",
+    () => {
+      const SESSION_ID = "30000000-0000-4000-8000-000000000001";
 
-    // Student accesses /student without Supabase Auth login
-    const pageEl = await StudentPortalPage({ searchParams: Promise.resolve({}) });
-    expect(pageEl).toBeTruthy();
+      expect(fs.existsSync(path.join(ROOT, "app/student/page.tsx"))).toBe(false);
+      expect(fs.existsSync(path.join(ROOT, "app/student/loading.tsx"))).toBe(false);
+      expect(fs.existsSync(path.join(ROOT, "components/student/student-portal-client.tsx"))).toBe(false);
+      expect("student" in ROUTES).toBe(false);
 
-    // Student portal query handoff preserves qt without allowing arbitrary paths
-    await expect(
-      StudentPortalPage({
-        searchParams: Promise.resolve({ sessionId: SESSION_ID, qt: "1234.abcd" }),
-      })
-    ).rejects.toThrow(`REDIRECT:/attend/${SESSION_ID}?qt=1234.abcd`);
+      const homeSrc = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
+      expect(homeSrc).not.toContain("/student");
+      expect(homeSrc).not.toContain("/platform-admin");
 
-    expect(
-      parseStudentSessionTarget(`https://hadarni-staging.vercel.app/attend/${SESSION_ID}?qt=1234.abcd`)
-    ).toBe(`/attend/${SESSION_ID}?qt=1234.abcd`);
-    expect(parseStudentSessionTarget(SESSION_ID)).toBe(`/attend/${SESSION_ID}`);
-    expect(parseStudentSessionTarget("https://evil.example/instructor")).toBeNull();
+      expect(
+        normalizeSafeRedirectPath(
+          "/student",
+          [ROUTES.platformAdmin, ROUTES.instructor, "/attend"],
+          ""
+        )
+      ).toBe("");
 
-    // QR generation contract remains under /attend/[session_id]?qt=...
-    expect(
-      buildAttendanceQrUrl(SESSION_ID, "59943600.deadbeef12345678", "https://hadarni-staging.vercel.app")
-    ).toBe(
-      `https://hadarni-staging.vercel.app/attend/${SESSION_ID}?qt=59943600.deadbeef12345678`
-    );
-  },
-  15000
+      // QR generation contract remains under /attend/[session_id]?qt=...
+      expect(
+        buildAttendanceQrUrl(SESSION_ID, "59943600.deadbeef12345678", "https://hadarni-staging-preview.vercel.app")
+      ).toBe(
+        `https://hadarni-staging-preview.vercel.app/attend/${SESSION_ID}?qt=59943600.deadbeef12345678`
+      );
+    }
   );
 
   it("routes login (preserving safe role-matched next) and logout cleanly without open redirects", async () => {
@@ -488,5 +481,36 @@ describe("Hadarni Role-Based Route Architecture, Redirect Safety & QR Compatibil
       const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
       expect(src, `Expected instructor_id ownership filter in ${rel}`).toContain("instructor_id");
     }
+  });
+
+  it("removes visible /platform-admin navigation from Instructor UI and auth/public views while preserving /platform-admin role protection", async () => {
+    for (const rel of [
+      "app/page.tsx",
+      "app/instructor/layout.tsx",
+      "components/admin/instructor-navbar.tsx",
+      "components/auth/login-form.tsx",
+      "components/auth/signup-form.tsx",
+      "app/attend/[session_id]/page.tsx",
+    ]) {
+      const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      expect(src, `Unexpected /platform-admin reference in ${rel}`).not.toContain("/platform-admin");
+      expect(src, `Obsolete canAccessPlatformAdmin reference in ${rel}`).not.toContain(
+        "canAccessPlatformAdmin"
+      );
+    }
+
+    // Dual-role account preserves authorized Instructor functionality without showing admin link,
+    // and retains instructor switch link inside /platform-admin
+    const InstructorLayout = (await import("@/app/instructor/layout")).default;
+    const PlatformAdminLayout = (await import("@/app/platform-admin/layout")).default;
+    mockState.user = { id: "dual-1", email: "dual@uni.local" };
+    mockState.instructor = { id: "dual-1", name: "Dr. Dual", account_status: "active" };
+    mockState.platformAdmin = { user_id: "dual-1", is_active: true, revoked_at: null };
+
+    expect(await InstructorLayout({ children: "ok" })).toBeTruthy();
+    expect(await PlatformAdminLayout({ children: "ok" })).toBeTruthy();
+    const platformLayoutSrc = fs.readFileSync(path.join(ROOT, "app/platform-admin/layout.tsx"), "utf8");
+    expect(platformLayoutSrc).toContain("instructorAuth.ok");
+    expect(platformLayoutSrc).toContain("بوابة المحاضر");
   });
 });

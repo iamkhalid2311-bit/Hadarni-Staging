@@ -18,6 +18,7 @@ import {
   getCurrentTimeStep,
 } from "@/lib/totp";
 import {
+  resolveWebAuthnRpAndOrigin,
   verifyWebAuthnAuthentication,
   verifyWebAuthnRegistration,
 } from "@/lib/webauthn";
@@ -1101,5 +1102,115 @@ describe("Phase 1 WebAuthn Device Credential Verification", () => {
     const validOtp = generateTOTP(mockEnv.sessionSecret, getCurrentTimeStep());
     const res = await submitAttendance(SESSION_A, "STU002", validOtp, opts.challengeId!, qrToken);
     expect(res).toEqual({ success: true, status: "RECORDED" });
+  });
+
+  it("enforces canonical Staging trusted origin/RP ID policy and rejects untrusted Vercel aliases", async () => {
+    const makeHdrs = (host: string, proto = "https") => ({
+      get: (name: string) => {
+        const lower = name.toLowerCase();
+        if (lower === "x-forwarded-host" || lower === "host") return host;
+        if (lower === "x-forwarded-proto") return proto;
+        return null;
+      },
+    });
+
+    const previewEnv = {
+      VERCEL_ENV: "preview",
+      NEXT_PUBLIC_APP_URL: "https://hadarni-staging-preview.vercel.app",
+    };
+
+    // Canonical Staging hostname passes
+    expect(
+      resolveWebAuthnRpAndOrigin(makeHdrs("hadarni-staging-preview.vercel.app"), previewEnv)
+    ).toEqual({
+      rpId: "hadarni-staging-preview.vercel.app",
+      expectedOrigin: "https://hadarni-staging-preview.vercel.app",
+    });
+
+    // Untrusted deployment hash URLs, branch aliases, and old preview URLs are rejected
+    for (const untrustedHost of [
+      "hadarni-staging-a52yog9vv-iamkhalid2311-4510s-projects.vercel.app",
+      "hadarni-staging-git-staging-iamkhalid2311-4510s-projects.vercel.app",
+      "hadarni-staging-git-feat-ph-22a923-iamkhalid2311-4510s-projects.vercel.app",
+      "evil.example",
+    ]) {
+      expect(resolveWebAuthnRpAndOrigin(makeHdrs(untrustedHost), previewEnv)).toBeNull();
+    }
+
+    // Missing NEXT_PUBLIC_APP_URL / WEBAUTHN_ALLOWED_ORIGINS in Vercel preview fails closed
+    expect(
+      resolveWebAuthnRpAndOrigin(makeHdrs("hadarni-staging-preview.vercel.app"), {
+        VERCEL_ENV: "preview",
+      })
+    ).toBeNull();
+
+    // Insecure non-local HTTP config fails closed
+    expect(
+      resolveWebAuthnRpAndOrigin(makeHdrs("hadarni-staging-preview.vercel.app", "http"), {
+        VERCEL_ENV: "preview",
+        NEXT_PUBLIC_APP_URL: "http://hadarni-staging-preview.vercel.app",
+      })
+    ).toBeNull();
+
+    // Production uses VERCEL_PROJECT_PRODUCTION_URL strictly and rejects preview aliases
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      VERCEL_PROJECT_PRODUCTION_URL: "hadarni-staging.vercel.app",
+    };
+    expect(resolveWebAuthnRpAndOrigin(makeHdrs("hadarni-staging.vercel.app"), prodEnv)).toEqual({
+      rpId: "hadarni-staging.vercel.app",
+      expectedOrigin: "https://hadarni-staging.vercel.app",
+    });
+    expect(
+      resolveWebAuthnRpAndOrigin(makeHdrs("hadarni-staging-preview.vercel.app"), prodEnv)
+    ).toBeNull();
+
+    // End-to-end getSessionOptions fails closed on untrusted deployment alias when NEXT_PUBLIC_APP_URL is enforced
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://hadarni-staging-preview.vercel.app");
+    try {
+      const qrToken = generateQrToken(mockEnv.sessionSecret, SESSION_A);
+      await requestFirstEnrollmentApprovalAction(SESSION_A, "STU001", qrToken);
+      approveEnrollmentInMock(SESSION_A, STUDENT_1);
+
+      mockEnv.host = "hadarni-staging-git-staging-iamkhalid2311-4510s-projects.vercel.app";
+      const rejectedReg = await getSessionOptions(SESSION_A, "STU001", qrToken, {
+        webAuthnSupported: true,
+      });
+      expect(rejectedReg.error).toBe("تعذر تحديد نطاق الخادم لتسجيل الجهاز.");
+
+      // Canonical host succeeds for registration, and untrusted alias still fails on authentication
+      mockEnv.host = "hadarni-staging-preview.vercel.app";
+      const canonicalRegOpts = await getSessionOptions(SESSION_A, "STU001", qrToken, {
+        webAuthnSupported: true,
+      });
+      expect(canonicalRegOpts.requiresWebAuthnRegistration).toBe(true);
+      expect(canonicalRegOpts.webauthnRegistrationOptions?.rp.id).toBe(
+        "hadarni-staging-preview.vercel.app"
+      );
+
+      const reg = createSyntheticRegistration({
+        challenge: canonicalRegOpts.webauthnRegistrationOptions!.challenge,
+        rpId: "hadarni-staging-preview.vercel.app",
+        origin: "https://hadarni-staging-preview.vercel.app",
+        signCount: 1,
+      });
+      const regRes = await registerStudentWebAuthnAction(
+        SESSION_A,
+        "STU001",
+        qrToken,
+        canonicalRegOpts.webauthnRegistrationOptions!.challengeId,
+        reg.payload
+      );
+      expect(regRes).toEqual({ success: true });
+
+      mockEnv.host = "hadarni-staging-a52yog9vv-iamkhalid2311-4510s-projects.vercel.app";
+      const rejectedAuth = await getSessionOptions(SESSION_A, "STU001", qrToken, {
+        webAuthnSupported: true,
+      });
+      expect(rejectedAuth.error).toBe("تعذر تحديد نطاق الخادم للتحقق من الجهاز.");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

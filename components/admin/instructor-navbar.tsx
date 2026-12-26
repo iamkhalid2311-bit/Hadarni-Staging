@@ -7,10 +7,6 @@ import { Menu, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NavLinkStatusIndicator } from "@/components/ui/loading";
 
-interface InstructorNavbarProps {
-  canAccessPlatformAdmin: boolean;
-}
-
 const NAV_ITEMS = [
   { href: "/instructor", label: "الرئيسية", exact: true },
   { href: "/instructor/courses", label: "موادي الدراسية", exact: false },
@@ -20,7 +16,7 @@ const NAV_ITEMS = [
   { href: "/instructor/analytics", label: "التقارير", exact: false },
 ];
 
-export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarProps) {
+export function InstructorNavbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -53,15 +49,6 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
                 <NavLinkStatusIndicator />
               </Link>
             ))}
-            {canAccessPlatformAdmin && (
-              <Link
-                href="/platform-admin"
-                className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1 text-xs font-extrabold hover:bg-amber-500/25 transition whitespace-nowrap"
-              >
-                <span>إدارة المنصة</span>
-                <NavLinkStatusIndicator />
-              </Link>
-            )}
           </nav>
         </div>
 
@@ -99,16 +86,6 @@ export function InstructorNavbar({ canAccessPlatformAdmin }: InstructorNavbarPro
               <NavLinkStatusIndicator />
             </Link>
           ))}
-          {canAccessPlatformAdmin && (
-            <Link
-              href="/platform-admin"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
-            >
-              <span>لوحة إدارة المنصة</span>
-              <NavLinkStatusIndicator />
-            </Link>
-          )}
         </nav>
       )}
     </header>

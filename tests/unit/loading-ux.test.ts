@@ -42,7 +42,6 @@ describe("Global Loading UX, Responsiveness & Route Skeletons", () => {
       "app/instructor/security/loading.tsx",
       "app/instructor/analytics/loading.tsx",
       "app/platform-admin/loading.tsx",
-      "app/student/loading.tsx",
       "app/attend/[session_id]/loading.tsx",
     ];
 
@@ -52,6 +51,9 @@ describe("Global Loading UX, Responsiveness & Route Skeletons", () => {
       const src = fs.readFileSync(fullPath, "utf8");
       expect(src).toContain("PageLoadingSkeleton");
     }
+
+    expect(fs.existsSync(path.join(ROOT, "app/student/loading.tsx"))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, "app/student/page.tsx"))).toBe(false);
   });
 
   it("renders accessible LoadingSpinner, InlineLoadingBanner, and PageLoadingSkeleton variants", () => {

@@ -11,7 +11,7 @@ export default async function LoginPage({
   const safeNext = rawNext
     ? normalizeSafeRedirectPath(
         rawNext,
-        [ROUTES.platformAdmin, ROUTES.instructor, ROUTES.student, "/attend"],
+        [ROUTES.platformAdmin, ROUTES.instructor, "/attend"],
         ""
       )
     : "";

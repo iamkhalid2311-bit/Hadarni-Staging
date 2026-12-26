@@ -103,13 +103,102 @@ export function computeWebAuthnUserHandle(studentId: string): string {
     .toString("base64url");
 }
 
+function isLocalhostHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  return normalized === "localhost" || normalized === "127.0.0.1";
+}
+
+/**
+ * Parses and validates an explicit WebAuthn origin URL.
+ * Requires HTTPS for all non-local hostnames and rejects paths, query strings,
+ * fragments, or embedded credentials.
+ */
+export function parseTrustedWebAuthnOrigin(rawOrigin: string): string | null {
+  const trimmed = rawOrigin.trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.username || parsed.password) return null;
+  if (parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!hostname || !/^[a-z0-9.-]+$/.test(hostname)) return null;
+
+  if (parsed.protocol === "https:") {
+    return parsed.origin.toLowerCase();
+  }
+  if (parsed.protocol === "http:" && isLocalhostHostname(hostname)) {
+    return parsed.origin.toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * Resolves the authoritative set of trusted WebAuthn origins from server config:
+ * 1. Explicit `WEBAUTHN_ALLOWED_ORIGINS` (comma-separated) if configured.
+ * 2. Explicit `NEXT_PUBLIC_APP_URL` if configured (canonical Staging Preview URL).
+ * 3. In `VERCEL_ENV === "preview"`, fails closed when no explicit origin is set so
+ *    arbitrary Vercel deployment hashes or branch aliases are never trusted.
+ * 4. In `VERCEL_ENV === "production"`, falls back strictly to `VERCEL_PROJECT_PRODUCTION_URL`.
+ * 5. In local/test environments (`VERCEL_ENV` unset and no explicit config), allows
+ *    header-derived host verification while still enforcing HTTPS on non-local hosts.
+ */
+export function getTrustedWebAuthnOrigins(
+  env: Record<string, string | undefined> = process.env
+): { enforced: boolean; origins: Set<string> } {
+  const explicitListRaw = env.WEBAUTHN_ALLOWED_ORIGINS?.trim();
+  if (explicitListRaw) {
+    const origins = new Set<string>();
+    for (const entry of explicitListRaw.split(",")) {
+      const normalized = parseTrustedWebAuthnOrigin(entry);
+      if (normalized) origins.add(normalized);
+    }
+    return { enforced: true, origins };
+  }
+
+  const appUrlRaw = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (appUrlRaw) {
+    const normalized = parseTrustedWebAuthnOrigin(appUrlRaw);
+    return {
+      enforced: true,
+      origins: normalized ? new Set([normalized]) : new Set(),
+    };
+  }
+
+  const vercelEnv = env.VERCEL_ENV?.trim().toLowerCase();
+  if (vercelEnv === "preview") {
+    return { enforced: true, origins: new Set() };
+  }
+
+  if (vercelEnv === "production") {
+    const prodHost = env.VERCEL_PROJECT_PRODUCTION_URL?.trim().replace(/\/+$/, "");
+    const normalized = prodHost ? parseTrustedWebAuthnOrigin(`https://${prodHost}`) : null;
+    return {
+      enforced: true,
+      origins: normalized ? new Set([normalized]) : new Set(),
+    };
+  }
+
+  return { enforced: false, origins: new Set() };
+}
+
 /**
  * Resolves the authoritative RP ID and allowed Origin from server headers
- * (never from untrusted client body inputs).
+ * (never from untrusted client body inputs) and enforces trusted-origin policy
+ * whenever explicit origin configuration or Vercel runtime env is active.
  */
-export function resolveWebAuthnRpAndOrigin(requestHeaders: {
-  get(name: string): string | null;
-}): { rpId: string; expectedOrigin: string } | null {
+export function resolveWebAuthnRpAndOrigin(
+  requestHeaders: {
+    get(name: string): string | null;
+  },
+  env: Record<string, string | undefined> = process.env
+): { rpId: string; expectedOrigin: string } | null {
   const rawHost =
     requestHeaders.get("x-forwarded-host")?.split(",")[0]?.trim() ||
     requestHeaders.get("host")?.split(",")[0]?.trim() ||
@@ -125,12 +214,18 @@ export function resolveWebAuthnRpAndOrigin(requestHeaders: {
   }
 
   const rawProto = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  const isLocal = rpId === "localhost" || rpId === "127.0.0.1";
+  const isLocal = isLocalhostHostname(rpId);
   const proto = rawProto === "http" && isLocal ? "http" : "https";
+  const expectedOrigin = `${proto}://${hostLower}`;
+
+  const trusted = getTrustedWebAuthnOrigins(env);
+  if (trusted.enforced && !trusted.origins.has(expectedOrigin)) {
+    return null;
+  }
 
   return {
     rpId,
-    expectedOrigin: `${proto}://${hostLower}`,
+    expectedOrigin,
   };
 }
 
