@@ -1126,143 +1126,149 @@ export default function InstructorSessionsPage() {
     return (
       <div
         ref={presentationRef}
-        className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-y-auto"
+        className="fixed inset-0 z-50 flex flex-col bg-background text-foreground overflow-x-hidden overflow-y-auto"
       >
         {/* Minimal Presentation Header (auto-compact in dedicated Full-Screen Mode) */}
         {isFullscreenDisplay ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2 border-b border-black/10 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-heading text-base font-extrabold text-blue-700 dark:text-blue-300">
-                حضّرني
+          <div className="w-full border-b border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 px-4 sm:px-6 py-2 backdrop-blur-md">
+            <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-white px-2.5 py-1 font-heading text-xs font-extrabold text-white dark:text-slate-900">
+                  حضّرني
+                </span>
+                <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {presentingSession.course_title}
+                  {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
+                    isCriticalSoon
+                      ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                      : isEndingSoon
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  متبقي: {formatRemainingDuration(sessionRemainingMs)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleBrowserFullscreen}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 px-3.5 text-xs sm:text-sm font-bold transition shadow-xs"
+              >
+                <Minimize2 className="h-4 w-4" />
+                <span>خروج من ملء الشاشة</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <header className="w-full border-b border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 px-3 sm:px-6 py-2.5 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                تستقبل الحضور
               </span>
-              <span className="text-sm font-bold opacity-85">
+              <h1 className="text-base sm:text-lg font-heading font-extrabold text-slate-900 dark:text-slate-100 truncate max-w-full">
                 {presentingSession.course_title}
-              </span>
+                {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
+              </h1>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums shrink-0 ${
                   isCriticalSoon
                     ? "bg-red-500/15 text-red-700 dark:text-red-300"
                     : isEndingSoon
                       ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                      : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-slate-500/10 text-slate-700 dark:text-slate-200"
                 }`}
+                title={`تنتهي تلقائياً في ${new Date(sessionExpiresMs).toLocaleTimeString("ar-EG")}`}
               >
                 <Clock className="h-3.5 w-3.5" />
-                متبقي: {formatRemainingDuration(sessionRemainingMs)}
+                <span>متبقي: {formatRemainingDuration(sessionRemainingMs)}</span>
+                <span className="hidden sm:inline opacity-70">
+                  (حتى{" "}
+                  {new Date(sessionExpiresMs).toLocaleTimeString("ar-EG", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  )
+                </span>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={handleToggleBrowserFullscreen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 px-3.5 py-1.5 text-xs sm:text-sm font-bold transition shadow-sm"
-            >
-              <Minimize2 className="h-4 w-4" />
-              <span>خروج من ملء الشاشة</span>
-            </button>
-          </div>
-        ) : (
-        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-950/85 px-4 sm:px-6 py-2.5 backdrop-blur-xl">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              تستقبل الحضور
-            </span>
-            <h1 className="text-lg sm:text-xl font-heading font-extrabold">
-              {presentingSession.course_title}
-              {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
-            </h1>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
-                isCriticalSoon
-                  ? "bg-red-500/15 text-red-700 dark:text-red-300"
-                  : isEndingSoon
-                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : "bg-slate-500/10 text-slate-700 dark:text-slate-200"
-              }`}
-              title={`تنتهي تلقائياً في ${new Date(sessionExpiresMs).toLocaleTimeString("ar-EG")}`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>متبقي: {formatRemainingDuration(sessionRemainingMs)}</span>
-              <span className="opacity-70">
-                (حتى{" "}
-                {new Date(sessionExpiresMs).toLocaleTimeString("ar-EG", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                )
-              </span>
-            </span>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
-              aria-busy={isExtendingThis && extendingState?.minutes === 15}
-              onClick={() => handleExtendSession(presentingSession, 15)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
-            >
-              {isExtendingThis && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
-              <span>+15 دقيقة</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl bg-amber-500/10 p-0.5">
+                <button
+                  type="button"
+                  disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
+                  aria-busy={isExtendingThis && extendingState?.minutes === 15}
+                  onClick={() => handleExtendSession(presentingSession, 15)}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 px-2.5 text-xs font-bold transition disabled:opacity-50"
+                >
+                  {isExtendingThis && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
+                  <span>+15 دقيقة</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
+                  aria-busy={isExtendingThis && extendingState?.minutes === 30}
+                  onClick={() => handleExtendSession(presentingSession, 30)}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-lg hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 px-2.5 text-xs font-bold transition disabled:opacity-50"
+                >
+                  {isExtendingThis && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
+                  <span>+30 دقيقة</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              disabled={Boolean(extendingState) || sessionRemainingMs <= 0}
-              aria-busy={isExtendingThis && extendingState?.minutes === 30}
-              onClick={() => handleExtendSession(presentingSession, 30)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
-            >
-              {isExtendingThis && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
-              <span>+30 دقيقة</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShowLivePanel((v) => !v)}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 dark:text-blue-300 px-3 text-xs font-bold transition"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>الحضور اللحظي ({attendees.length})</span>
+                {pendingEnrollmentRequests.length > 0 && (
+                  <span className="rounded-full bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-extrabold animate-pulse">
+                    {pendingEnrollmentRequests.length} ربط جهاز
+                  </span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShowLivePanel((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 dark:text-blue-300 px-3.5 py-2 text-xs sm:text-sm font-bold transition"
-            >
-              <Users className="h-4 w-4" />
-              <span>الحضور اللحظي ({attendees.length})</span>
-              {pendingEnrollmentRequests.length > 0 && (
-                <span className="rounded-full bg-amber-500 text-white px-2 py-0.5 text-[11px] font-extrabold animate-pulse">
-                  {pendingEnrollmentRequests.length} ربط جهاز
-                </span>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={handleToggleBrowserFullscreen}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 text-xs font-bold transition shadow-xs"
+                title="تفعيل وضع ملء الشاشة للعرض"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>ملء الشاشة</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleToggleBrowserFullscreen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
-              title="تفعيل وضع ملء الشاشة للعرض"
-            >
-              <Maximize2 className="h-4 w-4" />
-              <span>ملء الشاشة</span>
-            </button>
+              <button
+                type="button"
+                disabled={exitingPresentationBusy}
+                aria-busy={exitingPresentationBusy}
+                onClick={handleExitPresentation}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3 text-xs font-bold transition disabled:opacity-50"
+              >
+                {exitingPresentationBusy ? (
+                  <LoadingSpinner size="sm" />
+                ) : (
+                  <ArrowRight className="h-3.5 w-3.5" />
+                )}
+                <span>{exitingPresentationBusy ? "جاري العودة..." : "إدارة الجلسات"}</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={exitingPresentationBusy}
-              aria-busy={exitingPresentationBusy}
-              onClick={handleExitPresentation}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/20 px-3.5 py-2 text-xs sm:text-sm font-bold transition disabled:opacity-50"
-            >
-              {exitingPresentationBusy ? (
-                <LoadingSpinner size="sm" />
-              ) : (
-                <ArrowRight className="h-4 w-4" />
-              )}
-              <span>{exitingPresentationBusy ? "جاري العودة..." : "إدارة الجلسات"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setConfirmCloseTarget(presentingSession)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs sm:text-sm font-bold transition shadow-sm"
-            >
-              إنهاء الجلسة
-            </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCloseTarget(presentingSession)}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3.5 text-xs font-bold transition shadow-xs"
+              >
+                إنهاء الجلسة
+              </button>
+            </div>
           </div>
         </header>
         )}
@@ -1270,7 +1276,7 @@ export default function InstructorSessionsPage() {
         {extensionBanner && !isFullscreenDisplay && (
           <div
             role="status"
-            className={`mx-4 sm:mx-6 mt-3 rounded-xl border px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-2 ${
+            className={`mx-4 sm:mx-6 mt-2.5 rounded-xl border px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-2 ${
               extensionBanner.type === "ok"
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
@@ -1288,64 +1294,92 @@ export default function InstructorSessionsPage() {
           </div>
         )}
 
-        {/* Responsive Branded QR Stage: physical LEFT = TOTP, dominant RIGHT = Hadarni Branded QR */}
+        {/* Unified Lecture-Hall Presentation Stage: physical LEFT = TOTP on Desktop/Landscape, QR Top + TOTP Bottom on Portrait/Mobile */}
         <main
           dir="ltr"
           data-testid="qr-presentation-stage"
-          className={`flex-1 w-full mx-auto flex flex-col-reverse md:grid md:items-center gap-4 md:gap-5 lg:gap-8 ${
+          className={`flex-1 w-full min-w-0 mx-auto flex flex-col-reverse lg:flex-row items-center justify-center ${
             isFullscreenDisplay
-              ? "max-w-[1680px] px-3 sm:px-5 lg:px-8 py-2 sm:py-3 md:grid-cols-[230px_1fr] lg:grid-cols-[minmax(250px,305px)_1fr]"
-              : "max-w-[1680px] px-3 sm:px-5 lg:px-8 py-2.5 sm:py-3.5 md:grid-cols-[235px_1fr] lg:grid-cols-[minmax(260px,320px)_1fr]"
+              ? "max-w-[1680px] gap-3 sm:gap-5 lg:gap-8 xl:gap-10 px-3 sm:px-6 py-2 sm:py-3"
+              : "max-w-[1680px] gap-3 sm:gap-5 lg:gap-7 xl:gap-10 px-3 sm:px-6 py-2.5 sm:py-4"
           }`}
         >
-          {/* Physical LEFT column on Tablet/Desktop (below QR on Mobile via flex-col-reverse) */}
+          {/* Physical LEFT panel on Desktop/Landscape (below QR on Portrait Tablet & Mobile via flex-col-reverse) */}
           <section
             dir="rtl"
             aria-label="رمز التحقق السريع"
             data-testid="qr-totp-left-panel"
-            className="w-full max-w-sm mx-auto md:max-w-none flex flex-col items-center justify-center rounded-3xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-slate-900/75 px-4 py-4 sm:px-5 sm:py-6 shadow-lg backdrop-blur-xl text-center space-y-3 sm:space-y-4"
+            className={`w-full max-w-[366px] sm:max-w-[540px] lg:max-w-none shrink-0 flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 dark:border-white/15 bg-white/95 dark:bg-slate-900/90 shadow-[0_16px_40px_-15px_rgba(15,23,42,0.12)] backdrop-blur-xl text-center ${
+              isFullscreenDisplay
+                ? "lg:w-[260px] xl:w-[300px] px-4 py-4 sm:px-5 sm:py-5 space-y-3"
+                : "lg:w-[248px] xl:w-[290px] px-3.5 py-3.5 sm:px-5 sm:py-5 space-y-2.5 sm:space-y-3.5"
+            }`}
           >
-            <div className="space-y-1">
-              <span className="inline-block rounded-full bg-blue-600/10 px-3 py-0.5 text-xs font-extrabold text-blue-700 dark:text-blue-300">
-                حضّرني
-              </span>
-              <p className="text-xs sm:text-sm font-bold opacity-80">
-                رمز التحقق السريع (كل 30 ثانية)
+            <div className="space-y-0.5">
+              <h2 className="text-sm sm:text-base font-heading font-extrabold text-slate-900 dark:text-slate-100">
+                رمز التحقق السريع
+              </h2>
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                يتجدد تلقائياً كل 30 ثانية
               </p>
             </div>
 
             <div
               dir="ltr"
-              className="w-full rounded-2xl bg-blue-600/10 border border-blue-500/25 px-3 py-3.5 sm:px-4 sm:py-4 font-mono text-5xl sm:text-6xl xl:text-7xl font-black tracking-[0.2em] text-blue-700 dark:text-blue-300 tabular-nums"
+              className="grid grid-cols-4 gap-1.5 sm:gap-2 w-full rounded-xl bg-blue-50/90 dark:bg-blue-950/45 border border-blue-200/80 dark:border-blue-500/30 p-2 sm:p-2.5"
             >
-              {otp || "----"}
+              {(otp || "----")
+                .slice(0, 4)
+                .padEnd(4, "-")
+                .split("")
+                .map((digit, index) => (
+                  <span
+                    key={index}
+                    className="flex items-center justify-center rounded-lg bg-white dark:bg-slate-900/95 border border-blue-100 dark:border-blue-500/20 py-2 sm:py-2.5 lg:py-3 font-mono text-3xl sm:text-4xl lg:text-[2.15rem] xl:text-5xl font-black text-blue-700 dark:text-blue-300 tabular-nums shadow-2xs"
+                  >
+                    {digit}
+                  </span>
+                ))}
             </div>
 
             {projectorCountdownSec !== null && (
-              <p className="text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300">
-                يتجدد الرمز خلال{" "}
-                <span dir="ltr" className="font-mono font-black">
-                  {projectorCountdownSec}s
-                </span>
-              </p>
+              <div className="w-full space-y-1.5 pt-0.5">
+                <p className="text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300">
+                  يتجدد الرمز خلال{" "}
+                  <span dir="ltr" className="font-mono font-black tabular-nums">
+                    {projectorCountdownSec}s
+                  </span>
+                </p>
+                <div
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full bg-blue-600 dark:bg-blue-400 transition-[width] duration-700 ease-linear"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, Math.round((projectorCountdownSec / 30) * 100)))}%`,
+                    }}
+                  />
+                </div>
+              </div>
             )}
           </section>
 
-          {/* Dominant Branded QR Container (Top on Mobile, Large Dominant Area on Tablet/Desktop) */}
+          {/* Dominant Standard-Square QR Frame (Top on Portrait/Mobile, Right in Unified Desktop Stage) */}
           <section
             dir="rtl"
             aria-label="رمز QR للحضور"
             data-testid="qr-code-primary-stage"
-            className="w-full min-w-0 flex items-center justify-center"
+            className="w-full lg:w-auto min-w-0 flex items-center justify-center"
           >
             {qrToken ? (
               <BrandedQr
                 value={qrValue}
-                variant="conservative"
+                variant="standard-square"
                 sizeMode={isFullscreenDisplay ? "fullscreen" : "standard"}
               />
             ) : (
-              <div className="bg-white p-8 rounded-3xl shadow-2xl ring-1 ring-black/10 flex items-center justify-center min-h-[280px] min-w-[280px]">
+              <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-200 flex items-center justify-center min-h-[280px] min-w-[280px]">
                 <InlineLoadingBanner label="جاري تجهيز رمز QR..." />
               </div>
             )}
