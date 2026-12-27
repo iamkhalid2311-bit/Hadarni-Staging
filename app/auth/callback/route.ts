@@ -35,19 +35,28 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const supabaseError = sp.get("error")?.trim();
   const errorCode = sp.get("error_code")?.trim();
-
-  if (supabaseError || errorCode) {
-    return NextResponse.redirect(
-      buildLoginNoticeUrl(canonicalOrigin, {
-        authError: errorCode === "otp_expired" ? "expired" : "invalid",
-      })
-    );
-  }
-
   const code = sp.get("code")?.trim() ?? "";
   const tokenHash = sp.get("token_hash")?.trim() ?? "";
   const otpTypeRaw = sp.get("type")?.trim() ?? "";
   const requestedNext = sp.get("next")?.trim() ?? "";
+
+  // Only treat exact canonical local reset-password path or `type=recovery` as a recovery flow.
+  const isRecoveryFlow =
+    otpTypeRaw === "recovery" || requestedNext === ROUTES.resetPassword;
+
+  if (supabaseError || errorCode) {
+    const errorKey = errorCode === "otp_expired" ? "expired" : "invalid";
+    if (isRecoveryFlow) {
+      const resetErrUrl = new URL(ROUTES.resetPassword, canonicalOrigin);
+      resetErrUrl.searchParams.set("error", errorKey);
+      return NextResponse.redirect(resetErrUrl);
+    }
+    return NextResponse.redirect(
+      buildLoginNoticeUrl(canonicalOrigin, {
+        authError: errorKey,
+      })
+    );
+  }
 
   const supabase = await createServerSupabaseClient();
 
@@ -72,6 +81,11 @@ export async function GET(request: NextRequest) {
       verificationErrorMessage = error?.message ?? "";
     }
   } else {
+    if (isRecoveryFlow) {
+      const resetErrUrl = new URL(ROUTES.resetPassword, canonicalOrigin);
+      resetErrUrl.searchParams.set("error", "invalid");
+      return NextResponse.redirect(resetErrUrl);
+    }
     return NextResponse.redirect(
       buildLoginNoticeUrl(canonicalOrigin, { authError: "invalid" })
     );
@@ -82,6 +96,15 @@ export async function GET(request: NextRequest) {
     const isCrossBrowserPkce =
       Boolean(code) &&
       (lowerMsg.includes("code verifier") || lowerMsg.includes("code_verifier"));
+
+    if (isRecoveryFlow) {
+      const resetErrUrl = new URL(ROUTES.resetPassword, canonicalOrigin);
+      resetErrUrl.searchParams.set(
+        "error",
+        lowerMsg.includes("expired") ? "expired" : "invalid"
+      );
+      return NextResponse.redirect(resetErrUrl);
+    }
 
     return NextResponse.redirect(
       buildLoginNoticeUrl(
@@ -96,13 +119,17 @@ export async function GET(request: NextRequest) {
   const dest = await resolvePostAuthDestination({
     supabase,
     userId: verifiedSessionUserId,
-    requestedNext,
+    requestedNext: isRecoveryFlow ? "" : requestedNext,
   });
 
   if (!dest.ok) {
     return NextResponse.redirect(
       buildLoginNoticeUrl(canonicalOrigin, { authError: dest.reason })
     );
+  }
+
+  if (isRecoveryFlow) {
+    return NextResponse.redirect(new URL(ROUTES.resetPassword, canonicalOrigin));
   }
 
   const targetUrl = new URL(dest.destination, canonicalOrigin);

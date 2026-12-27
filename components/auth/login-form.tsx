@@ -73,7 +73,16 @@ export function LoginForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">كلمة المرور</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="password">كلمة المرور</Label>
+              <Link
+                href="/forgot-password"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+              >
+                <span>نسيت كلمة المرور؟</span>
+                <NavLinkStatusIndicator />
+              </Link>
+            </div>
             <Input
               id="password"
               name="password"

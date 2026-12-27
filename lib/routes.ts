@@ -11,6 +11,8 @@ export const ROUTES = {
   home: "/",
   login: "/login",
   signup: "/signup",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
   authCallback: "/auth/callback",
   platformAdmin: "/platform-admin",
   instructor: "/instructor",
@@ -29,7 +31,12 @@ export const API_ROUTES = {
   instructorAttendanceManual: "/api/instructor/attendance/manual",
 } as const;
 
-const FORBIDDEN_LOOP_PREFIXES = ["/login", "/signup"] as const;
+const FORBIDDEN_LOOP_PREFIXES = [
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+] as const;
 
 function splitPathAndQuery(rawPath: string): { pathname: string; search: string } {
   const qIndex = rawPath.indexOf("?");

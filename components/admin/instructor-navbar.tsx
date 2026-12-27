@@ -20,6 +20,11 @@ export function InstructorNavbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // /instructor renders its own scoped V2 Floating Glass Sidebar; sibling pages keep InstructorNavbar unchanged.
+  if (pathname === "/instructor") {
+    return null;
+  }
+
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
