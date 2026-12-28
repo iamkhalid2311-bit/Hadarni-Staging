@@ -392,6 +392,131 @@ export async function updateStudentNotesAction(
   return { success: true };
 }
 
+export async function addSingleStudentAction(input: {
+  course_id: string;
+  student_code: string;
+  name: string;
+  academic_year?: string | null;
+  section_group?: string | null;
+  serial_number?: string | null;
+}): Promise<{ success: true; reactivated?: boolean } | { error: string }> {
+  const auth = await requireActiveInstructor();
+  if (!auth.ok) {
+    return { error: auth.error };
+  }
+
+  const courseId = typeof input?.course_id === "string" ? input.course_id.trim() : "";
+  if (!isValidUuid(courseId)) {
+    return { error: "يرجى اختيار مادة دراسية صالحة." };
+  }
+
+  const studentCode = normalizeStudentCode(input?.student_code);
+  if (!isValidStudentCode(studentCode)) {
+    return {
+      error: "يرجى إدخال كود جامعي صحيح (حروف إنجليزية وأرقام و _ أو - فقط).",
+    };
+  }
+
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (name.length < 2 || name.length > 120) {
+    return { error: "اسم الطالب يجب أن يكون بين 2 و 120 حرفاً." };
+  }
+
+  const academicYear =
+    typeof input?.academic_year === "string" ? input.academic_year.trim() : "";
+  if (academicYear.length > 50) {
+    return { error: "الفرقة الدراسية يجب ألا تتجاوز 50 حرفاً." };
+  }
+
+  const sectionGroup =
+    typeof input?.section_group === "string" ? input.section_group.trim() : "";
+  if (sectionGroup.length > 50) {
+    return { error: "المجموعة/السكشن يجب ألا يتجاوز 50 حرفاً." };
+  }
+
+  const serialNumber =
+    typeof input?.serial_number === "string" ? input.serial_number.trim() : "";
+  if (serialNumber.length > 30) {
+    return { error: "الرقم التسلسلي يجب ألا يتجاوز 30 حرفاً." };
+  }
+
+  const { supabase, userId } = auth.context;
+  const ownsCourse = await assertInstructorOwnsCourse(supabase, courseId, userId);
+  if (!ownsCourse) {
+    return { error: "غير مصرح لك بإضافة طلاب لهذه المادة." };
+  }
+
+  // Model A duplicate-safety check strictly scoped to the current instructor
+  const { data: existingStudent } = await supabase
+    .from("students")
+    .select("id, name")
+    .eq("instructor_id", userId)
+    .eq("student_code", studentCode)
+    .maybeSingle();
+
+  let reactivated = false;
+  if (existingStudent) {
+    const { data: existingEnrollment } = await supabase
+      .from("course_enrollments")
+      .select("removed_at")
+      .eq("course_id", courseId)
+      .eq("student_id", existingStudent.id)
+      .eq("instructor_id", userId)
+      .maybeSingle();
+
+    if (existingEnrollment && existingEnrollment.removed_at === null) {
+      return {
+        error: `الطالب صاحب الكود "${studentCode}" مقيد بالفعل في هذه المادة.`,
+      };
+    }
+
+    if (existingStudent.name.trim() !== name) {
+      return {
+        error: `الكود الجامعي "${studentCode}" مسجل بالفعل لديك باسم "${existingStudent.name}". لتعديل الاسم استخدم زر «تعديل».`,
+      };
+    }
+
+    if (existingEnrollment && existingEnrollment.removed_at !== null) {
+      reactivated = true;
+    }
+  }
+
+  const { error: rpcError } = await supabase.rpc(
+    "enroll_course_students_model_a",
+    {
+      p_course_id: courseId,
+      p_students: [
+        {
+          student_code: studentCode,
+          name,
+          academic_year: academicYear || null,
+        },
+      ],
+      p_enrollments: [
+        {
+          student_code: studentCode,
+          serial_number: serialNumber || null,
+          section_group: sectionGroup || null,
+        },
+      ],
+    }
+  );
+
+  if (rpcError) {
+    const msg = rpcError.message || "";
+    if (msg.includes("UNAUTHORIZED_COURSE") || msg.includes("UNAUTHORIZED_INSTRUCTOR")) {
+      return { error: "غير مصرح لك بإجراء هذه العملية." };
+    }
+    console.error("[addSingleStudentAction] Atomic RPC error:", msg);
+    return { error: "تعذر إضافة الطالب وحفظ قيده. يرجى المحاولة مرة أخرى." };
+  }
+
+  revalidatePath("/instructor/students");
+  revalidatePath("/instructor/courses");
+  revalidatePath(`/instructor/courses/${courseId}`);
+  return { success: true, reactivated };
+}
+
 export async function uploadStudentsAction(
   courseId: string,
   studentsData: RawStudentInput[],

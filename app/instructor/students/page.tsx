@@ -3,8 +3,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
+import { Download, FileSpreadsheet, UserPlus } from "lucide-react";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
+  addSingleStudentAction,
   deleteStudentAction,
   editStudentProfileAction,
   fetchStudentsData,
@@ -15,6 +17,13 @@ import {
   uploadStudentsAction,
   type InstructorStudentItem,
 } from "@/app/admin/students/actions";
+function normalizeStudentCodeInput(value: string): string {
+  return value.trim();
+}
+
+function isValidStudentCodeInput(value: string): boolean {
+  return value.length >= 2 && value.length <= 50 && /^[A-Za-z0-9_-]+$/.test(value);
+}
 import {
   ModalDialog,
   MODAL_CANCEL_BUTTON_CLASS,
@@ -37,9 +46,29 @@ export default function StudentsPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState("");
   const [filterCourseId, setFilterCourseId] = useState("all");
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState("");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Add Student modal state (primary workflow)
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [addCourseId, setAddCourseId] = useState("");
+  const [addName, setAddName] = useState("");
+  const [addCode, setAddCode] = useState("");
+  const [addYear, setAddYear] = useState("");
+  const [addSectionGroup, setAddSectionGroup] = useState("");
+  const [addSerialNumber, setAddSerialNumber] = useState("");
+  const [addFieldErrors, setAddFieldErrors] = useState<{
+    course_id?: string;
+    name?: string;
+    student_code?: string;
+    academic_year?: string;
+    section_group?: string;
+    serial_number?: string;
+  }>({});
+  const [addFormError, setAddFormError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
 
   // Sort & Search
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
@@ -124,6 +153,109 @@ export default function StudentsPage() {
       setSortKey(key);
       setSortAsc(true);
     }
+  };
+
+  const openAddStudentModal = () => {
+    setAddFieldErrors({});
+    setAddFormError(null);
+    setAddName("");
+    setAddCode("");
+    setAddYear("");
+    setAddSectionGroup("");
+    setAddSerialNumber("");
+    if (filterCourseId !== "all" && courses.some((c) => c.id === filterCourseId)) {
+      setAddCourseId(filterCourseId);
+    } else if (courses.length === 1) {
+      setAddCourseId(courses[0].id);
+    } else {
+      setAddCourseId("");
+    }
+    setIsAddOpen(true);
+  };
+
+  const handleAddStudentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isAdding) return;
+
+    const fieldErrors: typeof addFieldErrors = {};
+    const trimmedCourseId = addCourseId.trim();
+    const normalizedCode = normalizeStudentCodeInput(addCode);
+    const trimmedName = addName.trim();
+    const trimmedYear = addYear.trim();
+    const trimmedGroup = addSectionGroup.trim();
+    const trimmedSerial = addSerialNumber.trim();
+
+    if (!trimmedCourseId) {
+      fieldErrors.course_id = "يرجى اختيار المادة الدراسية.";
+    }
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      fieldErrors.name = "اسم الطالب يجب أن يكون بين حرفين و120 حرفاً.";
+    }
+    if (!isValidStudentCodeInput(normalizedCode)) {
+      fieldErrors.student_code =
+        "أدخل كوداً جامعياً صالحاً (حروف إنجليزية وأرقام و _ أو - فقط).";
+    }
+    if (trimmedYear.length > 50) {
+      fieldErrors.academic_year = "الفرقة الدراسية يجب ألا تتجاوز 50 حرفاً.";
+    }
+    if (trimmedGroup.length > 50) {
+      fieldErrors.section_group = "المجموعة/السكشن يجب ألا يتجاوز 50 حرفاً.";
+    }
+    if (trimmedSerial.length > 30) {
+      fieldErrors.serial_number = "الرقم التسلسلي يجب ألا يتجاوز 30 حرفاً.";
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      setAddFieldErrors(fieldErrors);
+      setAddFormError(null);
+      return;
+    }
+
+    setAddFieldErrors({});
+    setAddFormError(null);
+    setBanner(null);
+    setIsAdding(true);
+
+    try {
+      const res = await addSingleStudentAction({
+        course_id: trimmedCourseId,
+        student_code: normalizedCode,
+        name: trimmedName,
+        academic_year: trimmedYear || null,
+        section_group: trimmedGroup || null,
+        serial_number: trimmedSerial || null,
+      });
+
+      if ("error" in res) {
+        setAddFormError(res.error);
+        return;
+      }
+
+      const courseTitle =
+        courses.find((c) => c.id === trimmedCourseId)?.title ?? "المادة المختارة";
+      setIsAddOpen(false);
+      setBanner({
+        type: "ok",
+        text: res.reactivated
+          ? `تمت إعادة قيد الطالب "${trimmedName}" في مادة "${courseTitle}" بنجاح.`
+          : `تمت إضافة الطالب "${trimmedName}" إلى مادة "${courseTitle}" بنجاح.`,
+      });
+      await loadData();
+    } catch {
+      setAddFormError("تعذر الاتصال بالخادم أثناء إضافة الطالب. حاول مرة أخرى.");
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const openImportModal = () => {
+    setUploadMsg("");
+    if (filterCourseId !== "all" && courses.some((c) => c.id === filterCourseId)) {
+      setSelectedCourse(filterCourseId);
+    } else if (courses.length === 1) {
+      setSelectedCourse(courses[0].id);
+    }
+    setIsImportOpen(true);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -338,70 +470,36 @@ export default function StudentsPage() {
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
+      {/* A. Page Title + B. Primary Action */}
       <PageHeader
         eyebrow="لوحة المحاضر"
         title="إدارة الطلاب"
-        description="رفع كشوف الطلاب، تصفية كل مادة، تعديل البيانات والملاحظات الخاصة بكل مقرر، وإدارة القيود بأمان."
+        description="أضف الطلاب مباشرة إلى موادك الدراسية، صفِّ القوائم، عدّل البيانات والملاحظات، وأدر القيود بسهولة."
+        actions={
+          <button
+            type="button"
+            onClick={openAddStudentModal}
+            disabled={loading || courses.length === 0}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50"
+          >
+            <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>إضافة طالب</span>
+          </button>
+        }
       />
 
-      {/* Upload Section */}
-      <div className="hd-surface p-6 rounded-3xl space-y-4">
-        <h2 className="font-heading text-lg font-extrabold text-slate-900 dark:text-slate-50">
-          رفع شيت طلاب (Excel)
-        </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          اختر المادة ثم ارفع ملف Excel يحتوي على أعمدة: الكود الجامعي، اسم الطالب، الفرقة.
-        </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="upload-course-select" className="sr-only">
-              المادة المستهدفة لرفع الكشف
-            </label>
-            <select
-              id="upload-course-select"
-              className="hd-input w-full min-h-[44px] rounded-xl px-3.5 py-2.5 text-sm"
-              value={selectedCourse}
-              onChange={(e) => setSelectedCourse(e.target.value)}
-            >
-              <option value="">-- اختر المادة --</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="upload-excel-input" className="sr-only">
-              ملف شيت الطلاب Excel
-            </label>
-            <input
-              id="upload-excel-input"
-              type="file"
-              accept=".xlsx, .xls, .csv"
-              onChange={handleFileUpload}
-              disabled={isUploading || !selectedCourse}
-              className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 text-sm disabled:opacity-50"
-            />
-          </div>
-        </div>
-        {isUploading && (
-          <InlineLoadingBanner label="جاري رفع ومعالجة بيانات الكشف..." />
-        )}
-        {uploadMsg && (
-          <p
-            role="alert"
-            className={`text-sm font-semibold ${
-              uploadMsg.includes("خطأ") || uploadMsg.includes("فشل") || uploadMsg.includes("غير صالح")
-                ? "text-red-500"
-                : "text-emerald-600 dark:text-emerald-400"
-            }`}
+      {!loading && courses.length === 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <span>أنشئ مادة دراسية أولاً لتتمكن من إضافة الطلاب أو استيرادهم إليها.</span>
+          <Link
+            href="/instructor/courses"
+            className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
           >
-            {uploadMsg}
-          </p>
-        )}
-      </div>
+            الانتقال إلى المواد الدراسية
+          </Link>
+        </div>
+      )}
 
       {banner && (
         <div
@@ -416,43 +514,58 @@ export default function StudentsPage() {
         </div>
       )}
 
-      {/* Toolbar: Search + Course Filter + Export */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        <label htmlFor="students-search-input" className="sr-only">
-          بحث في الطلاب
-        </label>
-        <input
-          id="students-search-input"
-          type="search"
-          placeholder="بحث بالاسم أو الكود أو المادة أو الفرقة..."
-          className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-        <label htmlFor="students-course-filter" className="sr-only">
-          تصفية حسب المادة
-        </label>
-        <select
-          id="students-course-filter"
-          value={filterCourseId}
-          onChange={(e) => setFilterCourseId(e.target.value)}
-          className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl p-3 text-sm font-semibold"
-        >
-          <option value="all">جميع المواد ({courses.length})</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={filteredStudents.length === 0}
-          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap"
-        >
-          تصدير Excel ({filteredStudents.length})
-        </button>
+      {/* C. Secondary Utilities + D. Search & Course Filter */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <label htmlFor="students-search-input" className="sr-only">
+            بحث في الطلاب
+          </label>
+          <input
+            id="students-search-input"
+            type="search"
+            placeholder="بحث بالاسم أو الكود أو المادة أو الفرقة..."
+            className="hd-input flex-1 min-h-[42px] rounded-xl px-3.5 py-2 text-sm"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <label htmlFor="students-course-filter" className="sr-only">
+            تصفية حسب المادة
+          </label>
+          <select
+            id="students-course-filter"
+            value={filterCourseId}
+            onChange={(e) => setFilterCourseId(e.target.value)}
+            className="hd-input min-h-[42px] rounded-xl px-3.5 py-2 text-sm font-semibold sm:w-56"
+          >
+            <option value="all">جميع المواد ({courses.length})</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={openImportModal}
+            disabled={loading || courses.length === 0}
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>استيراد Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={filteredStudents.length === 0}
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>تصدير Excel</span>
+          </button>
+        </div>
       </div>
 
       {/* Students Table */}
@@ -648,10 +761,26 @@ export default function StudentsPage() {
 
               {!loading && filteredStudents.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center opacity-50">
-                    {searchQuery || filterCourseId !== "all"
-                      ? "لا توجد نتائج مطابقة للبحث أو التصفية."
-                      : "لا يوجد طلاب مسجلين حتى الآن. ارفع شيت Excel لإضافة طلاب."}
+                  <td colSpan={8} className="px-6 py-12 text-center">
+                    {searchQuery || filterCourseId !== "all" ? (
+                      <span className="opacity-60">لا توجد نتائج مطابقة للبحث أو التصفية.</span>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="opacity-70 font-semibold">
+                          لا يوجد طلاب مسجلين حتى الآن.
+                        </p>
+                        {courses.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={openAddStudentModal}
+                            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+                          >
+                            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>إضافة أول طالب</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               )}
@@ -670,6 +799,283 @@ export default function StudentsPage() {
             </span>
           )}
         </div>
+      )}
+
+      {/* Add Student Modal (Primary Workflow) */}
+      {isAddOpen && (
+        <ModalDialog
+          maxWidthClass="max-w-lg"
+          ariaLabelledBy="add-student-modal-title"
+          className="space-y-4"
+        >
+          <form onSubmit={handleAddStudentSubmit} noValidate className="space-y-4">
+            <div className="space-y-1">
+              <h3 id="add-student-modal-title" className="text-lg font-extrabold">
+                إضافة طالب جديد
+              </h3>
+              <p className={`text-xs leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+                أدخل بيانات الطالب واختر المادة لإضافته مباشرة إلى قائمة طلابك.
+              </p>
+            </div>
+
+            {addFormError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-bold text-red-700 dark:text-red-300"
+              >
+                {addFormError}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="add-stu-course" className="block text-xs font-bold">
+                المادة الدراسية <span className="text-red-500">*</span>
+              </label>
+              <select
+                id="add-stu-course"
+                value={addCourseId}
+                onChange={(e) => {
+                  setAddCourseId(e.target.value);
+                  if (addFieldErrors.course_id) {
+                    setAddFieldErrors((prev) => ({ ...prev, course_id: undefined }));
+                  }
+                }}
+                className={MODAL_INPUT_CLASS}
+                aria-invalid={Boolean(addFieldErrors.course_id)}
+                disabled={isAdding}
+              >
+                <option value="">-- اختر المادة --</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+              {addFieldErrors.course_id && (
+                <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                  {addFieldErrors.course_id}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="add-stu-name" className="block text-xs font-bold">
+                  اسم الطالب <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="add-stu-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  placeholder="الاسم الرباعي أو الثلاثي"
+                  value={addName}
+                  onChange={(e) => {
+                    setAddName(e.target.value);
+                    if (addFieldErrors.name) {
+                      setAddFieldErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                  className={MODAL_INPUT_CLASS}
+                  aria-invalid={Boolean(addFieldErrors.name)}
+                  disabled={isAdding}
+                  autoFocus
+                />
+                {addFieldErrors.name && (
+                  <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                    {addFieldErrors.name}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="add-stu-code" className="block text-xs font-bold">
+                  الكود الجامعي <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="add-stu-code"
+                  type="text"
+                  dir="ltr"
+                  required
+                  minLength={2}
+                  maxLength={50}
+                  placeholder="مثال: 2026001"
+                  value={addCode}
+                  onChange={(e) => {
+                    setAddCode(e.target.value);
+                    if (addFieldErrors.student_code) {
+                      setAddFieldErrors((prev) => ({ ...prev, student_code: undefined }));
+                    }
+                  }}
+                  className={`${MODAL_INPUT_CLASS} font-mono text-left`}
+                  aria-invalid={Boolean(addFieldErrors.student_code)}
+                  disabled={isAdding}
+                />
+                {addFieldErrors.student_code && (
+                  <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                    {addFieldErrors.student_code}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <label htmlFor="add-stu-year" className="block text-xs font-bold">
+                  الفرقة (اختياري)
+                </label>
+                <input
+                  id="add-stu-year"
+                  type="text"
+                  maxLength={50}
+                  placeholder="مثال: الثالثة"
+                  value={addYear}
+                  onChange={(e) => setAddYear(e.target.value)}
+                  className={MODAL_INPUT_CLASS}
+                  disabled={isAdding}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="add-stu-group" className="block text-xs font-bold">
+                  المجموعة/السكشن
+                </label>
+                <input
+                  id="add-stu-group"
+                  type="text"
+                  maxLength={50}
+                  placeholder="اختياري"
+                  value={addSectionGroup}
+                  onChange={(e) => setAddSectionGroup(e.target.value)}
+                  className={MODAL_INPUT_CLASS}
+                  disabled={isAdding}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="add-stu-serial" className="block text-xs font-bold">
+                  الرقم التسلسلي
+                </label>
+                <input
+                  id="add-stu-serial"
+                  type="text"
+                  maxLength={30}
+                  placeholder="اختياري"
+                  value={addSerialNumber}
+                  onChange={(e) => setAddSerialNumber(e.target.value)}
+                  className={MODAL_INPUT_CLASS}
+                  disabled={isAdding}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isAdding}
+                onClick={() => setIsAddOpen(false)}
+                className={MODAL_CANCEL_BUTTON_CLASS}
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={isAdding}
+                aria-busy={isAdding}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+              >
+                {isAdding && <LoadingSpinner size="sm" />}
+                <span>{isAdding ? "جاري الإضافة..." : "حفظ وإضافة"}</span>
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
+      {/* Excel Import Modal (Secondary Utility) */}
+      {isImportOpen && (
+        <ModalDialog
+          maxWidthClass="max-w-lg"
+          ariaLabelledBy="import-excel-modal-title"
+          className="space-y-4"
+        >
+          <div className="space-y-1">
+            <h3 id="import-excel-modal-title" className="text-lg font-extrabold">
+              استيراد طلاب من ملف Excel
+            </h3>
+            <p className={`text-xs leading-relaxed ${MODAL_MUTED_TEXT_CLASS}`}>
+              اختر المادة ثم ارفع ملف Excel (.xlsx / .xls / .csv) يحتوي على أعمدة: الكود الجامعي، اسم الطالب، الفرقة.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="upload-course-select" className="block text-xs font-bold">
+                المادة المستهدفة
+              </label>
+              <select
+                id="upload-course-select"
+                className={MODAL_INPUT_CLASS}
+                value={selectedCourse}
+                onChange={(e) => setSelectedCourse(e.target.value)}
+                disabled={isUploading}
+              >
+                <option value="">-- اختر المادة --</option>
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="upload-excel-input" className="block text-xs font-bold">
+                ملف الكشف (Excel / CSV)
+              </label>
+              <input
+                id="upload-excel-input"
+                type="file"
+                accept=".xlsx, .xls, .csv"
+                onChange={handleFileUpload}
+                disabled={isUploading || !selectedCourse}
+                className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 p-3 text-sm file:ml-3 file:rounded-lg file:border-0 file:bg-blue-600/10 file:px-3.5 file:py-1.5 file:text-xs file:font-bold file:text-blue-700 dark:file:text-blue-300 hover:file:bg-blue-600/20 disabled:opacity-50"
+              />
+            </div>
+
+            {isUploading && (
+              <InlineLoadingBanner label="جاري رفع ومعالجة بيانات الكشف..." />
+            )}
+
+            {uploadMsg && (
+              <p
+                role="alert"
+                className={`text-xs font-bold ${
+                  uploadMsg.includes("خطأ") ||
+                  uploadMsg.includes("فشل") ||
+                  uploadMsg.includes("غير صالح") ||
+                  uploadMsg.includes("يرجى")
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-emerald-700 dark:text-emerald-300"
+                }`}
+              >
+                {uploadMsg}
+              </p>
+            )}
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              disabled={isUploading}
+              onClick={() => setIsImportOpen(false)}
+              className={MODAL_CANCEL_BUTTON_CLASS}
+            >
+              إغلاق
+            </button>
+          </div>
+        </ModalDialog>
       )}
 
       {/* Edit Student Profile Modal */}
