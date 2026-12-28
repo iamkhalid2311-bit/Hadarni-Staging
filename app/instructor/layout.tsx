@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { adminLogoutAction } from "@/app/admin/actions";
 import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
-import { InstructorNavbar } from "@/components/admin/instructor-navbar";
+import { InstructorWorkspaceShell } from "@/components/admin/instructor-workspace-shell";
+import { SubmitButton } from "@/components/ui/loading";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
 export default async function InstructorLayout({
@@ -21,10 +23,25 @@ export default async function InstructorLayout({
     redirect(buildLoginRedirectUrl(ROUTES.instructor));
   }
 
+  const logoutForm = (
+    <form action={adminLogoutAction} className="w-full">
+      <SubmitButton
+        variant="destructive"
+        pendingText="جاري تسجيل الخروج..."
+        className="w-full min-h-[38px] rounded-full font-bold"
+      >
+        تسجيل الخروج
+      </SubmitButton>
+    </form>
+  );
+
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <InstructorNavbar />
-      <div className="flex-1">{children}</div>
-    </div>
+    <InstructorWorkspaceShell
+      name={auth.context.name || ""}
+      email={auth.context.email || ""}
+      logoutForm={logoutForm}
+    >
+      {children}
+    </InstructorWorkspaceShell>
   );
 }

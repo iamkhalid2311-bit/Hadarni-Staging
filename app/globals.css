@@ -158,42 +158,46 @@
 }
 
 @layer utilities {
-  /* Hadarni cohesive design-system surfaces (aligned with homepage #fdfbf7 / #0f172a / #2563eb) */
+  /* Hadarni cohesive design-system surfaces (aligned with unified Floating Glass Sidebar V2) */
   .hd-surface {
     background-color: #ffffff;
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    color: #141210;
+    border: 1px solid rgba(20, 18, 16, 0.085);
+    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04), 0 6px 18px -10px rgba(20, 18, 16, 0.07);
   }
   :is(.dark .hd-surface) {
-    background-color: #162033;
+    background-color: #101726;
     color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.16);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.45);
+    border-color: rgba(148, 163, 184, 0.14);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
   .hd-surface-subtle {
-    background-color: rgba(255, 255, 255, 0.85);
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.08);
+    background-color: #efece6;
+    color: #141210;
+    border: 1px solid rgba(20, 18, 16, 0.085);
   }
   :is(.dark .hd-surface-subtle) {
-    background-color: rgba(22, 32, 51, 0.78);
+    background-color: #0c121e;
     color: #f8fafc;
     border-color: rgba(148, 163, 184, 0.14);
   }
 
   .hd-glass-chrome {
-    background-color: rgba(253, 251, 247, 0.82);
-    border: 1px solid rgba(15, 23, 42, 0.09);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    box-shadow: 0 4px 20px -8px rgba(15, 23, 42, 0.1);
+    background-color: rgba(255, 254, 251, 0.8);
+    border: 1px solid rgba(20, 18, 16, 0.1);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 2px 6px rgba(20, 18, 16, 0.04),
+      0 18px 40px -18px rgba(20, 18, 16, 0.14);
   }
   :is(.dark .hd-glass-chrome) {
-    background-color: rgba(15, 23, 42, 0.78);
-    border-color: rgba(148, 163, 184, 0.16);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 28px -10px rgba(0, 0, 0, 0.55);
+    background-color: rgba(16, 23, 38, 0.82);
+    border-color: rgba(148, 163, 184, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11),
+      0 2px 10px rgba(0, 0, 0, 0.36),
+      0 20px 44px -18px rgba(0, 0, 0, 0.64);
   }
 
   .hd-input {
@@ -254,22 +258,22 @@
 
   .glass-panel {
     background-color: #ffffff;
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    color: #141210;
+    border: 1px solid rgba(20, 18, 16, 0.085);
+    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04), 0 6px 18px -10px rgba(20, 18, 16, 0.07);
   }
   
   :is(.dark .glass-panel) {
-    background-color: #162033;
+    background-color: #101726;
     color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.16);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset,
-      0 12px 32px -12px rgba(0, 0, 0, 0.45);
+    border-color: rgba(148, 163, 184, 0.14);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
   
   :is(:not(.dark) .glass-panel) {
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04),
-      0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04),
+      0 6px 18px -10px rgba(20, 18, 16, 0.07);
   }
 
   /* Workstation Textures */

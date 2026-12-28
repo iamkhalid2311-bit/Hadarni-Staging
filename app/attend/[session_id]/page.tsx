@@ -21,6 +21,7 @@ import {
 } from "@/lib/webauthn-client";
 import type { EnrollmentRequestStatus } from "@/lib/database.types";
 import { InlineLoadingBanner, LoadingSpinner } from "@/components/ui/loading";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function StudentAttendPage() {
   const { session_id } = useParams() as { session_id: string };
@@ -770,19 +771,25 @@ export default function StudentAttendPage() {
   );
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <div className="glass-panel p-6 sm:p-8 rounded-3xl w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-heading font-bold text-blue-600 mb-1">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 relative">
+      <div className="absolute top-5 left-5">
+        <ThemeToggle />
+      </div>
+      <div className="hd-surface p-6 sm:p-8 rounded-3xl w-full max-w-md">
+        <div className="text-center mb-7 space-y-1.5">
+          <p className="font-heading text-xl font-extrabold text-blue-600 dark:text-blue-400">
+            حضّرني
+          </p>
+          <h1 className="text-2xl font-heading font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
             تسجيل الحضور
           </h1>
-          <p className="text-sm opacity-70 font-semibold">{courseTitle}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300 font-semibold">{courseTitle}</p>
         </div>
 
         {errorMsg && (
           <div
             role="alert"
-            className="bg-red-500/20 text-red-600 dark:text-red-300 border border-red-500/30 p-3 rounded-xl text-sm mb-6 font-semibold"
+            className="bg-rose-500/10 text-rose-700 dark:text-rose-200 border border-rose-500/30 p-3 rounded-2xl text-sm mb-6 font-semibold"
           >
             {errorMsg}
           </div>
@@ -798,7 +805,7 @@ export default function StudentAttendPage() {
                 id="student-code-input"
                 type="text"
                 required
-                className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-center text-xl font-bold tracking-widest"
+                className="hd-input w-full min-h-[48px] rounded-2xl p-3 text-center text-xl font-bold tracking-widest"
                 value={studentCode}
                 onChange={(e) => setStudentCode(e.target.value)}
                 placeholder="مثال: 20210015"
@@ -806,7 +813,7 @@ export default function StudentAttendPage() {
             </div>
             <button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-xl font-bold transition"
+              className="hd-btn-primary w-full min-h-[46px] rounded-full font-bold"
             >
               متابعة
             </button>

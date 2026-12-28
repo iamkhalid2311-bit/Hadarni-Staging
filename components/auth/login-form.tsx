@@ -40,7 +40,7 @@ export function LoginForm({
         <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
           تسجيل الدخول
         </CardTitle>
-        <p className="text-center text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-center text-sm text-balance text-slate-600 dark:text-slate-300">
           ادخل إلى مساحة عمل المحاضر لإدارة المقررات وجلسات الحضور.
         </p>
       </CardHeader>
@@ -115,7 +115,7 @@ export function LoginForm({
 
           <Button
             type="submit"
-            className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
+            className="hd-btn-primary w-full min-h-[46px] rounded-full text-sm font-bold inline-flex items-center justify-center gap-2"
             disabled={isPending}
             aria-busy={isPending}
           >

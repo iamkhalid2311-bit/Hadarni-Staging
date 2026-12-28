@@ -43,6 +43,7 @@ import {
   MODAL_CANCEL_BUTTON_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { PageHeader } from "@/components/ui/hadarni-shell";
 import {
   InlineLoadingBanner,
   LoadingSpinner,
@@ -1703,17 +1704,12 @@ export default function InstructorSessionsPage() {
 
   // ── Default Sessions Management Console (F-02) ──
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-heading font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-            إدارة الجلسات والتحضير
-          </h1>
-          <p className="mt-2 text-sm opacity-75">
-            اختر المادة أولاً لاستعراض جلساتها السابقة أو بدء جلسة جديدة وعرض QR على كامل الشاشة.
-          </p>
-        </div>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="لوحة المحاضر"
+        title="إدارة الجلسات والتحضير"
+        description="اختر المادة أولاً لاستعراض جلساتها السابقة أو بدء جلسة جديدة وعرض QR على كامل الشاشة."
+      />
 
       {pageBanner && (
         <div

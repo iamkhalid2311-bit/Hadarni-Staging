@@ -338,9 +338,9 @@ export default function StudentsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="بوابة المحاضر"
+        eyebrow="لوحة المحاضر"
         title="إدارة الطلاب"
         description="رفع كشوف الطلاب، تصفية كل مادة، تعديل البيانات والملاحظات الخاصة بكل مقرر، وإدارة القيود بأمان."
       />

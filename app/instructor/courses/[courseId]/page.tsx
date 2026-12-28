@@ -169,13 +169,13 @@ export default async function InstructorCourseDetailsPage({
   });
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="w-full">
       <CourseDetailsPanel
         course={course}
         students={students}
         removedStudents={removedStudents}
         sessions={sessions}
       />
-    </main>
+    </div>
   );
 }

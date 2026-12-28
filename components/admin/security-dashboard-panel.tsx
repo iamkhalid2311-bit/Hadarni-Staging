@@ -410,7 +410,7 @@ export function SecurityDashboardPanel({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="بوابة المحاضر — الحماية"
+        eyebrow="لوحة المحاضر"
         title="مركز الأمان ومكافحة التلاعب"
         description="مراقبة أحداث WebAuthn، محاولات انتحال الهوية، سجل ثقة الأجهزة، وطلبات الاستعادة."
         actions={

@@ -41,7 +41,7 @@ export default async function InstructorSecurityPage({
   ]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="w-full">
       <SecurityDashboardPanel
         initialData={initialData}
         initialTab={initialTab}
@@ -50,6 +50,6 @@ export default async function InstructorSecurityPage({
           sessionReportResult && sessionReportResult.ok ? sessionReportResult.report : null
         }
       />
-    </main>
+    </div>
   );
 }
