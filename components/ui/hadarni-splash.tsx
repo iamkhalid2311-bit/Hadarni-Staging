@@ -15,17 +15,24 @@ import { cn } from "@/lib/utils";
 export function HadarniSplash({
   label = "جاري التحميل...",
   className,
+  initial = false,
+  exiting = false,
 }: {
   label?: string;
   className?: string;
+  initial?: boolean;
+  exiting?: boolean;
 }) {
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-busy="true"
+      aria-busy={!exiting}
+      data-hadarni-splash={initial ? "initial" : "navigation"}
       className={cn(
-        "fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 bg-[#fdfbf7] dark:bg-[#0f172a] overflow-hidden hd-splash-enter",
+        "fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 bg-[#fdfbf7] dark:bg-[#0f172a] overflow-hidden",
+        initial ? "hd-initial-splash" : "hd-splash-enter",
+        exiting && "hd-splash-exit",
         className
       )}
     >
@@ -43,7 +50,7 @@ export function HadarniSplash({
             className="absolute -inset-5 rounded-full bg-blue-600/10 dark:bg-blue-500/15 blur-xl hd-splash-breath"
           />
           <div className="relative hd-splash-mark">
-            <HadarniBrandMark size={78} showWordmark />
+            <HadarniBrandMark size={136} priority />
           </div>
         </div>
 

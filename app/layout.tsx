@@ -24,6 +24,10 @@ export const metadata: Metadata = {
   },
   applicationName: "حضّرني",
   description: "نظام إلكتروني ذكي ومحكم لإدارة حضور وانصراف الطلاب",
+  icons: {
+    icon: [{ url: "/icon.png", type: "image/png", sizes: "512x512" }],
+    apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+  },
   appleWebApp: {
     capable: true,
     title: "حضّرني",
@@ -35,6 +39,14 @@ export const metadata: Metadata = {
     description: "نظام إلكتروني ذكي ومحكم لإدارة حضور وانصراف الطلاب",
     locale: "ar_EG",
     type: "website",
+    images: [
+      {
+        url: "/brand/hadarni-og.png",
+        width: 1200,
+        height: 630,
+        alt: "شعار حضّرني",
+      },
+    ],
   },
 };
 
@@ -50,6 +62,13 @@ export default async function RootLayout({
       suppressHydrationWarning
       className={`${tajawal.variable} ${amiri.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("app-theme");var d=t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){document.documentElement.classList.add("dark");}else{document.documentElement.classList.remove("dark");}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body 
         className="min-h-full flex flex-col font-sans relative transition-colors duration-500 bg-background text-foreground"
         suppressHydrationWarning

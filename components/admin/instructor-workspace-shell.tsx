@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
-  QrCode,
   ShieldAlert,
   Sun,
   Users,
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { NavLinkStatusIndicator } from "@/components/ui/loading";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { ModalDialog, MODAL_MUTED_TEXT_CLASS } from "@/components/ui/modal-dialog";
 import { ChangePasswordSection } from "@/components/auth/change-password-section";
 import { ROUTES } from "@/lib/routes";
@@ -128,13 +128,8 @@ export function InstructorWorkspaceShell({
                     className={styles.brandLink}
                     aria-label="العودة إلى لوحة المحاضر"
                   >
-                    <span className={styles.brandMonogram} aria-hidden="true">
-                      <QrCode className="h-4 w-4" />
-                    </span>
-                    <span className={styles.brandText}>
-                      <span className={styles.brandName}>حضّرني</span>
-                      <span className={styles.brandRole}>بوابة المحاضر</span>
-                    </span>
+                    <HadarniBrandMark size={44} priority />
+                    <span className={styles.brandRole}>بوابة المحاضر</span>
                   </Link>
                 </div>
 
@@ -255,13 +250,8 @@ export function InstructorWorkspaceShell({
               className={styles.brandLink}
               aria-label="العودة إلى الرئيسية"
             >
-              <span className={styles.brandMonogram} aria-hidden="true">
-                <QrCode className="h-4 w-4" />
-              </span>
-              <span className={styles.brandText}>
-                <span className={styles.brandName}>حضّرني</span>
-                <span className={styles.brandRole}>بوابة المحاضر</span>
-              </span>
+              <HadarniBrandMark size={38} priority />
+              <span className={styles.brandRole}>بوابة المحاضر</span>
             </Link>
 
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -331,8 +321,8 @@ export function InstructorWorkspaceShell({
                       marginBottom: "12px",
                     }}
                   >
-                    <span className={styles.brandText}>
-                      <span className={styles.brandName}>حضّرني</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <HadarniBrandMark size={38} />
                       <span className={styles.brandRole}>بوابة المحاضر</span>
                     </span>
                     <button

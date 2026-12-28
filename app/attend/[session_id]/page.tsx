@@ -21,6 +21,7 @@ import {
 } from "@/lib/webauthn-client";
 import type { EnrollmentRequestStatus } from "@/lib/database.types";
 import { InlineLoadingBanner, LoadingSpinner } from "@/components/ui/loading";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function StudentAttendPage() {
@@ -776,10 +777,8 @@ export default function StudentAttendPage() {
         <ThemeToggle />
       </div>
       <div className="hd-surface p-6 sm:p-8 rounded-3xl w-full max-w-md">
-        <div className="text-center mb-7 space-y-1.5">
-          <p className="font-heading text-xl font-extrabold text-blue-600 dark:text-blue-400">
-            حضّرني
-          </p>
+        <div className="text-center mb-7 space-y-2 flex flex-col items-center">
+          <HadarniBrandMark size={64} priority />
           <h1 className="text-2xl font-heading font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
             تسجيل الحضور
           </h1>

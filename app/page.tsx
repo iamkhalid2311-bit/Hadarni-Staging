@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { NavLinkStatusIndicator } from "@/components/ui/loading";
 
 export default function Home() {
@@ -9,10 +10,9 @@ export default function Home() {
         <ThemeToggle />
       </div>
       
-      <div className="text-center space-y-8 max-w-2xl mx-auto">
-        <h1 className="text-6xl sm:text-8xl font-heading font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-          حضّرني
-        </h1>
+      <div className="text-center space-y-6 max-w-2xl mx-auto flex flex-col items-center">
+        <HadarniBrandMark size={156} priority className="mb-1" />
+        <h1 className="sr-only">حضّرني</h1>
         
         <p className="text-xl sm:text-2xl leading-relaxed opacity-80">
           نظام متكامل لإدارة حضور وانصراف الطلاب الذكي.

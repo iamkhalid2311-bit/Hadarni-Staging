@@ -5,6 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import { requireActiveInstructor, requirePlatformAdmin } from "@/lib/auth";
 import { adminLogoutAction } from "@/app/admin/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { NavLinkStatusIndicator, SubmitButton } from "@/components/ui/loading";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
@@ -32,16 +33,12 @@ export default async function PlatformAdminLayout({
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={ROUTES.platformAdmin}
-              className="inline-flex items-center gap-2 shrink-0 rounded-xl px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              className="inline-flex items-center gap-2.5 shrink-0 rounded-xl px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
-              <span
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm shadow-amber-500/25"
-                aria-hidden="true"
-              >
-                <ShieldCheck className="h-4 w-4" />
-              </span>
-              <span className="font-heading text-base sm:text-lg font-extrabold text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                حضّرني | إدارة المنصة
+              <HadarniBrandMark size={38} priority />
+              <span className="inline-flex items-center gap-1.5 font-heading text-sm sm:text-base font-extrabold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>إدارة المنصة</span>
               </span>
             </Link>
             <span className="hidden md:inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">

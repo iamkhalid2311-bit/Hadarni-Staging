@@ -14,6 +14,8 @@ import { HadarniSplash } from "@/components/ui/hadarni-splash";
 
 const SHOW_DELAY_MS = 120;
 const SAFETY_CLEAR_MS = 10000;
+const INITIAL_EXIT_MS = 220;
+const INITIAL_SAFETY_CLEAR_MS = 4000;
 
 interface GlobalLoadingContextValue {
   isActive: boolean;
@@ -58,10 +60,45 @@ function RouteChangeWatcher({ onRouteSettled }: { onRouteSettled: () => void }) 
 export function GlobalLoadingProvider({ children }: { children: React.ReactNode }) {
   const [visible, setVisible] = useState(false);
   const [label, setLabel] = useState("جاري التحميل...");
+  const [initialPhase, setInitialPhase] = useState<"active" | "exiting" | "done">("active");
 
   const activeCountRef = useRef(0);
   const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Dismiss the SSR-rendered full-refresh Splash as soon as the initial document is ready.
+  useEffect(() => {
+    let cancelled = false;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const beginExit = () => {
+      if (cancelled) return;
+      setInitialPhase((prev) => (prev === "active" ? "exiting" : prev));
+      if (!exitTimer) {
+        exitTimer = setTimeout(() => {
+          if (!cancelled) {
+            setInitialPhase("done");
+          }
+        }, INITIAL_EXIT_MS);
+      }
+    };
+
+    const safetyTimer = setTimeout(beginExit, INITIAL_SAFETY_CLEAR_MS);
+
+    if (document.readyState === "complete") {
+      // Allow one paint frame so the splash dismisses smoothly without blocking interactivity.
+      requestAnimationFrame(() => beginExit());
+    } else {
+      window.addEventListener("load", beginExit, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      clearTimeout(safetyTimer);
+      if (exitTimer) clearTimeout(exitTimer);
+      window.removeEventListener("load", beginExit);
+    };
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (showTimerRef.current) {
@@ -188,7 +225,15 @@ export function GlobalLoadingProvider({ children }: { children: React.ReactNode 
         <RouteChangeWatcher onRouteSettled={forceReset} />
       </Suspense>
       {children}
-      {visible ? <HadarniSplash label={label} /> : null}
+      {initialPhase !== "done" ? (
+        <HadarniSplash
+          label="جاري التحميل..."
+          initial
+          exiting={initialPhase === "exiting"}
+        />
+      ) : visible ? (
+        <HadarniSplash label={label} />
+      ) : null}
     </GlobalLoadingContext.Provider>
   );
 }

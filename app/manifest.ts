@@ -7,13 +7,24 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "نظام إلكتروني ذكي ومحكم لإدارة حضور وانصراف الطلاب",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#1d4ed8",
+    background_color: "#fdfbf7",
+    theme_color: "#2563eb",
     icons: [
       {
-        src: "/favicon.ico",
-        sizes: "any",
-        type: "image/x-icon",
+        src: "/brand/hadarni-icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/brand/hadarni-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+      {
+        src: "/brand/hadarni-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

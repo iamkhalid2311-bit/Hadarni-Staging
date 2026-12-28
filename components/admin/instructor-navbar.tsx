@@ -3,8 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, QrCode, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { NavLinkStatusIndicator } from "@/components/ui/loading";
 
 const NAV_ITEMS = [
@@ -34,17 +35,9 @@ export function InstructorNavbar() {
         <div className="flex items-center gap-4 lg:gap-6 min-w-0">
           <Link
             href="/instructor"
-            className="inline-flex items-center gap-2 shrink-0 rounded-xl px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="inline-flex items-center gap-2 shrink-0 rounded-xl px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/25"
-              aria-hidden="true"
-            >
-              <QrCode className="h-4 w-4" />
-            </span>
-            <span className="font-heading text-base sm:text-lg font-extrabold text-blue-600 dark:text-blue-400 whitespace-nowrap">
-              حضّرني
-            </span>
+            <HadarniBrandMark size={38} priority />
           </Link>
 
           <nav aria-label="تنقل المحاضر" className="hidden md:flex items-center gap-1">

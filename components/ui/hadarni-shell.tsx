@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, QrCode } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HadarniBrandMark } from "@/components/ui/hadarni-brand-mark";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/lib/routes";
 
@@ -12,18 +13,10 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <Link
             href={ROUTES.home}
-            className="inline-flex items-center gap-2.5 rounded-full px-3 py-1.5 text-sm font-extrabold text-slate-900 dark:text-slate-50 hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="inline-flex items-center gap-2 rounded-2xl px-2 py-1 text-sm font-extrabold text-slate-900 dark:text-slate-50 hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label="العودة إلى الصفحة الرئيسية"
           >
-            <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-500/30"
-              aria-hidden="true"
-            >
-              <QrCode className="h-4 w-4" />
-            </span>
-            <span className="font-heading text-lg font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-              حضّرني
-            </span>
+            <HadarniBrandMark size={44} priority />
           </Link>
 
           <div className="flex items-center gap-2">

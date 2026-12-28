@@ -143,6 +143,7 @@
   html {
     @apply font-sans;
     color-scheme: light;
+    scrollbar-gutter: stable;
   }
   html.dark {
     color-scheme: dark;
@@ -274,8 +275,20 @@
     50% { transform: translateX(65%); }
     100% { transform: translateX(220%); }
   }
+  @keyframes hdInitialSplashFailSafe {
+    0%, 92% { opacity: 1; visibility: visible; pointer-events: auto; }
+    100% { opacity: 0; visibility: hidden; pointer-events: none; }
+  }
   .hd-splash-enter {
     animation: hdSplashEnter 160ms ease-out both;
+  }
+  .hd-initial-splash {
+    animation: hdInitialSplashFailSafe 4.5s ease-out forwards;
+  }
+  .hd-splash-exit {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease-out;
   }
   .hd-splash-mark {
     animation: hdSplashMark 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -293,6 +306,9 @@
     .hd-splash-breath,
     .hd-splash-bar {
       animation: none;
+    }
+    .hd-splash-exit {
+      transition: none;
     }
     .hd-splash-bar {
       width: 100%;
