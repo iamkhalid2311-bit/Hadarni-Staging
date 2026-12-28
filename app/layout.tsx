@@ -3,6 +3,7 @@ import "./globals.css";
 import { Tajawal, Amiri } from "next/font/google";
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { GlobalLoadingProvider } from "@/components/ui/global-loading-provider";
 
 const tajawal = Tajawal({
   variable: "--font-sans",
@@ -59,7 +60,9 @@ export default async function RootLayout({
         </div>
         
         <ThemeProvider>
-          {children}
+          <GlobalLoadingProvider>
+            {children}
+          </GlobalLoadingProvider>
         </ThemeProvider>
       </body>
     </html>
