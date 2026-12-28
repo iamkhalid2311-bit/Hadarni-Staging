@@ -1,4 +1,5 @@
 import { LoginForm } from "@/components/auth/login-form";
+import { AuthShell } from "@/components/ui/hadarni-shell";
 import { normalizeSafeRedirectPath, ROUTES } from "@/lib/routes";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -38,14 +39,12 @@ export default async function LoginPage({
   const confirmedNotice = CONFIRMED_STATUS_MESSAGES[confirmedKey] ?? "";
 
   return (
-    <div className="flex-1">
-      <main className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-        <LoginForm
-          initialNext={safeNext}
-          authErrorMessage={authErrorMessage}
-          confirmedNotice={confirmedNotice}
-        />
-      </main>
-    </div>
+    <AuthShell>
+      <LoginForm
+        initialNext={safeNext}
+        authErrorMessage={authErrorMessage}
+        confirmedNotice={confirmedNotice}
+      />
+    </AuthShell>
   );
 }

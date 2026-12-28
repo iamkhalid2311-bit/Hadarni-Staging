@@ -21,6 +21,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { PageHeader } from "@/components/ui/hadarni-shell";
 import {
   InlineLoadingBanner,
   LoadingSpinner,
@@ -337,18 +338,19 @@ export default function StudentsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      <div>
-        <h1 className="text-3xl font-heading font-extrabold tracking-tight">إدارة الطلاب</h1>
-        <p className="mt-2 text-sm opacity-70">
-          رفع كشوف الطلاب، تصفية كل مادة، تعديل البيانات والملاحظات الخاصة بكل مقرر، وإدارة القيود بأمان.
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+      <PageHeader
+        eyebrow="بوابة المحاضر"
+        title="إدارة الطلاب"
+        description="رفع كشوف الطلاب، تصفية كل مادة، تعديل البيانات والملاحظات الخاصة بكل مقرر، وإدارة القيود بأمان."
+      />
 
       {/* Upload Section */}
-      <div className="glass-panel p-6 rounded-2xl space-y-4">
-        <h2 className="text-xl font-bold">رفع شيت طلاب (Excel)</h2>
-        <p className="text-sm opacity-70">
+      <div className="hd-surface p-6 rounded-3xl space-y-4">
+        <h2 className="font-heading text-lg font-extrabold text-slate-900 dark:text-slate-50">
+          رفع شيت طلاب (Excel)
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
           اختر المادة ثم ارفع ملف Excel يحتوي على أعمدة: الكود الجامعي، اسم الطالب، الفرقة.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -358,7 +360,7 @@ export default function StudentsPage() {
             </label>
             <select
               id="upload-course-select"
-              className="w-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl p-3 text-sm"
+              className="hd-input w-full min-h-[44px] rounded-xl px-3.5 py-2.5 text-sm"
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
             >

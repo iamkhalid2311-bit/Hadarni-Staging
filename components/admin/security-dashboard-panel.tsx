@@ -36,6 +36,7 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
+import { PageHeader } from "@/components/ui/hadarni-shell";
 import { LoadingSpinner } from "@/components/ui/loading";
 import type { SecurityEventType, SecurityRiskLevel } from "@/lib/database.types";
 
@@ -407,27 +408,23 @@ export function SecurityDashboardPanel({
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-heading font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-            مركز الأمان ومكافحة التلاعب
-          </h1>
-          <p className="mt-2 text-sm opacity-75">
-            مراقبة أحداث WebAuthn، محاولات انتحال الهوية، سجل ثقة الأجهزة، وطلبات الاستعادة.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => reloadDashboard()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-black/15 dark:border-white/15 px-4 py-2.5 text-sm font-bold hover:bg-black/5 dark:hover:bg-white/10 transition"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          <span>تحديث السجل</span>
-        </button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="بوابة المحاضر — الحماية"
+        title="مركز الأمان ومكافحة التلاعب"
+        description="مراقبة أحداث WebAuthn، محاولات انتحال الهوية، سجل ثقة الأجهزة، وطلبات الاستعادة."
+        actions={
+          <button
+            type="button"
+            onClick={() => reloadDashboard()}
+            disabled={loading}
+            className="hd-surface-subtle inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10 transition disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <span>تحديث السجل</span>
+          </button>
+        }
+      />
 
       {banner && (
         <div

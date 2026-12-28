@@ -131,14 +131,14 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
     <div className="space-y-5">
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl bg-black/5 dark:bg-white/5 p-1 border border-black/10 dark:border-white/10">
+        <div className="hd-surface-subtle inline-flex rounded-2xl p-1">
           <button
             type="button"
             onClick={() => setTab("active")}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               tab === "active"
                 ? "bg-blue-600 text-white shadow-sm"
-                : "hover:bg-black/5 dark:hover:bg-white/5"
+                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
             المواد النشطة ({activeCourses.length})
@@ -146,10 +146,10 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
           <button
             type="button"
             onClick={() => setTab("archived")}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               tab === "archived"
                 ? "bg-amber-600 text-white shadow-sm"
-                : "hover:bg-black/5 dark:hover:bg-white/5"
+                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
             الأرشيف ({archivedCourses.length})
@@ -175,7 +175,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
         {displayed.map((course) => (
           <div
             key={course.id}
-            className="glass-panel p-5 rounded-2xl flex flex-col justify-between space-y-4"
+            className="hd-surface p-5 rounded-3xl flex flex-col justify-between space-y-4"
           >
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">

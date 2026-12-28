@@ -24,9 +24,9 @@ export function LoginForm({
 
   if (!hasSupabaseEnv()) {
     return (
-      <Card className="w-full max-w-md border-white/20 bg-white/10 backdrop-blur-xl">
+      <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
         <CardContent className="pt-6">
-          <p className="text-sm text-center text-rose-600 dark:text-rose-200">
+          <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
             يرجى ضبط مفاتيح Supabase في .env.local أولاً.
           </p>
         </CardContent>
@@ -35,15 +35,20 @@ export function LoginForm({
   }
 
   return (
-    <Card className="w-full max-w-md border-black/10 dark:border-white/20 bg-white/70 dark:bg-white/10 backdrop-blur-xl">
-      <CardHeader>
-        <CardTitle className="text-center text-2xl font-heading">تسجيل الدخول</CardTitle>
+    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <CardHeader className="space-y-1.5 pb-2">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
+          تسجيل الدخول
+        </CardTitle>
+        <p className="text-center text-sm text-slate-600 dark:text-slate-300">
+          ادخل إلى مساحة عمل المحاضر لإدارة المقررات وجلسات الحضور.
+        </p>
       </CardHeader>
       <CardContent>
         {confirmedNotice ? (
           <div
             role="status"
-            className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+            className="mb-4 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
           >
             {confirmedNotice}
           </div>
@@ -52,7 +57,7 @@ export function LoginForm({
         {authErrorMessage ? (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
+            className="mb-4 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-200"
           >
             {authErrorMessage}
           </div>
@@ -61,23 +66,29 @@ export function LoginForm({
         <form action={action} className="space-y-4">
           <input type="hidden" name="next" value={initialNext} />
           <div className="space-y-2">
-            <Label htmlFor="email">البريد الإلكتروني</Label>
+            <Label htmlFor="email" className="text-sm font-bold">
+              البريد الإلكتروني
+            </Label>
             <Input
               id="email"
               name="email"
               type="email"
-              placeholder="admin@example.com"
+              autoComplete="email"
+              dir="ltr"
+              placeholder="name@university.edu"
               required
-              className="bg-white/90 text-slate-900"
+              className="hd-input min-h-[44px] rounded-xl text-start"
             />
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="password">كلمة المرور</Label>
+              <Label htmlFor="password" className="text-sm font-bold">
+                كلمة المرور
+              </Label>
               <Link
                 href="/forgot-password"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
               >
                 <span>نسيت كلمة المرور؟</span>
                 <NavLinkStatusIndicator />
@@ -87,16 +98,24 @@ export function LoginForm({
               id="password"
               name="password"
               type="password"
+              autoComplete="current-password"
               required
-              className="bg-white/90 text-slate-900"
+              className="hd-input min-h-[44px] rounded-xl"
             />
           </div>
 
-          {state?.error ? <p className="text-sm text-rose-600 dark:text-rose-200">{state.error}</p> : null}
+          {state?.error ? (
+            <p
+              role="alert"
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
+            >
+              {state.error}
+            </p>
+          ) : null}
 
           <Button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2"
+            className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
             disabled={isPending}
             aria-busy={isPending}
           >
@@ -104,11 +123,11 @@ export function LoginForm({
             <span>{isPending ? "جارِ تسجيل الدخول..." : "دخول"}</span>
           </Button>
           
-          <p className="text-center text-sm mt-4 opacity-70">
+          <p className="text-center text-sm pt-2 text-slate-600 dark:text-slate-300">
             ليس لديك حساب؟{" "}
             <Link
               href="/signup"
-              className="inline-flex items-center gap-1 text-blue-600 font-bold hover:underline"
+              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
             >
               <span>إنشاء حساب جديد</span>
               <NavLinkStatusIndicator />

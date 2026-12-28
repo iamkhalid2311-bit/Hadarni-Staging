@@ -14,24 +14,27 @@ export function ResetPasswordForm() {
   const [state, action, isPending] = useActionState(resetPasswordAction, undefined);
 
   return (
-    <Card className="w-full max-w-md border-black/10 dark:border-white/20 bg-white/70 dark:bg-white/10 backdrop-blur-xl">
-      <CardHeader>
-        <CardTitle className="text-center text-2xl font-heading">
+    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <CardHeader className="space-y-1.5 pb-2">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
           تعيين كلمة مرور جديدة
         </CardTitle>
+        <p className="text-center text-sm text-slate-600 dark:text-slate-300">
+          يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.
+        </p>
       </CardHeader>
       <CardContent>
         {state?.success ? (
           <div className="space-y-4">
             <div
               role="status"
-              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+              className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
             >
               {state.success}
             </div>
             <Link
               href={ROUTES.login}
-              className="inline-flex w-full min-h-[40px] items-center justify-center gap-1 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 transition"
+              className="hd-btn-primary inline-flex w-full min-h-[44px] items-center justify-center gap-1 rounded-xl px-4 py-2 text-sm font-bold"
             >
               <span>الانتقال إلى تسجيل الدخول</span>
               <NavLinkStatusIndicator />
@@ -39,12 +42,10 @@ export function ResetPasswordForm() {
           </div>
         ) : (
           <form action={action} className="space-y-4">
-            <p className="text-xs text-slate-700 dark:text-slate-200">
-              يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.
-            </p>
-
             <div className="space-y-2">
-              <Label htmlFor="password">كلمة المرور الجديدة</Label>
+              <Label htmlFor="password" className="text-sm font-bold">
+                كلمة المرور الجديدة
+              </Label>
               <Input
                 id="password"
                 name="password"
@@ -52,12 +53,14 @@ export function ResetPasswordForm() {
                 autoComplete="new-password"
                 minLength={8}
                 required
-                className="bg-white/90 text-slate-900"
+                className="hd-input min-h-[44px] rounded-xl"
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword">تأكيد كلمة المرور الجديدة</Label>
+              <Label htmlFor="confirmPassword" className="text-sm font-bold">
+                تأكيد كلمة المرور الجديدة
+              </Label>
               <Input
                 id="confirmPassword"
                 name="confirmPassword"
@@ -65,14 +68,14 @@ export function ResetPasswordForm() {
                 autoComplete="new-password"
                 minLength={8}
                 required
-                className="bg-white/90 text-slate-900"
+                className="hd-input min-h-[44px] rounded-xl"
               />
             </div>
 
             {state?.error ? (
               <p
                 role="alert"
-                className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
+                className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
               >
                 {state.error}
               </p>
@@ -80,7 +83,7 @@ export function ResetPasswordForm() {
 
             <Button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2"
+              className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
               disabled={isPending}
               aria-busy={isPending}
             >
@@ -88,7 +91,7 @@ export function ResetPasswordForm() {
               <span>{isPending ? "جاري التحديث..." : "حفظ كلمة المرور الجديدة"}</span>
             </Button>
 
-            <p className="text-center text-sm mt-4 opacity-80">
+            <p className="text-center text-sm pt-2 text-slate-600 dark:text-slate-300">
               <Link
                 href={ROUTES.login}
                 className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"

@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { BookOpen, CalendarClock, CheckCircle2, Users } from "lucide-react";
 import { requireActiveInstructor } from "@/lib/auth";
+import { PageHeader, StatTile, SurfaceCard } from "@/components/ui/hadarni-shell";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
 export default async function InstructorAnalyticsPage() {
@@ -82,65 +84,79 @@ export default async function InstructorAnalyticsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      <div>
-        <h1 className="text-3xl font-heading font-extrabold tracking-tight">التقارير والتحليلات</h1>
-        <p className="mt-2 text-sm opacity-70">
-          ملخص أداء المواد النشطة، الجلسات، وإجمالي سجلات الحضور الموثقة.
-        </p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+      <PageHeader
+        eyebrow="بوابة المحاضر"
+        title="التقارير والتحليلات"
+        description="ملخص أداء المواد النشطة، الجلسات، وإجمالي سجلات الحضور الموثقة."
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatTile
+          label="المواد النشطة"
+          value={activeCourses.length}
+          hint={archivedCount > 0 ? `+ ${archivedCount} مادة في الأرشيف` : "ضمن مساحتك الحالية"}
+          icon={<BookOpen className="h-4 w-4" />}
+          tone="blue"
+        />
+        <StatTile
+          label="إجمالي الطلاب"
+          value={studentTotal ?? 0}
+          hint="طلاب مسجلون"
+          icon={<Users className="h-4 w-4" />}
+          tone="emerald"
+        />
+        <StatTile
+          label="الجلسات (نشطة / مكتملة)"
+          value={`${activeSessionsCount} / ${closedSessionsCount}`}
+          hint="عبر المواد النشطة"
+          icon={<CalendarClock className="h-4 w-4" />}
+          tone="slate"
+        />
+        <StatTile
+          label="سجلات الحضور"
+          value={attendanceRecordsCount}
+          hint="إجمالي الحضور المسجل"
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          tone="amber"
+        />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="glass-panel p-6 rounded-3xl space-y-2 bg-blue-500/5">
-          <h2 className="text-sm font-bold opacity-75">المواد النشطة</h2>
-          <p className="text-4xl font-black text-blue-600 dark:text-blue-400">
-            {activeCourses.length}
-          </p>
-          {archivedCount > 0 && (
-            <p className="text-xs opacity-60">+ {archivedCount} مادة في الأرشيف</p>
-          )}
+      <SurfaceCard className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-heading text-lg font-extrabold text-slate-900 dark:text-slate-50">
+            تفاصيل المواد النشطة
+          </h2>
+          <span className="text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
+            {activeCourses.length} مادة
+          </span>
         </div>
-
-        <div className="glass-panel p-6 rounded-3xl space-y-2 bg-emerald-500/5">
-          <h2 className="text-sm font-bold opacity-75">إجمالي الطلاب</h2>
-          <p className="text-4xl font-black text-emerald-600 dark:text-emerald-400">
-            {studentTotal ?? 0}
-          </p>
-        </div>
-
-        <div className="glass-panel p-6 rounded-3xl space-y-2 bg-purple-500/5">
-          <h2 className="text-sm font-bold opacity-75">الجلسات (نشطة / مكتملة)</h2>
-          <p className="text-4xl font-black text-purple-600 dark:text-purple-400">
-            {activeSessionsCount} / {closedSessionsCount}
-          </p>
-        </div>
-
-        <div className="glass-panel p-6 rounded-3xl space-y-2 bg-amber-500/5">
-          <h2 className="text-sm font-bold opacity-75">سجلات الحضور</h2>
-          <p className="text-4xl font-black text-amber-600 dark:text-amber-400">
-            {attendanceRecordsCount}
-          </p>
-        </div>
-      </div>
-
-      <section className="glass-panel rounded-3xl p-6 space-y-4">
-        <h2 className="text-xl font-bold">تفاصيل المواد النشطة</h2>
         {activeCourses.length === 0 ? (
-          <p className="py-8 text-center text-sm opacity-60">لا توجد مواد نشطة لعرض تقاريرها.</p>
+          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 py-10 text-center space-y-2">
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+              لا توجد مواد نشطة لعرض تقاريرها.
+            </p>
+            <Link
+              href={ROUTES.instructorCourses}
+              className="inline-flex text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              إضافة أول مادة دراسية
+            </Link>
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead className="text-xs bg-black/5 dark:bg-white/5">
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[620px] text-start text-sm">
+              <thead className="border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">
                 <tr>
-                  <th className="px-4 py-3">المادة</th>
-                  <th className="px-4 py-3">الكود</th>
-                  <th className="px-4 py-3">الطلاب المقيدون</th>
-                  <th className="px-4 py-3">الجلسات</th>
-                  <th className="px-4 py-3">إجمالي الحضور</th>
-                  <th className="px-4 py-3">إدارة</th>
+                  <th className="px-4 py-3 text-start">المادة</th>
+                  <th className="px-4 py-3 text-start">الكود</th>
+                  <th className="px-4 py-3 text-start">الطلاب المقيدون</th>
+                  <th className="px-4 py-3 text-start">الجلسات</th>
+                  <th className="px-4 py-3 text-start">إجمالي الحضور</th>
+                  <th className="px-4 py-3 text-start">إدارة</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {activeCourses.map((c) => {
                   const row = courseBreakdown.get(c.id) ?? {
                     enrollments: 0,
@@ -150,19 +166,29 @@ export default async function InstructorAnalyticsPage() {
                   return (
                     <tr
                       key={c.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      <td className="px-4 py-3 font-bold">{c.title}</td>
-                      <td className="px-4 py-3 font-mono text-xs">{c.code || "—"}</td>
-                      <td className="px-4 py-3 font-bold">{row.enrollments}</td>
-                      <td className="px-4 py-3 font-bold">{row.sessions}</td>
-                      <td className="px-4 py-3 font-bold text-emerald-600 dark:text-emerald-400">
+                      <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-slate-50">
+                        {c.title}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {c.code ? (
+                          <span className="inline-flex rounded-lg bg-blue-600/10 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                            {c.code}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 font-bold tabular-nums">{row.enrollments}</td>
+                      <td className="px-4 py-3.5 font-bold tabular-nums">{row.sessions}</td>
+                      <td className="px-4 py-3.5 font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                         {row.attendance}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3.5">
                         <Link
                           href={ROUTES.instructorCourseDetail(c.id)}
-                          className="text-blue-600 dark:text-blue-400 text-xs font-bold hover:underline"
+                          className="inline-flex min-h-[34px] items-center rounded-lg px-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-600/10 transition"
                         >
                           فتح التقرير والطلاب
                         </Link>
@@ -174,7 +200,7 @@ export default async function InstructorAnalyticsPage() {
             </table>
           </div>
         )}
-      </section>
+      </SurfaceCard>
     </div>
   );
 }

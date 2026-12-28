@@ -18,43 +18,63 @@ export function CreateCourseForm() {
   }, [state]);
 
   return (
-    <div className="glass-panel p-6 rounded-2xl">
-      <h2 className="text-xl font-bold font-heading mb-4">إضافة مادة جديدة</h2>
+    <div className="hd-surface p-6 rounded-3xl">
+      <h2 className="text-lg font-extrabold font-heading text-slate-900 dark:text-slate-50 mb-1">
+        إضافة مادة جديدة
+      </h2>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+        أنشئ مقرراً جديداً لإدارة طلابه وجلسات الحضور.
+      </p>
       
       <form action={action} ref={formRef} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="title">اسم المادة</Label>
+          <Label htmlFor="title" className="text-sm font-bold">
+            اسم المادة
+          </Label>
           <Input 
             id="title" 
             name="title" 
             required 
             placeholder="مثال: مقدمة في البرمجة"
-            className="bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10"
+            className="hd-input min-h-[44px] rounded-xl"
           />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="code">كود المادة (اختياري)</Label>
+          <Label htmlFor="code" className="text-sm font-bold">
+            كود المادة (اختياري)
+          </Label>
           <Input 
             id="code" 
             name="code" 
-            placeholder="مثال: CS101"
-            className="bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10"
+            dir="ltr"
+            placeholder="CS101"
+            className="hd-input min-h-[44px] rounded-xl text-start font-mono"
           />
         </div>
 
         {state?.error && (
-          <p className="text-sm text-red-500 font-semibold">{state.error}</p>
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-200"
+          >
+            {state.error}
+          </p>
         )}
         {state?.success && (
-          <p className="text-sm text-green-500 font-semibold">تم إضافة المادة بنجاح!</p>
+          <p
+            role="status"
+            className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
+          >
+            تم إضافة المادة بنجاح!
+          </p>
         )}
 
         <Button
           type="submit"
           disabled={isPending}
           aria-busy={isPending}
-          className="w-full inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700"
+          className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
         >
           {isPending && <LoadingSpinner size="sm" />}
           <span>{isPending ? "جاري الإضافة..." : "إضافة المادة"}</span>

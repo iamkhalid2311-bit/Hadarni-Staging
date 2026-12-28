@@ -220,16 +220,16 @@ export function PlatformInstructorsPanel({
   return (
     <div className="space-y-6">
       {/* Platform Navigation Tabs */}
-      <nav aria-label="أقسام إدارة المنصة" className="flex flex-wrap gap-2">
+      <nav aria-label="أقسام إدارة المنصة" className="hd-surface-subtle inline-flex flex-wrap gap-1.5 rounded-2xl p-1.5">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               activeTab === t.id
                 ? "bg-amber-600 text-white shadow-sm"
-                : "glass-panel hover:bg-black/5 dark:hover:bg-white/10"
+                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
             }`}
           >
             {t.label}

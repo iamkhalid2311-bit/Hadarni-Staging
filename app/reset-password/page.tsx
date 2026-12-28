@@ -5,6 +5,7 @@ import { resolvePostAuthDestination } from "@/lib/auth-destination";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+import { AuthShell } from "@/components/ui/hadarni-shell";
 import { ROUTES } from "@/lib/routes";
 
 export default async function ResetPasswordPage({
@@ -17,17 +18,15 @@ export default async function ResetPasswordPage({
 
   if (!hasSupabaseEnv()) {
     return (
-      <div className="flex-1">
-        <main className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-          <Card className="w-full max-w-md border-white/20 bg-white/10 backdrop-blur-xl">
-            <CardContent className="pt-6">
-              <p className="text-sm text-center text-rose-600 dark:text-rose-200">
-                يرجى ضبط مفاتيح Supabase في .env.local أولاً.
-              </p>
-            </CardContent>
-          </Card>
-        </main>
-      </div>
+      <AuthShell>
+        <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+          <CardContent className="pt-6">
+            <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
+              يرجى ضبط مفاتيح Supabase في .env.local أولاً.
+            </p>
+          </CardContent>
+        </Card>
+      </AuthShell>
     );
   }
 
@@ -64,47 +63,43 @@ export default async function ResetPasswordPage({
         : "جلسة إعادة التعيين غير صالحة أو مفقودة. يرجى طلب رابط جديد لإعادة تعيين كلمة المرور.";
 
     return (
-      <div className="flex-1">
-        <main className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-          <Card className="w-full max-w-md border-black/10 dark:border-white/20 bg-white/70 dark:bg-white/10 backdrop-blur-xl">
-            <CardHeader>
-              <CardTitle className="text-center text-2xl font-heading">
-                تعذر التحقق من رابط الاستعادة
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-3 text-sm font-semibold text-rose-700 dark:text-rose-200"
+      <AuthShell>
+        <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-center text-2xl font-heading font-extrabold">
+              تعذر التحقق من رابط الاستعادة
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 dark:text-rose-200"
+            >
+              {message}
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <Link
+                href={ROUTES.forgotPassword}
+                className="hd-btn-primary inline-flex w-full min-h-[44px] items-center justify-center rounded-xl px-4 py-2 text-sm font-bold"
               >
-                {message}
-              </div>
-              <div className="flex flex-col gap-2">
-                <Link
-                  href={ROUTES.forgotPassword}
-                  className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 transition"
-                >
-                  طلب رابط استعادة جديد
-                </Link>
-                <Link
-                  href={ROUTES.login}
-                  className="inline-flex w-full min-h-[40px] items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                >
-                  العودة إلى تسجيل الدخول
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-        </main>
-      </div>
+                طلب رابط استعادة جديد
+              </Link>
+              <Link
+                href={ROUTES.login}
+                className="inline-flex w-full min-h-[44px] items-center justify-center rounded-xl border border-slate-900/12 dark:border-white/15 px-4 py-2 text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10 transition"
+              >
+                العودة إلى تسجيل الدخول
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="flex-1">
-      <main className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-        <ResetPasswordForm />
-      </main>
-    </div>
+    <AuthShell>
+      <ResetPasswordForm />
+    </AuthShell>
   );
 }

@@ -19,9 +19,9 @@ export function ForgotPasswordForm() {
 
   if (!hasSupabaseEnv()) {
     return (
-      <Card className="w-full max-w-md border-white/20 bg-white/10 backdrop-blur-xl">
+      <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
         <CardContent className="pt-6">
-          <p className="text-sm text-center text-rose-600 dark:text-rose-200">
+          <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
             يرجى ضبط مفاتيح Supabase في .env.local أولاً.
           </p>
         </CardContent>
@@ -30,20 +30,21 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <Card className="w-full max-w-md border-black/10 dark:border-white/20 bg-white/70 dark:bg-white/10 backdrop-blur-xl">
-      <CardHeader>
-        <CardTitle className="text-center text-2xl font-heading">
+    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <CardHeader className="space-y-1.5 pb-2">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
           استعادة كلمة المرور
         </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-4 text-center text-sm text-slate-700 dark:text-slate-200">
+        <p className="text-center text-sm text-slate-600 dark:text-slate-300">
           أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.
         </p>
-
+      </CardHeader>
+      <CardContent>
         <form action={action} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="email">البريد الإلكتروني</Label>
+            <Label htmlFor="email" className="text-sm font-bold">
+              البريد الإلكتروني
+            </Label>
             <Input
               id="email"
               name="email"
@@ -52,14 +53,14 @@ export function ForgotPasswordForm() {
               placeholder="name@university.edu"
               dir="ltr"
               required
-              className="bg-white/90 text-slate-900 text-start"
+              className="hd-input min-h-[44px] rounded-xl text-start"
             />
           </div>
 
           {state?.success ? (
             <div
               role="status"
-              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
+              className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200"
             >
               {state.success}
             </div>
@@ -68,7 +69,7 @@ export function ForgotPasswordForm() {
           {state?.error ? (
             <p
               role="alert"
-              className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-200"
             >
               {state.error}
             </p>
@@ -76,7 +77,7 @@ export function ForgotPasswordForm() {
 
           <Button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2"
+            className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
             disabled={isPending}
             aria-busy={isPending}
           >
@@ -84,7 +85,7 @@ export function ForgotPasswordForm() {
             <span>{isPending ? "جاري إرسال الرابط..." : "إرسال رابط الاستعادة"}</span>
           </Button>
 
-          <p className="text-center text-sm mt-4 opacity-80">
+          <p className="text-center text-sm pt-2 text-slate-600 dark:text-slate-300">
             تذكرت كلمة المرور؟{" "}
             <Link
               href={ROUTES.login}

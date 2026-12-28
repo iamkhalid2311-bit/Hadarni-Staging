@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireActiveInstructor } from "@/lib/auth";
 import { CreateCourseForm } from "@/components/admin/create-course-form";
 import { CoursesManager, type ManagedCourseItem } from "@/components/admin/courses-manager";
+import { PageHeader } from "@/components/ui/hadarni-shell";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
 export default async function InstructorCoursesPage() {
@@ -57,15 +58,14 @@ export default async function InstructorCoursesPage() {
   });
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      <div>
-        <h1 className="text-3xl font-heading font-extrabold tracking-tight">المواد الدراسية</h1>
-        <p className="mt-2 text-sm opacity-70">
-          إضافة المواد الدراسية، تعديل بياناتها، استعراض الطلاب والجلسات، والأرشفة الآمنة.
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+      <PageHeader
+        eyebrow="بوابة المحاضر"
+        title="المواد الدراسية"
+        description="إضافة المواد الدراسية، تعديل بياناتها، استعراض الطلاب والجلسات، والأرشفة الآمنة."
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1">
           <CreateCourseForm />
         </div>
