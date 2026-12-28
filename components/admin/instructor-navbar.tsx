@@ -47,7 +47,7 @@ export function InstructorNavbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs lg:text-sm font-semibold transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs lg:text-sm font-semibold transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                     active
                       ? "bg-blue-600/12 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300 font-bold"
                       : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"

@@ -77,7 +77,7 @@ export function ForgotPasswordForm() {
 
           <Button
             type="submit"
-            className="hd-btn-primary w-full min-h-[46px] rounded-full text-sm font-bold inline-flex items-center justify-center gap-2"
+            className="hd-btn-primary w-full min-h-[44px] rounded-[10px] text-sm font-bold inline-flex items-center justify-center gap-2"
             disabled={isPending}
             aria-busy={isPending}
           >

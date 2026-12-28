@@ -370,7 +370,7 @@ export function PlatformInstructorsPanel({
                         <td className="py-3.5 px-3 font-bold">
                           {inst.name}
                           {isSelf && (
-                            <span className="mr-2 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
+                            <span className="mr-2 rounded-md bg-amber-500/20 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
                               أنت
                             </span>
                           )}
@@ -378,7 +378,7 @@ export function PlatformInstructorsPanel({
                         <td className="py-3.5 px-3 font-mono text-xs opacity-80">{inst.email}</td>
                         <td className="py-3.5 px-3">
                           <span
-                            className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                            className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold ${
                               isSuspended
                                 ? "bg-red-500/15 text-red-600 dark:text-red-400"
                                 : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
@@ -722,7 +722,7 @@ export function PlatformInstructorsPanel({
                       <td className="py-3 px-3 font-bold">{log.target_instructor_name}</td>
                       <td className="py-3 px-3">
                         <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold ${
                             log.action === "SUSPEND_INSTRUCTOR"
                               ? "bg-red-500/15 text-red-600 dark:text-red-400"
                               : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"

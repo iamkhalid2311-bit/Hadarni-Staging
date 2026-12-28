@@ -653,7 +653,7 @@ export default function StudentsPage() {
                           onClick={() =>
                             setConfirmModal({ kind: "toggle_global_active", student: s })
                           }
-                          className={`px-2 py-0.5 rounded-full text-xs font-bold transition ${
+                          className={`px-2 py-0.5 rounded-md text-xs font-bold transition ${
                             s.is_active
                               ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                               : "bg-red-500/15 text-red-600 dark:text-red-400"

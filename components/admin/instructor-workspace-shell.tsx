@@ -230,7 +230,7 @@ export function InstructorWorkspaceShell({
                           setAccountOpen(false);
                           setPasswordModalOpen(true);
                         }}
-                        className="mb-2 inline-flex w-full min-h-[38px] items-center justify-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                        className="mb-2 inline-flex w-full min-h-[38px] items-center justify-center gap-2 rounded-[10px] border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                       >
                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>تغيير كلمة المرور</span>
@@ -383,7 +383,7 @@ export function InstructorWorkspaceShell({
                       setMobileOpen(false);
                       setPasswordModalOpen(true);
                     }}
-                    className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                    className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-[10px] border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                   >
                     <KeyRound className="h-4 w-4" aria-hidden="true" />
                     <span>تغيير كلمة المرور</span>

@@ -23,14 +23,14 @@ export default function Home() {
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-8">
           <Link 
             href="/login" 
-            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-full bg-blue-600 text-white px-10 py-4 text-lg font-bold hover:bg-blue-700 transition shadow-xl shadow-blue-500/25"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-xl bg-blue-600 text-white px-10 py-4 text-lg font-bold hover:bg-blue-700 transition shadow-xl shadow-blue-500/25"
           >
             <span>تسجيل الدخول</span>
             <NavLinkStatusIndicator />
           </Link>
           <Link 
             href="/signup" 
-            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-full bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-foreground px-10 py-4 text-lg font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-foreground px-10 py-4 text-lg font-bold hover:bg-black/10 dark:hover:bg-white/10 transition"
           >
             <span>إنشاء حساب جديد</span>
             <NavLinkStatusIndicator />

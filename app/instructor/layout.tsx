@@ -28,7 +28,7 @@ export default async function InstructorLayout({
       <SubmitButton
         variant="destructive"
         pendingText="جاري تسجيل الخروج..."
-        className="w-full min-h-[38px] rounded-full font-bold"
+        className="w-full min-h-[38px] rounded-[10px] font-bold"
       >
         تسجيل الخروج
       </SubmitButton>

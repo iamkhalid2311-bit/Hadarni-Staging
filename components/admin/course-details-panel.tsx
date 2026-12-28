@@ -449,7 +449,7 @@ export function CourseDetailsPanel({
                     <td className="px-4 py-3">
                       <span
                         title="الحالة العامة لملف الطالب عبر جميع المواد (تُدار من صفحة إدارة الطلاب)"
-                        className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${
+                        className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold ${
                           s.is_active
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                             : "bg-red-500/15 text-red-600 dark:text-red-400"
@@ -635,7 +635,7 @@ export function CourseDetailsPanel({
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          className={`rounded-md px-2.5 py-0.5 text-xs font-bold ${
                             expired
                               ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                               : !active

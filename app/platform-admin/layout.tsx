@@ -41,7 +41,7 @@ export default async function PlatformAdminLayout({
                 <span>إدارة المنصة</span>
               </span>
             </Link>
-            <span className="hidden md:inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+            <span className="hidden md:inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
               Platform Administrator
             </span>
           </div>
@@ -50,7 +50,7 @@ export default async function PlatformAdminLayout({
             {instructorAuth.ok && (
               <Link
                 href={ROUTES.instructor}
-                className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-900/10 dark:border-white/15 bg-black/5 dark:bg-white/5 px-3.5 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-black/10 dark:hover:bg-white/10 transition"
+                className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-slate-900/10 dark:border-white/15 bg-black/5 dark:bg-white/5 px-3.5 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-black/10 dark:hover:bg-white/10 transition"
               >
                 <span>بوابة المحاضر</span>
                 <NavLinkStatusIndicator />
@@ -62,7 +62,7 @@ export default async function PlatformAdminLayout({
                 size="sm"
                 variant="destructive"
                 pendingText="جاري الخروج..."
-                className="min-h-[36px] rounded-full px-4 font-bold"
+                className="min-h-[36px] rounded-[10px] px-4 font-bold"
               >
                 خروج
               </SubmitButton>

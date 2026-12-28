@@ -122,20 +122,20 @@ const ATTESTATION_LABELS: Record<string, string> = {
 function riskBadge(risk: SecurityRiskLevel) {
   if (risk === "HIGH") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-extrabold text-red-600 dark:text-red-300">
+      <span className="inline-flex items-center gap-1 rounded-md bg-red-500/15 px-2.5 py-0.5 text-xs font-extrabold text-red-600 dark:text-red-300">
         عالي الخطورة (HIGH)
       </span>
     );
   }
   if (risk === "MEDIUM") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2.5 py-0.5 text-xs font-extrabold text-amber-700 dark:text-amber-300">
         متوسط (MEDIUM)
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+    <span className="inline-flex items-center gap-1 rounded-md bg-slate-500/15 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
       منخفض (LOW)
     </span>
   );
@@ -722,11 +722,11 @@ export function SecurityDashboardPanel({
                             </span>
                           )}
                           {grp.allReviewed ? (
-                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                               تمت المراجعة
                             </span>
                           ) : (
-                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                            <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                               بانتظار المراجعة ({grp.unreviewedCount})
                             </span>
                           )}
@@ -870,7 +870,7 @@ export function SecurityDashboardPanel({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                      className={`rounded-md px-2.5 py-0.5 text-xs font-extrabold ${
                         req.status === "pending"
                           ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                           : req.status === "approved" || req.status === "completed"
@@ -972,7 +972,7 @@ export function SecurityDashboardPanel({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                      className={`rounded-md px-2.5 py-0.5 text-xs font-extrabold ${
                         req.status === "pending"
                           ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                           : req.status === "approved"
@@ -1061,11 +1061,11 @@ export function SecurityDashboardPanel({
                   <td className="px-4 py-3 font-semibold">{stu.name}</td>
                   <td className="px-4 py-3">
                     {stu.has_webauthn_credential ? (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
                         WebAuthn نشط
                       </span>
                     ) : stu.has_device_bound ? (
-                      <span className="rounded-full bg-blue-500/15 px-2 py-0.5 font-bold text-blue-600 dark:text-blue-300">
+                      <span className="rounded-md bg-blue-500/15 px-2 py-0.5 font-bold text-blue-600 dark:text-blue-300">
                         بصمة متصفح فقط
                       </span>
                     ) : (

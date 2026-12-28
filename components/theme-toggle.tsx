@@ -21,7 +21,7 @@ export function ThemeToggle() {
   return (
     <button
       onClick={() => toggleTheme()}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-soul-fg/80 hover:bg-black/10 hover:text-soul-fg dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white transition"
+      className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-black/8 dark:border-white/10 text-soul-fg/80 hover:bg-black/5 hover:text-soul-fg dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white transition"
       aria-label="تبديل المظهر"
     >
       {currentTheme === "dark" ? (

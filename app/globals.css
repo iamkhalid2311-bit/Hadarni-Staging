@@ -70,7 +70,11 @@
 
 :root {
   /* Typography */
-  --radius: 0.75rem;
+  --radius: 0.625rem;
+  --hd-radius-control: 10px;
+  --hd-radius-badge: 6px;
+  --hd-radius-card: 16px;
+  --hd-radius-dialog: 16px;
 
   /* PRD Theme: SOUL (Light / parchment reading) */
   --soul-bg: #fdfbf7;

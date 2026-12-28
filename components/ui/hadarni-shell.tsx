@@ -22,7 +22,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2">
             <Link
               href={ROUTES.home}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               <span>الرئيسية</span>
@@ -91,7 +91,7 @@ export function SurfaceCard({
   className?: string;
 }) {
   return (
-    <div className={cn("hd-surface rounded-[20px] p-5 sm:p-6", className)}>
+    <div className={cn("hd-surface rounded-2xl p-5 sm:p-6", className)}>
       {children}
     </div>
   );
@@ -119,7 +119,7 @@ export function StatTile({
   };
 
   return (
-    <div className="hd-surface rounded-[20px] p-5 flex flex-col gap-2.5">
+    <div className="hd-surface rounded-2xl p-5 flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">
           {label}

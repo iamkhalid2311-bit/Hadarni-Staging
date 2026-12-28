@@ -1072,7 +1072,7 @@ export default function InstructorSessionsPage() {
   const statusBadge = (status: InstructorSessionRecord["lifecycle_status"]) => {
     if (status === "active") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-300">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           نشطة الآن
         </span>
@@ -1080,14 +1080,14 @@ export default function InstructorSessionsPage() {
     }
     if (status === "expired") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300">
           <AlertTriangle className="h-3.5 w-3.5" />
           منتهية الصلاحية (12+ ساعة)
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-3 py-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+      <span className="inline-flex items-center gap-1 rounded-md bg-slate-500/15 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
         <CheckCircle2 className="h-3.5 w-3.5" />
         منتهية
       </span>
@@ -1142,7 +1142,7 @@ export default function InstructorSessionsPage() {
                   {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold tabular-nums ${
                     isCriticalSoon
                       ? "bg-red-500/15 text-red-700 dark:text-red-300"
                       : isEndingSoon
@@ -1168,7 +1168,7 @@ export default function InstructorSessionsPage() {
         <header className="w-full border-b border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 px-3 sm:px-6 py-2.5 backdrop-blur-xl">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 تستقبل الحضور
               </span>
@@ -1177,7 +1177,7 @@ export default function InstructorSessionsPage() {
                 {presentingSession.course_code ? ` (${presentingSession.course_code})` : ""}
               </h1>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums shrink-0 ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold tabular-nums shrink-0 ${
                   isCriticalSoon
                     ? "bg-red-500/15 text-red-700 dark:text-red-300"
                     : isEndingSoon
@@ -1399,7 +1399,7 @@ export default function InstructorSessionsPage() {
                 <div className="flex items-center gap-2">
                   <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>{attendees.length} طالب مسجل</p>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
                       realtimeStatus === "subscribed"
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                         : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -1430,7 +1430,7 @@ export default function InstructorSessionsPage() {
                   disabled={loadingManualCandidates}
                   aria-busy={loadingManualCandidates}
                   onClick={openManualFallback}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition disabled:opacity-50"
                 >
                   {loadingManualCandidates && <LoadingSpinner size="xs" />}
                   <span>
@@ -1490,7 +1490,7 @@ export default function InstructorSessionsPage() {
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
                           <span
-                            className={`rounded-full px-2 py-0.5 font-bold ${
+                            className={`rounded-md px-2 py-0.5 font-bold ${
                               req.status === "pending"
                                 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                                 : req.status === "approved"

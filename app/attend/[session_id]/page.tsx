@@ -812,7 +812,7 @@ export default function StudentAttendPage() {
             </div>
             <button
               type="submit"
-              className="hd-btn-primary w-full min-h-[46px] rounded-full font-bold"
+              className="hd-btn-primary w-full min-h-[44px] rounded-[10px] font-bold"
             >
               متابعة
             </button>
@@ -936,7 +936,7 @@ export default function StudentAttendPage() {
               </div>
             ) : webAuthnRegOptions ? (
               <div className="space-y-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 text-center">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                <div className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
                   تمت موافقة المحاضر — جاهز لتسجيل الجهاز
                 </div>
                 <h2 className="text-base font-extrabold text-blue-600 dark:text-blue-300">
