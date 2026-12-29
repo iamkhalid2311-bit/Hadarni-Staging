@@ -55,13 +55,13 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-1",
+        "flex w-full flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-1 text-start",
         className
       )}
     >
-      <div className="space-y-1.5 min-w-0">
+      <div className="min-w-0 flex-1 space-y-1.5 text-start">
         {eyebrow ? (
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#665e57] dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#665e57] dark:text-slate-400">
             <span>{eyebrow}</span>
             <span aria-hidden="true" className="opacity-50">
               /
@@ -78,7 +78,11 @@ export function PageHeader({
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div> : null}
+      {actions ? (
+        <div className="flex w-full sm:w-auto flex-wrap items-center justify-start sm:justify-end gap-2 shrink-0">
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -91,7 +95,7 @@ export function SurfaceCard({
   className?: string;
 }) {
   return (
-    <div className={cn("hd-surface rounded-2xl p-5 sm:p-6", className)}>
+    <div className={cn("hd-surface rounded-2xl p-5 sm:p-6 text-start", className)}>
       {children}
     </div>
   );
@@ -119,7 +123,7 @@ export function StatTile({
   };
 
   return (
-    <div className="hd-surface rounded-2xl p-5 flex flex-col gap-2.5">
+    <div className="hd-surface rounded-2xl p-5 flex flex-col gap-2.5 text-start">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">
           {label}

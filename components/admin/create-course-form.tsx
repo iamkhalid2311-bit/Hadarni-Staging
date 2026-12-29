@@ -18,7 +18,7 @@ export function CreateCourseForm() {
   }, [state]);
 
   return (
-    <div className="hd-surface p-6 rounded-3xl">
+    <div className="hd-surface p-5 sm:p-6 rounded-2xl text-start">
       <h2 className="text-lg font-extrabold font-heading text-slate-900 dark:text-slate-50 mb-1">
         إضافة مادة جديدة
       </h2>
@@ -36,7 +36,7 @@ export function CreateCourseForm() {
             name="title" 
             required 
             placeholder="مثال: مقدمة في البرمجة"
-            className="hd-input min-h-[44px] rounded-xl"
+            className="hd-input min-h-[42px] rounded-[10px]"
           />
         </div>
 
@@ -49,7 +49,7 @@ export function CreateCourseForm() {
             name="code" 
             dir="ltr"
             placeholder="CS101"
-            className="hd-input min-h-[44px] rounded-xl text-start font-mono"
+            className="hd-input min-h-[42px] rounded-[10px] text-start font-mono"
           />
         </div>
 
@@ -74,7 +74,7 @@ export function CreateCourseForm() {
           type="submit"
           disabled={isPending}
           aria-busy={isPending}
-          className="hd-btn-primary w-full min-h-[44px] rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2"
+          className="hd-btn-primary w-full min-h-[44px] rounded-[10px] text-sm font-bold inline-flex items-center justify-center gap-2"
         >
           {isPending && <LoadingSpinner size="sm" />}
           <span>{isPending ? "جاري الإضافة..." : "إضافة المادة"}</span>

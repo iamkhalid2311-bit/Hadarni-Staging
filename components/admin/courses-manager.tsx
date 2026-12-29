@@ -131,11 +131,11 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
     <div className="space-y-5">
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="hd-surface-subtle inline-flex rounded-2xl p-1">
+        <div className="hd-surface-subtle inline-flex rounded-xl p-1 gap-1">
           <button
             type="button"
             onClick={() => setTab("active")}
-            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[38px] rounded-[10px] px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               tab === "active"
                 ? "bg-blue-600 text-white shadow-sm"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
@@ -146,7 +146,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
           <button
             type="button"
             onClick={() => setTab("archived")}
-            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[38px] rounded-[10px] px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               tab === "archived"
                 ? "bg-amber-600 text-white shadow-sm"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
@@ -171,11 +171,15 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
       )}
 
       {/* Course Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div
+        className={`grid gap-4 ${
+          displayed.length <= 1 ? "grid-cols-1" : "grid-cols-1 xl:grid-cols-2"
+        }`}
+      >
         {displayed.map((course) => (
           <div
             key={course.id}
-            className="hd-surface p-5 rounded-3xl flex flex-col justify-between space-y-4"
+            className="hd-surface p-5 rounded-2xl flex flex-col justify-between space-y-4 text-start"
           >
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-2">
@@ -209,22 +213,22 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
               </div>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
-              <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2.5 pt-3 border-t border-black/10 dark:border-white/10">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
                 <Link
                   href={`/instructor/courses/${course.id}`}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 py-2 px-3 text-xs font-bold transition"
+                  className="flex-1 min-w-[132px] min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/[0.07] dark:hover:bg-white/10 px-2.5 py-2 text-xs font-bold whitespace-nowrap transition"
                 >
-                  <FolderOpen className="h-3.5 w-3.5" />
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" />
                   <span>التفاصيل والطلاب</span>
                   <NavLinkStatusIndicator />
                 </Link>
                 {!course.archived_at ? (
                   <Link
                     href={`/instructor/attendance?courseId=${course.id}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 text-xs font-bold transition"
+                    className="flex-1 min-w-[100px] min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-2 text-xs font-bold whitespace-nowrap transition"
                   >
-                    <QrCode className="h-3.5 w-3.5" />
+                    <QrCode className="h-3.5 w-3.5 shrink-0" />
                     <span>الجلسات</span>
                     <NavLinkStatusIndicator />
                   </Link>
@@ -232,30 +236,30 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ type: "restore", course })}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-3 text-xs font-bold transition"
+                    className="flex-1 min-w-[100px] min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-2 text-xs font-bold whitespace-nowrap transition"
                   >
-                    <ArchiveRestore className="h-3.5 w-3.5" />
+                    <ArchiveRestore className="h-3.5 w-3.5 shrink-0" />
                     <span>استعادة</span>
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
                 <button
                   type="button"
                   onClick={() => openEditModal(course)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline py-1"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>تعديل</span>
                 </button>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1">
                   {!course.archived_at && (
                     <button
                       type="button"
                       onClick={() => setConfirmAction({ type: "archive", course })}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline py-1"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 transition"
                     >
                       <Archive className="h-3.5 w-3.5" />
                       <span>أرشفة</span>
@@ -264,7 +268,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ type: "delete", course })}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-red-600 dark:text-red-400 hover:underline py-1"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-500/10 transition"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>حذف</span>

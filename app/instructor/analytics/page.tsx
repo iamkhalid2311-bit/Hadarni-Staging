@@ -108,7 +108,11 @@ export default async function InstructorAnalyticsPage() {
         />
         <StatTile
           label="الجلسات (نشطة / مكتملة)"
-          value={`${activeSessionsCount} / ${closedSessionsCount}`}
+          value={
+            <span dir="ltr" className="inline-block">
+              {activeSessionsCount} / {closedSessionsCount}
+            </span>
+          }
           hint="عبر المواد النشطة"
           icon={<CalendarClock className="h-4 w-4" />}
           tone="slate"
@@ -144,7 +148,59 @@ export default async function InstructorAnalyticsPage() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-2 px-2">
+          <>
+            {/* Mobile cards (<768px) */}
+            <div className="md:hidden space-y-3">
+              {activeCourses.map((c) => {
+                const row = courseBreakdown.get(c.id) ?? {
+                  enrollments: 0,
+                  sessions: 0,
+                  attendance: 0,
+                };
+                return (
+                  <div
+                    key={c.id}
+                    className="hd-surface-subtle rounded-xl p-4 space-y-3 text-start"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                        {c.title}
+                      </p>
+                      {c.code ? (
+                        <span className="inline-flex shrink-0 rounded-md bg-blue-600/10 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                          {c.code}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 px-2.5 py-2">
+                        <p className="opacity-70 font-semibold">الطلاب</p>
+                        <p className="font-extrabold tabular-nums mt-0.5">{row.enrollments}</p>
+                      </div>
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 px-2.5 py-2">
+                        <p className="opacity-70 font-semibold">الجلسات</p>
+                        <p className="font-extrabold tabular-nums mt-0.5">{row.sessions}</p>
+                      </div>
+                      <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 px-2.5 py-2">
+                        <p className="opacity-70 font-semibold">الحضور</p>
+                        <p className="font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
+                          {row.attendance}
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href={ROUTES.instructorCourseDetail(c.id)}
+                      className="inline-flex w-full min-h-[38px] items-center justify-center rounded-[10px] border border-black/12 dark:border-white/15 bg-white/70 dark:bg-slate-900/50 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-600/10 transition"
+                    >
+                      فتح التقرير والطلاب
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop table (>=768px) */}
+            <div className="hidden md:block overflow-x-auto -mx-2 px-2">
             <table className="w-full min-w-[620px] text-start text-sm">
               <thead className="border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">
                 <tr>
@@ -173,7 +229,7 @@ export default async function InstructorAnalyticsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         {c.code ? (
-                          <span className="inline-flex rounded-lg bg-blue-600/10 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                          <span className="inline-flex rounded-md bg-blue-600/10 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
                             {c.code}
                           </span>
                         ) : (
@@ -198,7 +254,8 @@ export default async function InstructorAnalyticsPage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </SurfaceCard>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import {
@@ -200,6 +201,37 @@ export function SecurityDashboardPanel({
     initialSessionReport
   );
   const [loadingReport, setLoadingReport] = useState(false);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const secTabOrder = ["alerts", "recovery", "enrollment", "trust", "report"] as const;
+
+  const handleSecTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    const isLtr = e.currentTarget.closest("[dir]")?.getAttribute("dir") === "ltr";
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowLeft") {
+      nextIdx = isLtr
+        ? (idx - 1 + secTabOrder.length) % secTabOrder.length
+        : (idx + 1) % secTabOrder.length;
+    } else if (e.key === "ArrowRight") {
+      nextIdx = isLtr
+        ? (idx + 1) % secTabOrder.length
+        : (idx - 1 + secTabOrder.length) % secTabOrder.length;
+    } else if (e.key === "Home") {
+      nextIdx = 0;
+    } else if (e.key === "End") {
+      nextIdx = secTabOrder.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      setTab(secTabOrder[nextIdx]);
+      const nextBtn = tabRefs.current[nextIdx];
+      nextBtn?.focus();
+      nextBtn?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
+  };
 
   const reloadDashboard = async (nextFilters: SecurityDashboardFilters = filters) => {
     setLoading(true);
@@ -418,7 +450,7 @@ export function SecurityDashboardPanel({
             type="button"
             onClick={() => reloadDashboard()}
             disabled={loading}
-            className="hd-surface-subtle inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10 transition disabled:opacity-50"
+            className="hd-surface-subtle inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-4 py-2 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10 transition disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             <span>تحديث السجل</span>
@@ -440,256 +472,345 @@ export function SecurityDashboardPanel({
       )}
 
       {/* Summary Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="glass-panel rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold opacity-70">إجمالي الأحداث</span>
-          <p className="text-2xl font-black">{data.metrics.totalEvents}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 text-start">
+        <div className="hd-surface rounded-2xl p-4 space-y-1">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">إجمالي الأحداث</span>
+          <p className="text-2xl font-black tabular-nums">{data.metrics.totalEvents}</p>
         </div>
-        <div className="glass-panel rounded-2xl p-4 space-y-1 border-amber-500/30 bg-amber-500/5">
-          <span className="text-xs font-bold opacity-70">تنبيهات غير مراجعة</span>
-          <p className="text-2xl font-black text-amber-600 dark:text-amber-300">
+        <div className="hd-surface rounded-2xl p-4 space-y-1 border-amber-500/35 bg-amber-500/5">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">تنبيهات غير مراجعة</span>
+          <p className="text-2xl font-black tabular-nums text-amber-600 dark:text-amber-300">
             {data.metrics.unreviewedAlerts}
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-4 space-y-1 border-red-500/30 bg-red-500/5">
-          <span className="text-xs font-bold opacity-70">عالي الخطورة (HIGH)</span>
-          <p className="text-2xl font-black text-red-600 dark:text-red-300">
+        <div className="hd-surface rounded-2xl p-4 space-y-1 border-red-500/35 bg-red-500/5">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">عالي الخطورة (HIGH)</span>
+          <p className="text-2xl font-black tabular-nums text-red-600 dark:text-red-300">
             {data.metrics.highRiskEvents}
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold opacity-70">متوسط (MEDIUM)</span>
-          <p className="text-2xl font-black text-amber-700 dark:text-amber-400">
+        <div className="hd-surface rounded-2xl p-4 space-y-1">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">متوسط (MEDIUM)</span>
+          <p className="text-2xl font-black tabular-nums text-amber-700 dark:text-amber-400">
             {data.metrics.mediumRiskEvents}
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-4 space-y-1 border-blue-500/30 bg-blue-500/5">
-          <span className="text-xs font-bold opacity-70">طلبات استعادة معلّقة</span>
-          <p className="text-2xl font-black text-blue-600 dark:text-blue-400">
+        <div className="hd-surface rounded-2xl p-4 space-y-1 border-blue-500/35 bg-blue-500/5">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">طلبات استعادة معلّقة</span>
+          <p className="text-2xl font-black tabular-nums text-blue-600 dark:text-blue-400">
             {data.metrics.pendingRecoveries}
           </p>
         </div>
-        <div className="glass-panel rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold opacity-70">طلاب بأجهزة مربوطة</span>
-          <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+        <div className="hd-surface rounded-2xl p-4 space-y-1">
+          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">طلاب بأجهزة مربوطة</span>
+          <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
             {data.metrics.boundStudentsCount}
           </p>
         </div>
       </div>
 
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-black/10 dark:border-white/10 pb-3">
+      {/* Sub-navigation Tabs (Single-row horizontally scrollable strip on mobile/tablet) */}
+      <div
+        role="tablist"
+        aria-label="أقسام مركز الأمان"
+        className="flex items-center gap-2 overflow-x-auto border-b border-black/10 dark:border-white/10 px-1 pt-1 pb-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      >
         <button
+          ref={(el) => {
+            tabRefs.current[0] = el;
+          }}
+          id="sec-tab-alerts"
           type="button"
+          role="tab"
+          aria-selected={tab === "alerts"}
+          aria-controls="sec-panel-alerts"
+          tabIndex={tab === "alerts" ? 0 : -1}
+          onKeyDown={(e) => handleSecTabKeyDown(e, 0)}
           onClick={() => setTab("alerts")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "alerts"
-              ? "bg-blue-600 text-white"
-              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
-          <ShieldAlert className="h-4 w-4" />
+          <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>التنبيهات وسجل الأمان ({data.metrics.unreviewedAlerts})</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[1] = el;
+          }}
+          id="sec-tab-recovery"
           type="button"
+          role="tab"
+          aria-selected={tab === "recovery"}
+          aria-controls="sec-panel-recovery"
+          tabIndex={tab === "recovery" ? 0 : -1}
+          onKeyDown={(e) => handleSecTabKeyDown(e, 1)}
           onClick={() => setTab("recovery")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "recovery"
-              ? "bg-blue-600 text-white"
-              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
-          <KeyRound className="h-4 w-4" />
+          <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>طلبات الاستعادة ({data.metrics.pendingRecoveries})</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[2] = el;
+          }}
+          id="sec-tab-enrollment"
           type="button"
+          role="tab"
+          aria-selected={tab === "enrollment"}
+          aria-controls="sec-panel-enrollment"
+          tabIndex={tab === "enrollment" ? 0 : -1}
+          onKeyDown={(e) => handleSecTabKeyDown(e, 2)}
           onClick={() => setTab("enrollment")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "enrollment"
-              ? "bg-blue-600 text-white"
-              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
-          <ShieldCheck className="h-4 w-4" />
+          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>طلبات التسجيل الأول ({data.metrics.pendingEnrollments})</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[3] = el;
+          }}
+          id="sec-tab-trust"
           type="button"
+          role="tab"
+          aria-selected={tab === "trust"}
+          aria-controls="sec-panel-trust"
+          tabIndex={tab === "trust" ? 0 : -1}
+          onKeyDown={(e) => handleSecTabKeyDown(e, 3)}
           onClick={() => setTab("trust")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "trust"
-              ? "bg-blue-600 text-white"
-              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
-          <History className="h-4 w-4" />
+          <History className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>سجل ثقة أجهزة الطلاب</span>
         </button>
 
         <button
+          ref={(el) => {
+            tabRefs.current[4] = el;
+          }}
+          id="sec-tab-report"
           type="button"
+          role="tab"
+          aria-selected={tab === "report"}
+          aria-controls="sec-panel-report"
+          tabIndex={tab === "report" ? 0 : -1}
+          onKeyDown={(e) => handleSecTabKeyDown(e, 4)}
           onClick={() => setTab("report")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "report"
-              ? "bg-blue-600 text-white"
-              : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
-          <FileWarning className="h-4 w-4" />
+          <FileWarning className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>تقرير أمان الجلسة</span>
         </button>
       </div>
 
       {/* TAB 1: ALERTS & APPEND-ONLY AUDIT LOG */}
       {tab === "alerts" && (
-        <section className="space-y-5">
-          <div className="glass-panel rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            <input
-              type="search"
-              placeholder="بحث بطالب / كود / مرجع مفتاح..."
-              value={filters.studentQuery ?? ""}
-              onChange={(e) => {
-                const updated = { ...filters, studentQuery: e.target.value };
-                setFilters(updated);
-              }}
-              className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs font-semibold lg:col-span-2"
-            />
+        <section
+          id="sec-panel-alerts"
+          role="tabpanel"
+          aria-labelledby="sec-tab-alerts"
+          className="space-y-4"
+        >
+          {(() => {
+            const activeSecondaryCount =
+              (filters.riskLevel && filters.riskLevel !== "ALL" ? 1 : 0) +
+              (filters.eventType && filters.eventType !== "ALL" ? 1 : 0) +
+              (filters.reviewStatus && filters.reviewStatus !== "all" ? 1 : 0) +
+              (filters.dateRange && filters.dateRange !== "30d" ? 1 : 0) +
+              (filters.sessionId ? 1 : 0);
+            return (
+              <div className="hd-surface rounded-2xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <input
+                    type="search"
+                    aria-label="بحث في التنبيهات"
+                    placeholder="بحث بطالب / كود / مرجع مفتاح..."
+                    value={filters.studentQuery ?? ""}
+                    onChange={(e) => {
+                      const updated = { ...filters, studentQuery: e.target.value };
+                      setFilters(updated);
+                    }}
+                    className="hd-input flex-1 min-h-[40px] rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-semibold"
+                  />
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFiltersExpanded((v) => !v)}
+                      aria-expanded={filtersExpanded}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/10 transition"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>تصفية متقدمة</span>
+                      {activeSecondaryCount > 0 && (
+                        <span className="rounded-md bg-blue-600/15 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700 dark:text-blue-300 tabular-nums">
+                          {activeSecondaryCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      aria-busy={loading}
+                      onClick={() => reloadDashboard()}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50 transition"
+                    >
+                      {loading && <LoadingSpinner size="xs" />}
+                      <span>تطبيق</span>
+                    </button>
+                  </div>
+                </div>
 
-            <select
-              aria-label="تصفية مستوى الخطورة"
-              value={filters.riskLevel ?? "ALL"}
-              onChange={(e) => {
-                const updated = {
-                  ...filters,
-                  riskLevel: e.target.value as "ALL" | SecurityRiskLevel,
-                };
-                setFilters(updated);
-                reloadDashboard(updated);
-              }}
-              className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs font-semibold"
-            >
-              <option value="ALL">كل مستويات الخطورة</option>
-              <option value="HIGH">HIGH — خطورة عالية</option>
-              <option value="MEDIUM">MEDIUM — متوسطة</option>
-              <option value="LOW">LOW — منخفضة</option>
-            </select>
+                {filtersExpanded && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-black/8 dark:border-white/10">
+                    <select
+                      aria-label="تصفية مستوى الخطورة"
+                      value={filters.riskLevel ?? "ALL"}
+                      onChange={(e) => {
+                        const updated = {
+                          ...filters,
+                          riskLevel: e.target.value as "ALL" | SecurityRiskLevel,
+                        };
+                        setFilters(updated);
+                        reloadDashboard(updated);
+                      }}
+                      className="hd-input min-h-[40px] rounded-[10px] px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="ALL">كل مستويات الخطورة</option>
+                      <option value="HIGH">HIGH — خطورة عالية</option>
+                      <option value="MEDIUM">MEDIUM — متوسطة</option>
+                      <option value="LOW">LOW — منخفضة</option>
+                    </select>
 
-            <select
-              aria-label="تصفية نوع الحدث"
-              value={filters.eventType ?? "ALL"}
-              onChange={(e) => {
-                const updated = {
-                  ...filters,
-                  eventType: e.target.value as "ALL" | SecurityEventType,
-                };
-                setFilters(updated);
-                reloadDashboard(updated);
-              }}
-              className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs font-semibold"
-            >
-              <option value="ALL">كل أنواع الأحداث</option>
-              {Object.entries(EVENT_TYPE_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
+                    <select
+                      aria-label="تصفية نوع الحدث"
+                      value={filters.eventType ?? "ALL"}
+                      onChange={(e) => {
+                        const updated = {
+                          ...filters,
+                          eventType: e.target.value as "ALL" | SecurityEventType,
+                        };
+                        setFilters(updated);
+                        reloadDashboard(updated);
+                      }}
+                      className="hd-input min-h-[40px] rounded-[10px] px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="ALL">كل أنواع الأحداث</option>
+                      {Object.entries(EVENT_TYPE_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
 
-            <select
-              aria-label="تصفية حالة المراجعة"
-              value={filters.reviewStatus ?? "all"}
-              onChange={(e) => {
-                const updated = {
-                  ...filters,
-                  reviewStatus: e.target.value as "all" | "unreviewed" | "reviewed",
-                };
-                setFilters(updated);
-                reloadDashboard(updated);
-              }}
-              className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs font-semibold"
-            >
-              <option value="all">كل حالات المراجعة</option>
-              <option value="unreviewed">غير مراجع فقط</option>
-              <option value="reviewed">تمت مراجعته</option>
-            </select>
+                    <select
+                      aria-label="تصفية حالة المراجعة"
+                      value={filters.reviewStatus ?? "all"}
+                      onChange={(e) => {
+                        const updated = {
+                          ...filters,
+                          reviewStatus: e.target.value as "all" | "unreviewed" | "reviewed",
+                        };
+                        setFilters(updated);
+                        reloadDashboard(updated);
+                      }}
+                      className="hd-input min-h-[40px] rounded-[10px] px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="all">كل حالات المراجعة</option>
+                      <option value="unreviewed">غير مراجع فقط</option>
+                      <option value="reviewed">تمت مراجعته</option>
+                    </select>
 
-            <div className="flex gap-2">
-              <select
-                aria-label="الفترة الزمنية"
-                value={filters.dateRange ?? "30d"}
-                onChange={(e) => {
-                  const updated = {
-                    ...filters,
-                    dateRange: e.target.value as "24h" | "7d" | "30d" | "all",
-                  };
-                  setFilters(updated);
-                  reloadDashboard(updated);
-                }}
-                className="flex-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-2.5 text-xs font-semibold"
-              >
-                <option value="24h">آخر 24 ساعة</option>
-                <option value="7d">آخر 7 أيام</option>
-                <option value="30d">آخر 30 يوماً</option>
-                <option value="all">كل السجل</option>
-              </select>
-              <button
-                type="button"
-                disabled={loading}
-                aria-busy={loading}
-                onClick={() => reloadDashboard()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 text-xs font-bold disabled:opacity-50"
-              >
-                {loading && <LoadingSpinner size="xs" />}
-                <span>تطبيق</span>
-              </button>
-            </div>
-          </div>
+                    <select
+                      aria-label="الفترة الزمنية"
+                      value={filters.dateRange ?? "30d"}
+                      onChange={(e) => {
+                        const updated = {
+                          ...filters,
+                          dateRange: e.target.value as "24h" | "7d" | "30d" | "all",
+                        };
+                        setFilters(updated);
+                        reloadDashboard(updated);
+                      }}
+                      className="hd-input min-h-[40px] rounded-[10px] px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="24h">آخر 24 ساعة</option>
+                      <option value="7d">آخر 7 أيام</option>
+                      <option value="30d">آخر 30 يوماً</option>
+                      <option value="all">كل السجل</option>
+                    </select>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex gap-2 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setViewMode("grouped")}
-                className={`rounded-lg px-3 py-1.5 ${
-                  viewMode === "grouped" ? "bg-blue-600 text-white" : "bg-black/5 dark:bg-white/5"
-                }`}
-              >
-                تنبيهات مجمّعة ({data.groupedAlerts.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("all")}
-                className={`rounded-lg px-3 py-1.5 ${
-                  viewMode === "all" ? "bg-blue-600 text-white" : "bg-black/5 dark:bg-white/5"
-                }`}
-              >
-                السجل التفصيلي الكامل ({data.events.length})
-              </button>
-            </div>
+                    <select
+                      aria-label="تصفية حسب الجلسة"
+                      value={filters.sessionId ?? ""}
+                      onChange={(e) => {
+                        const updated = { ...filters, sessionId: e.target.value };
+                        setFilters(updated);
+                        reloadDashboard(updated);
+                      }}
+                      className="hd-input min-h-[40px] rounded-[10px] px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="">كل الجلسات</option>
+                      {data.sessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.course_title} — {new Date(s.opened_at).toLocaleDateString("ar-EG")}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-            <select
-              aria-label="تصفية حسب الجلسة"
-              value={filters.sessionId ?? ""}
-              onChange={(e) => {
-                const updated = { ...filters, sessionId: e.target.value };
-                setFilters(updated);
-                reloadDashboard(updated);
-              }}
-              className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-3 py-1.5 text-xs font-semibold max-w-xs"
-            >
-              <option value="">كل الجلسات</option>
-              {data.sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.course_title} — {new Date(s.opened_at).toLocaleDateString("ar-EG")}
-                </option>
-              ))}
-            </select>
-          </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grouped")}
+                      className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
+                        viewMode === "grouped"
+                          ? "bg-blue-600 text-white"
+                          : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+                      }`}
+                    >
+                      تنبيهات مجمّعة ({data.groupedAlerts.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("all")}
+                      className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
+                        viewMode === "all"
+                          ? "bg-blue-600 text-white"
+                          : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+                      }`}
+                    >
+                      السجل التفصيلي الكامل ({data.events.length})
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {viewMode === "grouped" ? (
             <div className="space-y-3">
@@ -852,7 +973,12 @@ export function SecurityDashboardPanel({
 
       {/* TAB 2: RECOVERY REQUESTS */}
       {tab === "recovery" && (
-        <section className="space-y-4">
+        <section
+          id="sec-panel-recovery"
+          role="tabpanel"
+          aria-labelledby="sec-tab-recovery"
+          className="space-y-4"
+        >
           {data.recoveryRequests.length === 0 ? (
             <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
               لا توجد طلبات استعادة مفتاح جهاز حالياً.
@@ -942,7 +1068,12 @@ export function SecurityDashboardPanel({
 
       {/* TAB 2B: FIRST WEBAUTHN ENROLLMENT APPROVAL REQUESTS */}
       {tab === "enrollment" && (
-        <section className="space-y-4">
+        <section
+          id="sec-panel-enrollment"
+          role="tabpanel"
+          aria-labelledby="sec-tab-enrollment"
+          className="space-y-4"
+        >
           {enrollmentInlineFeedback && (
             <div
               role="alert"
@@ -1038,7 +1169,12 @@ export function SecurityDashboardPanel({
 
       {/* TAB 3: STUDENT TRUST HISTORY */}
       {tab === "trust" && (
-        <section className="glass-panel rounded-2xl overflow-x-auto">
+        <section
+          id="sec-panel-trust"
+          role="tabpanel"
+          aria-labelledby="sec-tab-trust"
+          className="glass-panel rounded-2xl overflow-x-auto"
+        >
           <table className="w-full text-right text-xs">
             <thead className="bg-black/5 dark:bg-white/5">
               <tr>
@@ -1143,7 +1279,12 @@ export function SecurityDashboardPanel({
 
       {/* TAB 4: POST-LECTURE SESSION SECURITY REPORT */}
       {tab === "report" && (
-        <section className="space-y-5">
+        <section
+          id="sec-panel-report"
+          role="tabpanel"
+          aria-labelledby="sec-tab-report"
+          className="space-y-5"
+        >
           <div className="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <select
               aria-label="اختيار الجلسة للتقرير الأمني"

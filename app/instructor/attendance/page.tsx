@@ -1727,25 +1727,25 @@ export default function InstructorSessionsPage() {
       {loading ? (
         <PageLoadingSkeleton variant="attendance" label="جاري تحميل المواد والجلسات..." />
       ) : loadError && courses.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-8 text-center space-y-4">
+        <div className="hd-surface rounded-2xl p-6 sm:p-8 text-center space-y-4">
           <p className="text-sm font-bold text-red-600 dark:text-red-400">{loadError}</p>
           <button
             type="button"
             onClick={() => reloadManagementData(selectedCourseId || undefined)}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
+            className="inline-flex items-center gap-2 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
           >
             إعادة المحاولة
           </button>
         </div>
       ) : courses.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-10 text-center space-y-4">
-          <p className="text-lg font-bold">لا توجد مواد دراسية نشطة حالياً</p>
+        <div className="hd-surface rounded-2xl p-6 sm:p-8 text-center space-y-3">
+          <p className="text-base sm:text-lg font-bold">لا توجد مواد دراسية نشطة حالياً</p>
           <p className="text-sm opacity-70">
             أضف مادتك الأولى وارفع قائمة الطلاب لتتمكن من بدء جلسات الحضور.
           </p>
           <Link
             href="/instructor/courses"
-            className="inline-block rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 text-sm font-bold transition"
+            className="inline-block rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
           >
             الانتقال إلى المواد الدراسية
           </Link>
@@ -1837,7 +1837,7 @@ export default function InstructorSessionsPage() {
           })()}
 
           {/* Course Selection Card */}
-          <section className="glass-panel rounded-3xl p-6 space-y-5">
+          <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div className="md:col-span-2 space-y-2">
                 <label htmlFor="session-course-select" className="block text-sm font-bold">
@@ -1851,7 +1851,7 @@ export default function InstructorSessionsPage() {
                     setViewingHistorySession(null);
                     setPageBanner(null);
                   }}
-                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-3 text-sm font-semibold"
+                  className="hd-input w-full min-h-[42px] rounded-[10px] px-3.5 py-2.5 text-sm font-semibold"
                 >
                   <option value="">-- اختر المادة لعرض جلساتها --</option>
                   {courses.map((c) => (
@@ -1869,7 +1869,7 @@ export default function InstructorSessionsPage() {
                   onClick={handleStartSession}
                   disabled={!selectedCourseId || startingBusy || Boolean(globalOpenSession)}
                   aria-busy={startingBusy}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-3 px-4 text-sm font-bold transition"
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-[10px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-2.5 px-4 text-sm font-bold transition"
                 >
                   {startingBusy ? <LoadingSpinner size="sm" /> : <QrCode className="h-4 w-4" />}
                   <span>{startingBusy ? "جاري إنشاء الجلسة..." : "بدء جلسة جديدة"}</span>
@@ -1894,7 +1894,7 @@ export default function InstructorSessionsPage() {
 
           {/* Selected Course Sessions List */}
           {selectedCourseId ? (
-            <section className="glass-panel rounded-3xl p-6 space-y-4">
+            <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
               <h2 className="text-xl font-bold">جلسات المادة</h2>
 
               {courseSessions.length === 0 ? (
@@ -2021,14 +2021,14 @@ export default function InstructorSessionsPage() {
               )}
             </section>
           ) : (
-            <div className="glass-panel rounded-3xl p-10 text-center opacity-70 text-sm">
-              يرجى اختيار مادة من القائمة أعلاه لاستعراض جلساتها أو بدء جلسة جديدة.
+            <div className="hd-surface-subtle rounded-2xl border border-dashed border-black/15 dark:border-white/15 p-6 text-center text-sm text-[#4a433d] dark:text-slate-300">
+              اختر مادة دراسية من القائمة أعلاه لاستعراض جلساتها السابقة أو بدء جلسة جديدة.
             </div>
           )}
 
           {/* Session Attendance Records Inspector (for any ended/expired/active session) */}
           {viewingHistorySession && (
-            <section className="glass-panel rounded-3xl p-6 space-y-4">
+            <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-4">
                 <div>
                   <h2 className="text-lg font-extrabold">
@@ -2043,7 +2043,7 @@ export default function InstructorSessionsPage() {
                     type="button"
                     disabled={attendees.length === 0}
                     onClick={() => handleExportSessionAttendance(viewingHistorySession)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3.5 py-2 text-xs font-bold transition"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 px-3.5 py-1.5 text-xs font-bold transition"
                   >
                     <Download className="h-3.5 w-3.5" />
                     تصدير Excel

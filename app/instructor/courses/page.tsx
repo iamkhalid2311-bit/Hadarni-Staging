@@ -65,12 +65,12 @@ export default async function InstructorCoursesPage() {
         description="إضافة المواد الدراسية، تعديل بياناتها، استعراض الطلاب والجلسات، والأرشفة الآمنة."
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1">
+      <div className="grid grid-cols-1 lg:grid-cols-[330px_minmax(0,1fr)] 2xl:grid-cols-[360px_minmax(0,1fr)] gap-6 items-start">
+        <div>
           <CreateCourseForm />
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="min-w-0">
           <CoursesManager courses={items} />
         </div>
       </div>

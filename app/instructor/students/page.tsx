@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import * as XLSX from "xlsx";
-import { Download, FileSpreadsheet, UserPlus } from "lucide-react";
+import { Download, Edit3, FileSpreadsheet, MoreVertical, RotateCcw, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
   addSingleStudentAction,
@@ -40,6 +40,14 @@ import {
 
 type Course = { id: string; title: string };
 type SortKey = "name" | "student_code" | "academic_year" | "course_title" | "created_at";
+type OpenStudentMenu = {
+  key: string;
+  student: InstructorStudentItem;
+  isMobile: boolean;
+  top?: number;
+  bottom?: number;
+  left: number;
+};
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<InstructorStudentItem[]>([]);
@@ -78,6 +86,10 @@ export default function StudentsPage() {
   // Course-scoped Notes editing (`studentId:courseId`)
   const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
   const [notesValue, setNotesValue] = useState("");
+  const [openMenu, setOpenMenu] = useState<OpenStudentMenu | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const lastMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const focusRafRef = useRef<number | null>(null);
 
   // Student profile editing modal
   const [editingStudent, setEditingStudent] = useState<InstructorStudentItem | null>(null);
@@ -116,6 +128,151 @@ export default function StudentsPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const closeStudentActionMenu = useCallback((restoreFocus = false) => {
+    if (focusRafRef.current !== null) {
+      cancelAnimationFrame(focusRafRef.current);
+      focusRafRef.current = null;
+    }
+    setOpenMenu(null);
+    if (restoreFocus) {
+      const trigger = lastMenuTriggerRef.current;
+      focusRafRef.current = requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        if (trigger?.isConnected) {
+          trigger.focus();
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (focusRafRef.current !== null) {
+        cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+    };
+  }, []);
+
+  const openStudentActionMenu = (
+    key: string,
+    student: InstructorStudentItem,
+    isMobile: boolean,
+    triggerEl: HTMLButtonElement,
+    viaKeyboard: boolean
+  ) => {
+    if (openMenu?.key === key) {
+      closeStudentActionMenu(viaKeyboard);
+      return;
+    }
+
+    const rect = triggerEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const menuWidth = 176;
+    const itemCount = (isMobile ? 1 : 0) + (student.has_device_bound ? 1 : 0) + 2;
+    const estimatedHeight = itemCount * 42 + 16;
+    const left = Math.max(8, Math.min(rect.left, vw - menuWidth - 8));
+    const spaceBelow = vh - rect.bottom;
+    const spaceAbove = rect.top;
+
+    lastMenuTriggerRef.current = triggerEl;
+
+    if (spaceBelow >= estimatedHeight + 8 || spaceBelow >= spaceAbove) {
+      setOpenMenu({
+        key,
+        student,
+        isMobile,
+        top: Math.max(8, Math.min(rect.bottom + 4, vh - estimatedHeight - 8)),
+        left,
+      });
+    } else {
+      setOpenMenu({
+        key,
+        student,
+        isMobile,
+        bottom: Math.max(8, Math.min(vh - rect.top + 4, vh - estimatedHeight - 8)),
+        left,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const initialFocusRaf = requestAnimationFrame(() => {
+      const firstEnabled = menuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"]:not(:disabled)'
+      );
+      if (firstEnabled?.isConnected) {
+        firstEnabled.focus();
+      }
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeStudentActionMenu(true);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        !menuRef.current?.contains(target) &&
+        !lastMenuTriggerRef.current?.contains(target)
+      ) {
+        closeStudentActionMenu(false);
+      }
+    };
+    const onScrollOrResize = () => {
+      closeStudentActionMenu(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("scroll", onScrollOrResize, { capture: true, passive: true });
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      cancelAnimationFrame(initialFocusRaf);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("scroll", onScrollOrResize, { capture: true });
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [openMenu, closeStudentActionMenu]);
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+    ).filter((el) => !el.disabled);
+    if (items.length === 0) return;
+
+    const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+      items[next]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev =
+        activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+      items[prev]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeStudentActionMenu(true);
+    } else if (e.key === "Tab") {
+      closeStudentActionMenu(false);
+    }
+  };
 
   const filteredStudents = useMemo(() => {
     let result = [...students];
@@ -481,7 +638,7 @@ export default function StudentsPage() {
             type="button"
             onClick={openAddStudentModal}
             disabled={loading || courses.length === 0}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>إضافة طالب</span>
@@ -524,7 +681,7 @@ export default function StudentsPage() {
             id="students-search-input"
             type="search"
             placeholder="بحث بالاسم أو الكود أو المادة أو الفرقة..."
-            className="hd-input flex-1 min-h-[42px] rounded-xl px-3.5 py-2 text-sm"
+            className="hd-input flex-1 min-h-[42px] rounded-[10px] px-3.5 py-2 text-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -535,7 +692,7 @@ export default function StudentsPage() {
             id="students-course-filter"
             value={filterCourseId}
             onChange={(e) => setFilterCourseId(e.target.value)}
-            className="hd-input min-h-[42px] rounded-xl px-3.5 py-2 text-sm font-semibold sm:w-56"
+            className="hd-input min-h-[42px] rounded-[10px] px-3.5 py-2 text-sm font-semibold sm:w-56"
           >
             <option value="all">جميع المواد ({courses.length})</option>
             {courses.map((c) => (
@@ -551,7 +708,7 @@ export default function StudentsPage() {
             type="button"
             onClick={openImportModal}
             disabled={loading || courses.length === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>استيراد Excel</span>
@@ -560,7 +717,7 @@ export default function StudentsPage() {
             type="button"
             onClick={handleExport}
             disabled={filteredStudents.length === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>تصدير Excel</span>
@@ -568,8 +725,210 @@ export default function StudentsPage() {
         </div>
       </div>
 
-      {/* Students Table */}
-      <div className="glass-panel rounded-2xl overflow-x-auto">
+      {/* Mobile & Tablet Student Cards (<1280px) */}
+      <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3">
+        {loading ? (
+          <div className="md:col-span-2 hd-surface rounded-2xl p-6">
+            <PageLoadingSkeleton variant="students" label="جاري تحميل بيانات الطلاب..." />
+          </div>
+        ) : loadError && students.length === 0 ? (
+          <div className="md:col-span-2 hd-surface rounded-2xl p-8 text-center space-y-4">
+            <p className="text-sm font-bold text-red-600 dark:text-red-400">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadData}
+              className="rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="md:col-span-2 hd-surface rounded-2xl p-8 text-center">
+            {searchQuery || filterCourseId !== "all" ? (
+              <span className="opacity-60 text-sm">لا توجد نتائج مطابقة للبحث أو التصفية.</span>
+            ) : (
+              <div className="space-y-3">
+                <p className="opacity-70 font-semibold text-sm">
+                  لا يوجد طلاب مسجلين حتى الآن.
+                </p>
+                {courses.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openAddStudentModal}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>إضافة أول طالب</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          filteredStudents.map((s) => {
+            const rowKey = `${s.id}:${s.course_id}`;
+            const mobileMenuKey = `m:${rowKey}`;
+            const isMenuOpen = openMenu?.key === mobileMenuKey;
+            return (
+              <article
+                key={mobileMenuKey}
+                className="hd-surface rounded-2xl p-4 flex flex-col justify-between space-y-3 text-start"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-snug">
+                      {s.name}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        dir="ltr"
+                        className="rounded-md bg-black/5 dark:bg-white/10 px-2 py-0.5 font-mono font-bold text-slate-800 dark:text-slate-200"
+                      >
+                        {s.student_code}
+                      </span>
+                      {s.academic_year && (
+                        <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                          {s.academic_year}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shrink-0">
+                    <button
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuOpen}
+                      aria-label={`إجراءات الطالب ${s.name}`}
+                      onClick={(e) =>
+                        openStudentActionMenu(
+                          mobileMenuKey,
+                          s,
+                          true,
+                          e.currentTarget,
+                          e.detail === 0
+                        )
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          openStudentActionMenu(mobileMenuKey, s, true, e.currentTarget, true);
+                        }
+                      }}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 transition"
+                    >
+                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Link
+                    href={`/instructor/courses/${s.course_id}`}
+                    className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                  >
+                    <span>{s.course_title}</span>
+                    <NavLinkStatusIndicator />
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="الحالة العامة للطالب عبر جميع المواد"
+                    onClick={() =>
+                      setConfirmModal({ kind: "toggle_global_active", student: s })
+                    }
+                    className={`px-2 py-0.5 rounded-md text-xs font-bold transition ${
+                      s.is_active
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-red-500/15 text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {s.is_active ? "نشط" : "معطّل عام"}
+                  </button>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-xs font-bold ${
+                      s.has_device_bound
+                        ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                        : "bg-gray-500/10 text-gray-500"
+                    }`}
+                  >
+                    {s.has_device_bound ? "بصمة مربوطة" : "بلا بصمة"}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-black/8 dark:border-white/8 flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    {editingNoteKey === rowKey ? (
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          aria-label={`ملاحظة الطالب ${s.name} في مادة ${s.course_title}`}
+                          className="hd-input flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                          value={notesValue}
+                          maxLength={500}
+                          onChange={(e) => setNotesValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleSaveNotes(s);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setEditingNoteKey(null);
+                            }
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleSaveNotes(s)}
+                          className="text-emerald-600 text-xs font-bold px-2 min-h-[36px]"
+                        >
+                          حفظ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingNoteKey(null)}
+                          className="text-red-500 text-xs font-bold px-1.5 min-h-[36px]"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNoteKey(rowKey);
+                          setNotesValue(s.notes || "");
+                        }}
+                        className="text-start text-xs text-slate-600 dark:text-slate-300 hover:text-blue-600 truncate max-w-full block py-1"
+                      >
+                        {s.notes || <span className="opacity-55 italic">إضافة ملاحظة للمادة...</span>}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingStudent(s);
+                      setEditName(s.name);
+                      setEditCode(s.student_code);
+                      setEditYear(s.academic_year ?? "");
+                    }}
+                    className="shrink-0 inline-flex min-h-[44px] items-center gap-1 rounded-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-3.5 py-2 text-xs font-bold transition"
+                  >
+                    تعديل
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Students Table (>=1280px) */}
+      <div className="hidden xl:block hd-surface rounded-2xl overflow-x-auto">
         {loading ? (
           <div className="p-6">
             <PageLoadingSkeleton variant="students" label="جاري تحميل بيانات الطلاب..." />
@@ -580,47 +939,47 @@ export default function StudentsPage() {
             <button
               type="button"
               onClick={loadData}
-              className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
+              className="rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
             >
               إعادة المحاولة
             </button>
           </div>
         ) : (
-          <table className="w-full text-sm text-right">
-            <thead className="text-xs uppercase bg-black/5 dark:bg-white/5">
+          <table className="w-full min-w-[740px] text-sm text-start">
+            <thead className="text-xs uppercase bg-black/5 dark:bg-white/5 whitespace-nowrap">
               <tr>
-                <th className="px-4 py-3 w-10">#</th>
+                <th className="px-2.5 2xl:px-4 py-3 w-9">#</th>
                 <th
-                  className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
+                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("student_code")}
                 >
                   <SortIcon field="student_code" />
                   الكود
                 </th>
                 <th
-                  className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
+                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("name")}
                 >
                   <SortIcon field="name" />
                   اسم الطالب
                 </th>
                 <th
-                  className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
+                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("course_title")}
                 >
                   <SortIcon field="course_title" />
                   المادة
                 </th>
                 <th
-                  className="px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
+                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
                   onClick={() => handleSort("academic_year")}
                 >
                   <SortIcon field="academic_year" />
                   الفرقة
                 </th>
-                <th className="px-4 py-3">الحالة العامة / البصمة</th>
-                <th className="px-4 py-3">ملاحظات المادة</th>
-                <th className="px-4 py-3 text-center">إجراءات</th>
+                <th className="px-2.5 2xl:px-4 py-3">الحالة العامة / البصمة</th>
+                <th className="px-2.5 2xl:px-4 py-3">ملاحظات المادة</th>
+                <th className="px-2.5 2xl:px-4 py-3 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody>
@@ -631,20 +990,25 @@ export default function StudentsPage() {
                     key={rowKey}
                     className="border-b border-black/5 dark:border-white/5 last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
                   >
-                    <td className="px-4 py-3 opacity-50 text-xs">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold">{s.student_code}</td>
-                    <td className="px-4 py-3 font-semibold">{s.name}</td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-2.5 2xl:px-4 py-3 opacity-50 text-xs whitespace-nowrap">{idx + 1}</td>
+                    <td className="px-2.5 2xl:px-4 py-3 font-mono font-bold whitespace-nowrap">{s.student_code}</td>
+                    <td className="px-2.5 2xl:px-4 py-3 font-semibold min-w-[130px] max-w-[180px] 2xl:max-w-[260px] leading-snug">
+                      {s.name}
+                    </td>
+                    <td className="px-2.5 2xl:px-4 py-3 text-xs max-w-[135px] 2xl:max-w-[200px]">
                       <Link
                         href={`/instructor/courses/${s.course_id}`}
-                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                        title={s.course_title}
+                        className="inline-flex max-w-full items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
                       >
-                        <span>{s.course_title}</span>
+                        <span className="truncate">{s.course_title}</span>
                         <NavLinkStatusIndicator />
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-xs">{s.academic_year || "—"}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 2xl:px-4 py-3 text-xs max-w-[96px] leading-snug">
+                      {s.academic_year || "—"}
+                    </td>
+                    <td className="px-2.5 2xl:px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
@@ -662,7 +1026,7 @@ export default function StudentsPage() {
                           {s.is_active ? "نشط" : "معطّل عام"}
                         </button>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-xs font-bold ${
+                          className={`px-2 py-0.5 rounded-md text-xs font-bold whitespace-nowrap ${
                             s.has_device_bound
                               ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
                               : "bg-gray-500/10 text-gray-500"
@@ -672,16 +1036,26 @@ export default function StudentsPage() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 max-w-[210px]">
+                    <td className="px-2.5 2xl:px-4 py-3 max-w-[140px] 2xl:max-w-[200px]">
                       {editingNoteKey === rowKey ? (
                         <div className="flex gap-1.5">
                           <input
                             type="text"
+                            aria-label={`ملاحظة الطالب ${s.name} في مادة ${s.course_title}`}
                             className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg px-2 py-1 text-xs"
                             value={notesValue}
                             maxLength={500}
                             onChange={(e) => setNotesValue(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleSaveNotes(s)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleSaveNotes(s);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setEditingNoteKey(null);
+                              }
+                            }}
                             autoFocus
                           />
                           <button
@@ -716,8 +1090,8 @@ export default function StudentsPage() {
                         </button>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <td className="px-2.5 2xl:px-4 py-3">
+                      <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -726,33 +1100,42 @@ export default function StudentsPage() {
                             setEditCode(s.student_code);
                             setEditYear(s.academic_year ?? "");
                           }}
-                          className="bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                          className="min-h-[40px] bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition"
                         >
                           تعديل
                         </button>
-                        {s.has_device_bound && (
+                        <div>
                           <button
                             type="button"
-                            onClick={() => setConfirmModal({ kind: "reset", student: s })}
-                            className="bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
+                            aria-haspopup="menu"
+                            aria-expanded={openMenu?.key === `d:${rowKey}`}
+                            aria-label={`مزيد من الإجراءات للطالب ${s.name}`}
+                            onClick={(e) =>
+                              openStudentActionMenu(
+                                `d:${rowKey}`,
+                                s,
+                                false,
+                                e.currentTarget,
+                                e.detail === 0
+                              )
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                openStudentActionMenu(
+                                  `d:${rowKey}`,
+                                  s,
+                                  false,
+                                  e.currentTarget,
+                                  true
+                                );
+                              }
+                            }}
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 transition"
                           >
-                            ريست
+                            <MoreVertical className="h-4 w-4" aria-hidden="true" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setConfirmModal({ kind: "remove_course", student: s })}
-                          className="bg-orange-500/10 text-orange-700 dark:text-orange-300 hover:bg-orange-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
-                        >
-                          إزالة من المادة
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmModal({ kind: "delete", student: s })}
-                          className="bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 px-2.5 py-1 rounded-lg text-xs font-bold transition"
-                        >
-                          حذف
-                        </button>
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -798,6 +1181,83 @@ export default function StudentsPage() {
               | المعروض: <span className="font-bold">{filteredStudents.length}</span>
             </span>
           )}
+        </div>
+      )}
+
+      {/* Viewport-anchored Floating Student Action Menu (escapes overflow-x-auto clipping) */}
+      {openMenu && (
+        <div
+          ref={menuRef}
+          data-student-action-menu
+          role="menu"
+          aria-label={`إجراءات الطالب ${openMenu.student.name}`}
+          onKeyDown={handleMenuKeyDown}
+          style={{
+            top: openMenu.top,
+            bottom: openMenu.bottom,
+            left: openMenu.left,
+          }}
+          className="fixed z-50 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl space-y-1 text-xs font-bold"
+        >
+          {openMenu.isMobile && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetStudent = openMenu.student;
+                closeStudentActionMenu(false);
+                setEditingStudent(targetStudent);
+                setEditName(targetStudent.name);
+                setEditCode(targetStudent.student_code);
+                setEditYear(targetStudent.academic_year ?? "");
+              }}
+              className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>تعديل البيانات</span>
+            </button>
+          )}
+          {openMenu.student.has_device_bound && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const targetStudent = openMenu.student;
+                closeStudentActionMenu(false);
+                setConfirmModal({ kind: "reset", student: targetStudent });
+              }}
+              className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>ريست البصمة</span>
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetStudent = openMenu.student;
+              closeStudentActionMenu(false);
+              setConfirmModal({ kind: "remove_course", student: targetStudent });
+            }}
+            className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-orange-700 dark:text-orange-300 hover:bg-orange-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <UserMinus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>إزالة من المادة</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetStudent = openMenu.student;
+              closeStudentActionMenu(false);
+              setConfirmModal({ kind: "delete", student: targetStudent });
+            }}
+            className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-red-600 dark:text-red-400 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>حذف نهائياً</span>
+          </button>
         </div>
       )}
 
