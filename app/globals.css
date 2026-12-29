@@ -69,37 +69,56 @@
 }
 
 :root {
-  /* Typography */
+  /* Hadarni Unified Design System Tokens (Warm Slate + Cobalt default; Experimental Teal switchable via [data-hd-palette="experimental-teal"]) */
   --radius: 0.625rem;
   --hd-radius-control: 10px;
   --hd-radius-badge: 6px;
   --hd-radius-card: 16px;
   --hd-radius-dialog: 16px;
+  --hd-control-height: 42px;
+  --hd-touch-height: 44px;
 
-  /* PRD Theme: SOUL (Light / parchment reading) */
-  --soul-bg: #fdfbf7;
-  --soul-fg: #2c1e16;
-  --soul-espresso: #2c1e16;
+  --hd-canvas: #f7f6f2;
+  --hd-surface: #ffffff;
+  --hd-surface-subtle: #efece6;
+  --hd-ink: #141821;
+  --hd-ink-muted: #525b6c;
+  --hd-border: #e4e6eb;
+  --hd-border-control: #94a3b8;
+  --hd-accent: #1d4ed8;
+  --hd-accent-hover: #1e40af;
+  --hd-accent-ink: #ffffff;
+  --hd-accent-soft: rgba(29, 78, 216, 0.1);
+  --hd-info-bg: rgba(29, 78, 216, 0.08);
+  --hd-info-border: rgba(29, 78, 216, 0.24);
+  --hd-info-ink: #1e40af;
+  --hd-chrome-bg: rgba(255, 255, 255, 0.84);
+  --hd-chrome-border: rgba(20, 24, 33, 0.085);
 
-  /* shadcn/tailwind base tokens (mapped from Soul by default) */
-  --background: var(--soul-bg);
-  --foreground: var(--soul-fg);
-  --card: rgba(255, 255, 255, 0.7);
-  --card-foreground: var(--soul-fg);
-  --popover: rgba(255, 255, 255, 0.9);
-  --popover-foreground: var(--soul-fg);
-  --primary: #2563eb;
-  --primary-foreground: #f8fafc;
-  --secondary: rgba(15, 23, 42, 0.06);
-  --secondary-foreground: var(--soul-fg);
-  --muted: rgba(15, 23, 42, 0.06);
-  --muted-foreground: rgba(44, 30, 22, 0.72);
-  --accent: rgba(15, 23, 42, 0.08);
-  --accent-foreground: var(--soul-fg);
+  /* PRD Theme: SOUL (mapped to unified tokens) */
+  --soul-bg: var(--hd-canvas);
+  --soul-fg: var(--hd-ink);
+  --soul-espresso: var(--hd-ink);
+
+  /* shadcn/tailwind base tokens */
+  --background: var(--hd-canvas);
+  --foreground: var(--hd-ink);
+  --card: var(--hd-surface);
+  --card-foreground: var(--hd-ink);
+  --popover: var(--hd-surface);
+  --popover-foreground: var(--hd-ink);
+  --primary: var(--hd-accent);
+  --primary-foreground: var(--hd-accent-ink);
+  --secondary: rgba(20, 24, 33, 0.055);
+  --secondary-foreground: var(--hd-ink);
+  --muted: var(--hd-surface-subtle);
+  --muted-foreground: var(--hd-ink-muted);
+  --accent: var(--hd-accent-soft);
+  --accent-foreground: var(--hd-ink);
   --destructive: #dc2626;
-  --border: rgba(15, 23, 42, 0.12);
-  --input: rgba(15, 23, 42, 0.12);
-  --ring: rgba(37, 99, 235, 0.45);
+  --border: var(--hd-border);
+  --input: var(--hd-border-control);
+  --ring: rgba(29, 78, 216, 0.35);
 
   /* PRD Theme: MACHINE (Dark / glass) - declared here for reuse */
   --machine-bg: #0f172a;
@@ -116,25 +135,42 @@
 }
 
 .dark {
-  /* PRD Theme: MACHINE (Dark / glassmorphism) */
-  --background: var(--machine-bg);
-  --foreground: var(--machine-fg);
-  --card: rgba(248, 250, 252, 0.06);
-  --card-foreground: var(--machine-fg);
+  /* Hadarni Unified Dark Theme */
+  --hd-canvas: #0b0f17;
+  --hd-surface: #121826;
+  --hd-surface-subtle: #0e1420;
+  --hd-ink: #f4f6fa;
+  --hd-ink-muted: #94a3b8;
+  --hd-border: rgba(148, 163, 184, 0.16);
+  --hd-border-control: rgba(148, 163, 184, 0.34);
+  --hd-accent: #3b82f6;
+  --hd-accent-hover: #60a5fa;
+  --hd-accent-ink: #09111e;
+  --hd-accent-soft: rgba(59, 130, 246, 0.16);
+  --hd-info-bg: rgba(59, 130, 246, 0.12);
+  --hd-info-border: rgba(96, 165, 250, 0.28);
+  --hd-info-ink: #93c5fd;
+  --hd-chrome-bg: rgba(18, 24, 38, 0.84);
+  --hd-chrome-border: rgba(148, 163, 184, 0.18);
+
+  --background: var(--hd-canvas);
+  --foreground: var(--hd-ink);
+  --card: var(--hd-surface);
+  --card-foreground: var(--hd-ink);
   --popover: rgba(15, 23, 42, 0.96);
-  --popover-foreground: var(--machine-fg);
-  --primary: var(--machine-cobalt);
-  --primary-foreground: var(--machine-fg);
-  --secondary: rgba(248, 250, 252, 0.06);
-  --secondary-foreground: var(--machine-fg);
+  --popover-foreground: var(--hd-ink);
+  --primary: var(--hd-accent);
+  --primary-foreground: var(--hd-accent-ink);
+  --secondary: rgba(248, 250, 252, 0.07);
+  --secondary-foreground: var(--hd-ink);
   --muted: rgba(248, 250, 252, 0.06);
-  --muted-foreground: rgba(248, 250, 252, 0.72);
-  --accent: rgba(56, 189, 248, 0.12);
-  --accent-foreground: var(--machine-fg);
+  --muted-foreground: var(--hd-ink-muted);
+  --accent: var(--hd-accent-soft);
+  --accent-foreground: var(--hd-ink);
   --destructive: #ef4444;
-  --border: rgba(148, 163, 184, 0.18);
-  --input: rgba(148, 163, 184, 0.22);
-  --ring: rgba(56, 189, 248, 0.5);
+  --border: var(--hd-border);
+  --input: var(--hd-border-control);
+  --ring: rgba(59, 130, 246, 0.48);
 }
 
 @layer base {
@@ -163,93 +199,91 @@
 }
 
 @layer utilities {
-  /* Hadarni cohesive design-system surfaces (aligned with unified Floating Glass Sidebar V2) */
+  /* Hadarni unified design-system surfaces */
   .hd-surface {
-    background-color: #ffffff;
-    color: #141210;
-    border: 1px solid rgba(20, 18, 16, 0.085);
-    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04), 0 6px 18px -10px rgba(20, 18, 16, 0.07);
+    background-color: var(--hd-surface);
+    color: var(--hd-ink);
+    border: 1px solid var(--hd-border);
+    box-shadow: 0 1px 2px rgba(20, 24, 33, 0.04), 0 6px 18px -12px rgba(20, 24, 33, 0.08);
   }
   :is(.dark .hd-surface) {
-    background-color: #101726;
-    color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.14);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
   .hd-surface-subtle {
-    background-color: #efece6;
-    color: #141210;
-    border: 1px solid rgba(20, 18, 16, 0.085);
-  }
-  :is(.dark .hd-surface-subtle) {
-    background-color: #0c121e;
-    color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.14);
+    background-color: var(--hd-surface-subtle);
+    color: var(--hd-ink);
+    border: 1px solid var(--hd-border);
   }
 
   .hd-glass-chrome {
-    background-color: rgba(255, 254, 251, 0.8);
-    border: 1px solid rgba(20, 18, 16, 0.1);
-    backdrop-filter: blur(22px) saturate(160%);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94),
-      0 2px 6px rgba(20, 18, 16, 0.04),
-      0 18px 40px -18px rgba(20, 18, 16, 0.14);
+    background-color: var(--hd-chrome-bg);
+    border: 1px solid var(--hd-chrome-border);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 2px 6px rgba(20, 24, 33, 0.04),
+      0 16px 36px -18px rgba(20, 24, 33, 0.14);
   }
   :is(.dark .hd-glass-chrome) {
-    background-color: rgba(16, 23, 38, 0.82);
-    border-color: rgba(148, 163, 184, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09),
       0 2px 10px rgba(0, 0, 0, 0.36),
       0 20px 44px -18px rgba(0, 0, 0, 0.64);
   }
 
   .hd-input {
-    background-color: #f8fafc;
-    color: #0f172a;
-    border: 1px solid rgba(15, 23, 42, 0.14);
+    background-color: var(--hd-surface);
+    color: var(--hd-ink);
+    border: 1px solid var(--hd-border-control);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   }
   .hd-input::placeholder {
-    color: #64748b;
+    color: var(--hd-ink-muted);
+    opacity: 0.82;
   }
   .hd-input:focus-visible {
     outline: none;
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    border-color: var(--hd-accent);
+    box-shadow: 0 0 0 3px var(--hd-accent-soft);
   }
   :is(.dark .hd-input) {
-    background-color: rgba(15, 23, 42, 0.8);
-    color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.24);
-  }
-  :is(.dark .hd-input)::placeholder {
-    color: #94a3b8;
-  }
-  :is(.dark .hd-input):focus-visible {
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.24);
+    background-color: rgba(15, 23, 42, 0.55);
   }
 
   .hd-btn-primary {
-    background-color: #2563eb;
-    color: #ffffff;
-    box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.45);
-    transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+    background-color: var(--hd-accent);
+    color: var(--hd-accent-ink);
+    box-shadow: 0 4px 14px -4px rgba(20, 24, 33, 0.25);
+    transition: background-color 160ms ease, transform 150ms ease, box-shadow 160ms ease;
   }
   .hd-btn-primary:hover {
-    background-color: #1d4ed8;
+    background-color: var(--hd-accent-hover);
   }
   .hd-btn-primary:active {
     transform: scale(0.99);
   }
-  :is(.dark .hd-btn-primary) {
-    background-color: #3b82f6;
-    color: #0b1120;
-    box-shadow: 0 6px 20px -6px rgba(59, 130, 246, 0.45);
+
+  .hd-btn-secondary {
+    background-color: var(--hd-surface-subtle);
+    color: var(--hd-ink);
+    border: 1px solid var(--hd-border);
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
-  :is(.dark .hd-btn-primary):hover {
-    background-color: #60a5fa;
+  .hd-btn-secondary:hover {
+    background-color: var(--hd-border);
+  }
+
+  .hd-link {
+    color: var(--hd-accent);
+    font-weight: 700;
+  }
+  .hd-link:hover {
+    text-decoration: underline;
+  }
+  .hd-link:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--hd-accent-soft);
+    border-radius: 6px;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -321,79 +355,12 @@
   }
 
   .glass-panel {
-    background-color: #ffffff;
-    color: #141210;
-    border: 1px solid rgba(20, 18, 16, 0.085);
-    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04), 0 6px 18px -10px rgba(20, 18, 16, 0.07);
+    background-color: var(--hd-surface);
+    color: var(--hd-ink);
+    border: 1px solid var(--hd-border);
+    box-shadow: 0 1px 2px rgba(20, 24, 33, 0.04), 0 6px 18px -12px rgba(20, 24, 33, 0.08);
   }
-  
   :is(.dark .glass-panel) {
-    background-color: #101726;
-    color: #f8fafc;
-    border-color: rgba(148, 163, 184, 0.14);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  }
-  
-  :is(:not(.dark) .glass-panel) {
-    box-shadow: 0 1px 2px rgba(20, 18, 16, 0.04),
-      0 6px 18px -10px rgba(20, 18, 16, 0.07);
-  }
-
-  /* Workstation Textures */
-  .texture-paper {
-    background-color: #fdf6e3;
-    background-image: radial-gradient(#dcd5c0 1px, transparent 0);
-    background-size: 24px 24px;
-    position: relative;
-    color: #433422;
-  }
-
-  .texture-paper::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: url("https://www.transparenttextures.com/patterns/felt.png");
-    opacity: 0.1;
-    pointer-events: none;
-  }
-
-  .texture-grid {
-    background-color: #020617;
-    background-image: 
-      linear-gradient(to right, rgba(56, 189, 248, 0.1) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(56, 189, 248, 0.1) 1px, transparent 1px);
-    background-size: 40px 40px;
-  }
-
-  .texture-blueprint {
-    background-color: #f8fafc;
-    background-image: 
-      linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
-    background-size: 20px 20px;
-  }
-
-  /* Manuscript Effects */
-  @keyframes inkBleed {
-    0% { opacity: 0; filter: blur(5px); transform: scale(0.98); }
-    100% { opacity: 1; filter: blur(0); transform: scale(1); }
-  }
-
-  .ink-bleed {
-    animation: inkBleed 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-
-  .torn-edge-mask {
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.05' numOctaves='5'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
-    mask-size: cover;
-  }
-
-  .papyrus-texture {
-    background-color: #e4d5b7;
-    background-image: url("https://www.transparenttextures.com/patterns/handmade-paper.png");
-    box-shadow: 
-      inset 0 0 100px rgba(0,0,0,0.05),
-      2px 2px 10px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 }

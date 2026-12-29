@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
+import { useTerminology } from "@/components/terminology-provider";
 import { loginAction } from "@/app/login/actions";
 
 export function LoginForm({
@@ -21,10 +22,11 @@ export function LoginForm({
   confirmedNotice?: string;
 }) {
   const [state, action, isPending] = useActionState(loginAction, undefined);
+  const { terms } = useTerminology("login-neutral");
 
   if (!hasSupabaseEnv()) {
     return (
-      <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <Card className="hd-surface w-full max-w-md rounded-2xl border">
         <CardContent className="pt-6">
           <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
             يرجى ضبط مفاتيح Supabase في .env.local أولاً.
@@ -35,13 +37,13 @@ export function LoginForm({
   }
 
   return (
-    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+    <Card className="hd-surface w-full max-w-md rounded-2xl border">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight text-[var(--hd-ink)]">
           تسجيل الدخول
         </CardTitle>
-        <p className="text-center text-sm text-balance text-slate-600 dark:text-slate-300">
-          ادخل إلى مساحة عمل المحاضر لإدارة المقررات وجلسات الحضور.
+        <p className="text-center text-sm leading-[1.6] text-balance text-[var(--hd-ink-muted)]">
+          {terms.auth.loginSubtitle}
         </p>
       </CardHeader>
       <CardContent>
@@ -77,7 +79,7 @@ export function LoginForm({
               dir="ltr"
               placeholder="name@university.edu"
               required
-              className="hd-input min-h-[44px] rounded-xl text-start"
+              className="hd-input min-h-[44px] rounded-[10px] text-start"
             />
           </div>
 
@@ -88,7 +90,7 @@ export function LoginForm({
               </Label>
               <Link
                 href="/forgot-password"
-                className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--hd-accent)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] rounded"
               >
                 <span>نسيت كلمة المرور؟</span>
                 <NavLinkStatusIndicator />
@@ -100,7 +102,7 @@ export function LoginForm({
               type="password"
               autoComplete="current-password"
               required
-              className="hd-input min-h-[44px] rounded-xl"
+              className="hd-input min-h-[44px] rounded-[10px]"
             />
           </div>
 
@@ -127,7 +129,7 @@ export function LoginForm({
             ليس لديك حساب؟{" "}
             <Link
               href="/signup"
-              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+              className="inline-flex items-center gap-1 text-[var(--hd-accent)] font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] rounded"
             >
               <span>إنشاء حساب جديد</span>
               <NavLinkStatusIndicator />

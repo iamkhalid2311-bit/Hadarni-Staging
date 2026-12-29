@@ -638,7 +638,7 @@ export default function StudentsPage() {
             type="button"
             onClick={openAddStudentModal}
             disabled={loading || courses.length === 0}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] focus-visible:ring-offset-2 disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>إضافة طالب</span>
@@ -737,7 +737,7 @@ export default function StudentsPage() {
             <button
               type="button"
               onClick={loadData}
-              className="rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
+              className="rounded-[10px] hd-btn-primary px-5 py-2 text-sm font-bold transition"
             >
               إعادة المحاولة
             </button>
@@ -825,7 +825,7 @@ export default function StudentsPage() {
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Link
                     href={`/instructor/courses/${s.course_id}`}
-                    className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--hd-accent)] font-bold hover:underline"
                   >
                     <span>{s.course_title}</span>
                     <NavLinkStatusIndicator />
@@ -848,7 +848,7 @@ export default function StudentsPage() {
                   <span
                     className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                       s.has_device_bound
-                        ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                        ? "bg-blue-500/10 text-[var(--hd-accent)]"
                         : "bg-gray-500/10 text-gray-500"
                     }`}
                   >
@@ -916,7 +916,7 @@ export default function StudentsPage() {
                       setEditCode(s.student_code);
                       setEditYear(s.academic_year ?? "");
                     }}
-                    className="shrink-0 inline-flex min-h-[44px] items-center gap-1 rounded-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-3.5 py-2 text-xs font-bold transition"
+                    className="shrink-0 inline-flex min-h-[44px] items-center gap-1 rounded-[10px] bg-blue-500/10 text-[var(--hd-accent)] hover:bg-blue-500/20 px-3.5 py-2 text-xs font-bold transition"
                   >
                     تعديل
                   </button>
@@ -939,7 +939,7 @@ export default function StudentsPage() {
             <button
               type="button"
               onClick={loadData}
-              className="rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold transition"
+              className="rounded-[10px] hd-btn-primary px-5 py-2 text-sm font-bold transition"
             >
               إعادة المحاولة
             </button>
@@ -999,7 +999,7 @@ export default function StudentsPage() {
                       <Link
                         href={`/instructor/courses/${s.course_id}`}
                         title={s.course_title}
-                        className="inline-flex max-w-full items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                        className="inline-flex max-w-full items-center gap-1 text-[var(--hd-accent)] font-bold hover:underline"
                       >
                         <span className="truncate">{s.course_title}</span>
                         <NavLinkStatusIndicator />
@@ -1028,7 +1028,7 @@ export default function StudentsPage() {
                         <span
                           className={`px-2 py-0.5 rounded-md text-xs font-bold whitespace-nowrap ${
                             s.has_device_bound
-                              ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                              ? "bg-blue-500/10 text-[var(--hd-accent)]"
                               : "bg-gray-500/10 text-gray-500"
                           }`}
                         >
@@ -1100,7 +1100,7 @@ export default function StudentsPage() {
                             setEditCode(s.student_code);
                             setEditYear(s.academic_year ?? "");
                           }}
-                          className="min-h-[40px] bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition"
+                          className="min-h-[40px] bg-blue-500/10 text-[var(--hd-accent)] hover:bg-blue-500/20 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition"
                         >
                           تعديل
                         </button>
@@ -1211,7 +1211,7 @@ export default function StudentsPage() {
                 setEditCode(targetStudent.student_code);
                 setEditYear(targetStudent.academic_year ?? "");
               }}
-              className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex w-full min-h-[42px] items-center gap-2 rounded-lg px-3 py-2 text-start text-[var(--hd-accent)] hover:bg-blue-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>تعديل البيانات</span>
@@ -1267,6 +1267,12 @@ export default function StudentsPage() {
           maxWidthClass="max-w-lg"
           ariaLabelledBy="add-student-modal-title"
           className="space-y-4"
+          onClose={() => {
+            if (!isAdding) {
+              setIsAddOpen(false);
+            }
+          }}
+          closeOnBackdrop={!isAdding}
         >
           <form onSubmit={handleAddStudentSubmit} noValidate className="space-y-4">
             <div className="space-y-1">
@@ -1443,7 +1449,7 @@ export default function StudentsPage() {
                 type="submit"
                 disabled={isAdding}
                 aria-busy={isAdding}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {isAdding && <LoadingSpinner size="sm" />}
                 <span>{isAdding ? "جاري الإضافة..." : "حفظ وإضافة"}</span>
@@ -1599,7 +1605,7 @@ export default function StudentsPage() {
                 type="submit"
                 disabled={busy}
                 aria-busy={busy}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {busy && <LoadingSpinner size="sm" />}
                 <span>{busy ? "جاري الحفظ..." : "حفظ"}</span>

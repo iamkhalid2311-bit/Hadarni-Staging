@@ -20,8 +20,9 @@ export function ThemeToggle() {
 
   return (
     <button
+      type="button"
       onClick={() => toggleTheme()}
-      className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-black/8 dark:border-white/10 text-soul-fg/80 hover:bg-black/5 hover:text-soul-fg dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white transition"
+      className="flex h-11 w-11 sm:h-[42px] sm:w-[42px] items-center justify-center rounded-[10px] border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-ink-muted)] hover:bg-[var(--hd-surface-subtle)] hover:text-[var(--hd-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] transition"
       aria-label="تبديل المظهر"
     >
       {currentTheme === "dark" ? (

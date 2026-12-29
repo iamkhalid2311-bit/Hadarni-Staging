@@ -497,7 +497,7 @@ export function SecurityDashboardPanel({
         </div>
         <div className="hd-surface rounded-2xl p-4 space-y-1 border-blue-500/35 bg-blue-500/5">
           <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">طلبات استعادة معلّقة</span>
-          <p className="text-2xl font-black tabular-nums text-blue-600 dark:text-blue-400">
+          <p className="text-2xl font-black tabular-nums text-[var(--hd-accent)]">
             {data.metrics.pendingRecoveries}
           </p>
         </div>
@@ -529,7 +529,7 @@ export function SecurityDashboardPanel({
           onClick={() => setTab("alerts")}
           className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "alerts"
-              ? "bg-blue-600 text-white shadow-xs"
+              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
               : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
@@ -551,7 +551,7 @@ export function SecurityDashboardPanel({
           onClick={() => setTab("recovery")}
           className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "recovery"
-              ? "bg-blue-600 text-white shadow-xs"
+              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
               : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
@@ -573,7 +573,7 @@ export function SecurityDashboardPanel({
           onClick={() => setTab("enrollment")}
           className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "enrollment"
-              ? "bg-blue-600 text-white shadow-xs"
+              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
               : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
@@ -595,7 +595,7 @@ export function SecurityDashboardPanel({
           onClick={() => setTab("trust")}
           className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "trust"
-              ? "bg-blue-600 text-white shadow-xs"
+              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
               : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
@@ -617,7 +617,7 @@ export function SecurityDashboardPanel({
           onClick={() => setTab("report")}
           className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
             tab === "report"
-              ? "bg-blue-600 text-white shadow-xs"
+              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
               : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
           }`}
         >
@@ -645,6 +645,8 @@ export function SecurityDashboardPanel({
               <div className="hd-surface rounded-2xl p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                   <input
+                    id="security-alerts-search"
+                    name="studentQuery"
                     type="search"
                     aria-label="بحث في التنبيهات"
                     placeholder="بحث بطالب / كود / مرجع مفتاح..."
@@ -675,7 +677,7 @@ export function SecurityDashboardPanel({
                       disabled={loading}
                       aria-busy={loading}
                       onClick={() => reloadDashboard()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-50 transition"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] hd-btn-primary px-4 py-2 text-xs font-bold disabled:opacity-50 transition"
                     >
                       {loading && <LoadingSpinner size="xs" />}
                       <span>تطبيق</span>
@@ -686,6 +688,8 @@ export function SecurityDashboardPanel({
                 {filtersExpanded && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-black/8 dark:border-white/10">
                     <select
+                      id="security-filter-risk"
+                      name="riskLevel"
                       aria-label="تصفية مستوى الخطورة"
                       value={filters.riskLevel ?? "ALL"}
                       onChange={(e) => {
@@ -705,6 +709,8 @@ export function SecurityDashboardPanel({
                     </select>
 
                     <select
+                      id="security-filter-event"
+                      name="eventType"
                       aria-label="تصفية نوع الحدث"
                       value={filters.eventType ?? "ALL"}
                       onChange={(e) => {
@@ -726,6 +732,8 @@ export function SecurityDashboardPanel({
                     </select>
 
                     <select
+                      id="security-filter-review"
+                      name="reviewStatus"
                       aria-label="تصفية حالة المراجعة"
                       value={filters.reviewStatus ?? "all"}
                       onChange={(e) => {
@@ -744,6 +752,8 @@ export function SecurityDashboardPanel({
                     </select>
 
                     <select
+                      id="security-filter-date"
+                      name="dateRange"
                       aria-label="الفترة الزمنية"
                       value={filters.dateRange ?? "30d"}
                       onChange={(e) => {
@@ -763,6 +773,8 @@ export function SecurityDashboardPanel({
                     </select>
 
                     <select
+                      id="security-filter-session"
+                      name="sessionId"
                       aria-label="تصفية حسب الجلسة"
                       value={filters.sessionId ?? ""}
                       onChange={(e) => {
@@ -789,7 +801,7 @@ export function SecurityDashboardPanel({
                       onClick={() => setViewMode("grouped")}
                       className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
                         viewMode === "grouped"
-                          ? "bg-blue-600 text-white"
+                          ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)]"
                           : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
                       }`}
                     >
@@ -800,7 +812,7 @@ export function SecurityDashboardPanel({
                       onClick={() => setViewMode("all")}
                       className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
                         viewMode === "all"
-                          ? "bg-blue-600 text-white"
+                          ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)]"
                           : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
                       }`}
                     >
@@ -815,7 +827,7 @@ export function SecurityDashboardPanel({
           {viewMode === "grouped" ? (
             <div className="space-y-3">
               {data.groupedAlerts.length === 0 ? (
-                <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
+                <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
                   لا توجد أحداث أمنية مطابقة للتصفية الحالية.
                 </div>
               ) : (
@@ -825,7 +837,7 @@ export function SecurityDashboardPanel({
                   return (
                     <div
                       key={grp.groupKey}
-                      className={`glass-panel rounded-2xl p-4 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                      className={`hd-surface rounded-2xl p-4 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                         grp.risk_level === "HIGH" && !grp.allReviewed
                           ? "border-red-500/40 bg-red-500/5"
                           : "border-black/10 dark:border-white/10"
@@ -895,7 +907,7 @@ export function SecurityDashboardPanel({
                               setSelectedEvent(matchingEvent);
                               setReviewNote(matchingEvent.review_note ?? "");
                             }}
-                            className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 text-xs font-bold"
+                            className="inline-flex items-center gap-1 rounded-xl hd-btn-primary px-3.5 py-1.5 text-xs font-bold"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>{grp.allReviewed ? "التفاصيل" : "فتح ومراجعة"}</span>
@@ -908,7 +920,7 @@ export function SecurityDashboardPanel({
               )}
             </div>
           ) : (
-            <div className="glass-panel rounded-2xl overflow-x-auto">
+            <div className="hd-surface rounded-2xl overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead className="bg-black/5 dark:bg-white/5">
                   <tr>
@@ -950,7 +962,7 @@ export function SecurityDashboardPanel({
                             setSelectedEvent(ev);
                             setReviewNote(ev.review_note ?? "");
                           }}
-                          className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                          className="text-[var(--hd-accent)] font-bold hover:underline"
                         >
                           تفاصيل
                         </button>
@@ -980,14 +992,14 @@ export function SecurityDashboardPanel({
           className="space-y-4"
         >
           {data.recoveryRequests.length === 0 ? (
-            <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
               لا توجد طلبات استعادة مفتاح جهاز حالياً.
             </div>
           ) : (
             data.recoveryRequests.map((req) => (
               <div
                 key={req.id}
-                className={`glass-panel rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                className={`hd-surface rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   req.status === "pending"
                     ? "border-amber-500/40 bg-amber-500/5"
                     : "border-black/10 dark:border-white/10"
@@ -1087,14 +1099,14 @@ export function SecurityDashboardPanel({
             </div>
           )}
           {data.enrollmentRequests.length === 0 ? (
-            <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
               لا توجد طلبات تسجيل أولى لأجهزة الطلاب حالياً.
             </div>
           ) : (
             data.enrollmentRequests.map((req) => (
               <div
                 key={req.id}
-                className={`glass-panel rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                className={`hd-surface rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   req.status === "pending"
                     ? "border-amber-500/40 bg-amber-500/5"
                     : "border-black/10 dark:border-white/10"
@@ -1173,7 +1185,7 @@ export function SecurityDashboardPanel({
           id="sec-panel-trust"
           role="tabpanel"
           aria-labelledby="sec-tab-trust"
-          className="glass-panel rounded-2xl overflow-x-auto"
+          className="hd-surface rounded-2xl overflow-x-auto"
         >
           <table className="w-full text-right text-xs">
             <thead className="bg-black/5 dark:bg-white/5">
@@ -1260,7 +1272,7 @@ export function SecurityDashboardPanel({
                       disabled={loadingTrustStudentId !== null}
                       aria-busy={loadingTrustStudentId === stu.student_id}
                       onClick={() => openStudentTrustHistory(stu.student_id)}
-                      className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold hover:underline disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 text-[var(--hd-accent)] font-bold hover:underline disabled:opacity-50"
                     >
                       {loadingTrustStudentId === stu.student_id && <LoadingSpinner size="xs" />}
                       <span>
@@ -1285,7 +1297,7 @@ export function SecurityDashboardPanel({
           aria-labelledby="sec-tab-report"
           className="space-y-5"
         >
-          <div className="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="hd-surface rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <select
               aria-label="اختيار الجلسة للتقرير الأمني"
               value={reportSessionId}
@@ -1308,7 +1320,7 @@ export function SecurityDashboardPanel({
               disabled={!reportSessionId || loadingReport}
               aria-busy={loadingReport}
               onClick={() => loadSessionReport(reportSessionId)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-3 text-sm font-bold"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] hd-btn-primary disabled:opacity-50 px-5 py-3 text-sm font-bold"
             >
               {loadingReport && <LoadingSpinner size="sm" />}
               <span>{loadingReport ? "جاري التحميل..." : "تحديث التقرير"}</span>
@@ -1317,7 +1329,7 @@ export function SecurityDashboardPanel({
 
           {sessionReport ? (
             <div className="space-y-5">
-              <div className="glass-panel rounded-2xl p-5 space-y-2">
+              <div className="hd-surface rounded-2xl p-5 space-y-2">
                 <h2 className="text-lg font-extrabold">
                   تقرير ما بعد المحاضرة — {sessionReport.session.course_title}
                 </h2>
@@ -1330,7 +1342,7 @@ export function SecurityDashboardPanel({
               </div>
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="glass-panel rounded-2xl p-4">
+                <div className="hd-surface rounded-2xl p-4">
                   <span className="text-xs opacity-70">إجمالي الحضور الناجح</span>
                   <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
                     {sessionReport.totalSuccessfulAttendance}
@@ -1340,20 +1352,20 @@ export function SecurityDashboardPanel({
                     {sessionReport.manualAttendanceCount}
                   </span>
                 </div>
-                <div className="glass-panel rounded-2xl p-4">
+                <div className="hd-surface rounded-2xl p-4">
                   <span className="text-xs opacity-70">محاولات انتحال / تعارض هوية</span>
                   <p className="text-2xl font-black text-red-600 dark:text-red-400">
                     {sessionReport.identityMismatchAttempts}
                   </p>
                 </div>
-                <div className="glass-panel rounded-2xl p-4">
+                <div className="hd-surface rounded-2xl p-4">
                   <span className="text-xs opacity-70">تحديات معادة / قفل الجلسة</span>
                   <p className="text-2xl font-black text-red-600 dark:text-red-400">
                     {sessionReport.challengeReplayAttempts +
                       sessionReport.suspiciousCredentialActivity}
                   </p>
                 </div>
-                <div className="glass-panel rounded-2xl p-4">
+                <div className="hd-surface rounded-2xl p-4">
                   <span className="text-xs opacity-70">إخفاقات توثيق / حدود / استعادة</span>
                   <p className="text-2xl font-black text-amber-600 dark:text-amber-400">
                     {sessionReport.authenticationFailures +
@@ -1368,7 +1380,7 @@ export function SecurityDashboardPanel({
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="glass-panel rounded-2xl p-5 space-y-3 border-red-500/30">
+                <div className="hd-surface rounded-2xl p-5 space-y-3 border-red-500/30">
                   <h3 className="text-sm font-extrabold text-red-600 dark:text-red-300">
                     انتهاكات تقنية وتشفيرية مؤكدة ({sessionReport.confirmedViolations.length})
                   </h3>
@@ -1394,7 +1406,7 @@ export function SecurityDashboardPanel({
                   )}
                 </div>
 
-                <div className="glass-panel rounded-2xl p-5 space-y-3 border-amber-500/30">
+                <div className="hd-surface rounded-2xl p-5 space-y-3 border-amber-500/30">
                   <h3 className="text-sm font-extrabold text-amber-700 dark:text-amber-300">
                     سلوكيات أو إخفاقات للمراجعة البشرية ({sessionReport.suspiciousForReview.length})
                   </h3>
@@ -1422,7 +1434,7 @@ export function SecurityDashboardPanel({
               </div>
             </div>
           ) : (
-            <div className="glass-panel rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
               اختر جلسة لعرض تقرير ما بعد المحاضرة الأمني.
             </div>
           )}
@@ -1430,7 +1442,7 @@ export function SecurityDashboardPanel({
       )}
 
       {/* Honest Security Assurance Notice */}
-      <footer className="glass-panel rounded-2xl p-4 text-xs opacity-75 space-y-1">
+      <footer className="hd-surface rounded-2xl p-4 text-xs opacity-75 space-y-1">
         <p className="font-bold flex items-center gap-1.5">
           <ShieldCheck className="h-4 w-4 text-blue-500" />
           ملاحظة الدقة الأمنية:
@@ -1514,7 +1526,7 @@ export function SecurityDashboardPanel({
                   disabled={reviewBusy}
                   aria-busy={reviewBusy}
                   onClick={() => handleMarkReviewed(selectedEvent.id, false)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] hd-btn-primary px-4 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] disabled:opacity-50"
                 >
                   {reviewBusy && <LoadingSpinner size="xs" />}
                   <span>{reviewBusy ? "جاري الحفظ..." : "تسجيل مراجعة هذا السجل"}</span>

@@ -14,11 +14,9 @@
    ========================================================================== */
 
 .shell {
-  --hd-canvas: #f6f5f2;
-  --hd-surface: #ffffff;
-  --hd-surface-recessed: #efece6;
-  --hd-surface-hover: #f8f7f4;
-  --hd-surface-elevated: #ffffff;
+  --hd-surface-recessed: var(--hd-surface-subtle);
+  --hd-surface-hover: var(--hd-surface-subtle);
+  --hd-surface-elevated: var(--hd-surface);
 
   --hd-focal-bg: linear-gradient(150deg, #0f172a 0%, #16233f 58%, #1b2c4e 100%);
   --hd-focal-active-bg: linear-gradient(150deg, #0b261e 0%, #0f3328 58%, #144133 100%);
@@ -27,24 +25,23 @@
   --hd-focal-ink: #f8fafc;
   --hd-focal-muted: #cbd5e1;
 
-  --hd-glass-bg: rgba(255, 254, 251, 0.80);
-  --hd-glass-ink: #141210;
-  --hd-glass-border: rgba(20, 18, 16, 0.10);
+  --hd-glass-bg: var(--hd-chrome-bg);
+  --hd-glass-ink: var(--hd-ink);
+  --hd-glass-border: var(--hd-chrome-border);
   --hd-glass-rim: rgba(255, 255, 255, 0.94);
 
-  --hd-ink: #141210;
-  --hd-ink-2: #4a433d;
-  --hd-ink-3: #665e57;
+  --hd-ink-2: var(--hd-ink-muted);
+  --hd-ink-3: var(--hd-ink-muted);
 
-  --hd-hairline: rgba(20, 18, 16, 0.085);
-  --hd-hairline-strong: rgba(20, 18, 16, 0.16);
+  --hd-hairline: var(--hd-border);
+  --hd-hairline-strong: var(--hd-border-control);
 
-  --hd-blue-solid: #2563eb;
-  --hd-blue-solid-hover: #1d4ed8;
-  --hd-blue-on-solid: #ffffff;
-  --hd-blue-ink: #1d4ed8;
-  --hd-blue-tint: rgba(37, 99, 235, 0.10);
-  --hd-blue-ring: #0071e3;
+  --hd-blue-solid: var(--hd-accent);
+  --hd-blue-solid-hover: var(--hd-accent-hover);
+  --hd-blue-on-solid: var(--hd-accent-ink);
+  --hd-blue-ink: var(--hd-accent);
+  --hd-blue-tint: var(--hd-accent-soft);
+  --hd-blue-ring: var(--hd-accent);
 
   --hd-green-ink: #065f46;
   --hd-green-tint: rgba(5, 150, 105, 0.10);

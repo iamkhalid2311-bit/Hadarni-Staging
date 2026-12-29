@@ -145,7 +145,7 @@ export function NavLinkStatusIndicator({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-2 w-2 items-center justify-center shrink-0 rounded-full bg-blue-600 dark:bg-blue-400 transition-opacity duration-150",
+        "inline-flex h-2 w-2 items-center justify-center shrink-0 rounded-full bg-[var(--hd-accent)] transition-opacity duration-150",
         pending ? "opacity-100 animate-pulse motion-reduce:animate-none" : "opacity-0",
         className
       )}
@@ -169,7 +169,7 @@ export function InlineLoadingBanner({
       aria-live="polite"
       aria-busy="true"
       className={cn(
-        "inline-flex items-center justify-center gap-2.5 rounded-xl border border-blue-500/25 bg-blue-500/10 px-4 py-2.5 text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300",
+        "inline-flex items-center justify-center gap-2.5 rounded-[10px] border border-[var(--hd-info-border)] bg-[var(--hd-info-bg)] px-4 py-2.5 text-xs sm:text-sm font-bold text-[var(--hd-info-ink)]",
         className
       )}
     >

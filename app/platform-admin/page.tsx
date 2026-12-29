@@ -14,7 +14,7 @@ export default async function PlatformAdminPage() {
   const data = await getPlatformWorkspaceDataAction();
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+    <main className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
       <SurfaceCard className="border-amber-500/25 dark:border-amber-400/25">
         <PageHeader
           eyebrow="إدارة المنصة — صلاحية عليا"

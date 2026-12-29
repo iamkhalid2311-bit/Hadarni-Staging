@@ -8,14 +8,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
+import { useTerminology } from "@/components/terminology-provider";
+import {
+  PROFESSIONAL_TITLE_OPTIONS,
+  type ProfessionalTitle,
+} from "@/lib/terminology";
 import { signupAction } from "@/app/login/actions";
 
 export function SignupForm() {
   const [state, action, isPending] = useActionState(signupAction, undefined);
+  const { professionalTitle, setProfessionalTitle, terms } =
+    useTerminology("signup-draft");
 
   if (!hasSupabaseEnv()) {
     return (
-      <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <Card className="hd-surface w-full max-w-md rounded-2xl border">
         <CardContent className="pt-6">
           <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
             يرجى ضبط مفاتيح Supabase في .env.local أولاً.
@@ -26,13 +33,13 @@ export function SignupForm() {
   }
 
   return (
-    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+    <Card className="hd-surface w-full max-w-md rounded-2xl border">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight text-[var(--hd-ink)]">
           إنشاء حساب جديد
         </CardTitle>
-        <p className="text-center text-sm text-balance text-slate-600 dark:text-slate-300">
-          أنشئ مساحة عمل مستقلة لإدارة مقرراتك وحضور طلابك.
+        <p className="text-center text-sm leading-[1.6] text-balance text-[var(--hd-ink-muted)]">
+          {terms.auth.signupSubtitle}
         </p>
       </CardHeader>
       <CardContent>
@@ -47,10 +54,30 @@ export function SignupForm() {
               type="text"
               autoComplete="name"
               dir="rtl"
-              placeholder="د. أحمد محمد"
+              placeholder={terms.auth.namePlaceholder}
               required
-              className="hd-input min-h-[44px] rounded-xl px-3.5 text-right placeholder:text-right"
+              className="hd-input min-h-[44px] rounded-[10px] px-3.5 text-start placeholder:text-start"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="signup-professional-title" className="text-sm font-bold">
+              الصفة المهنية <span className="text-xs font-normal text-[var(--hd-ink-muted)]">(لتخصيص العرض)</span>
+            </Label>
+            <select
+              id="signup-professional-title"
+              value={professionalTitle}
+              onChange={(e) =>
+                setProfessionalTitle(e.target.value as ProfessionalTitle)
+              }
+              className="hd-input min-h-[44px] w-full rounded-[10px] px-3 text-sm font-semibold"
+            >
+              {PROFESSIONAL_TITLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label} — {opt.hint}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-2">
@@ -65,7 +92,7 @@ export function SignupForm() {
               dir="ltr"
               placeholder="name@university.edu"
               required
-              className="hd-input min-h-[44px] rounded-xl text-start"
+              className="hd-input min-h-[44px] rounded-[10px] text-start"
             />
           </div>
 
@@ -80,7 +107,7 @@ export function SignupForm() {
               autoComplete="new-password"
               minLength={8}
               required
-              className="hd-input min-h-[44px] rounded-xl"
+              className="hd-input min-h-[44px] rounded-[10px]"
             />
             <p className="text-xs text-slate-500 dark:text-slate-400">
               يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.
@@ -119,7 +146,7 @@ export function SignupForm() {
             لديك حساب بالفعل؟{" "}
             <Link
               href="/login"
-              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+              className="inline-flex items-center gap-1 text-[var(--hd-accent)] font-bold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] rounded"
             >
               <span>تسجيل الدخول</span>
               <NavLinkStatusIndicator />

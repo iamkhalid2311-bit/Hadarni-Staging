@@ -3,6 +3,7 @@ import "./globals.css";
 import { Tajawal, Amiri } from "next/font/google";
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { TerminologyProvider } from "@/components/terminology-provider";
 import { GlobalLoadingProvider } from "@/components/ui/global-loading-provider";
 
 const tajawal = Tajawal({
@@ -17,7 +18,20 @@ const amiri = Amiri({
   weight: ["400", "700"],
 });
 
+function resolveMetadataBase(): URL | undefined {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return undefined;
+  try {
+    return new URL(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+const resolvedMetadataBase = resolveMetadataBase();
+
 export const metadata: Metadata = {
+  ...(resolvedMetadataBase ? { metadataBase: resolvedMetadataBase } : {}),
   title: {
     default: "حضّرني | نظام إدارة الحضور الذكي",
     template: "%s | حضّرني",
@@ -73,15 +87,17 @@ export default async function RootLayout({
         className="min-h-full flex flex-col font-sans relative transition-colors duration-500 bg-background text-foreground"
         suppressHydrationWarning
       >
-        {/* Full-page background layer */}
+        {/* Subtle calm background wash */}
         <div className="fixed inset-0 -z-10 pointer-events-none" aria-hidden="true">
-          <div className="absolute inset-0 bg-[radial-gradient(1200px_600px_at_60%_-5%,rgba(56,189,248,0.14),transparent_55%),radial-gradient(900px_500px_at_90%_10%,rgba(37,99,235,0.12),transparent_60%),radial-gradient(800px_400px_at_10%_80%,rgba(245,158,11,0.07),transparent_55%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(1000px_520px_at_50%_-10%,var(--hd-accent-soft),transparent_62%)] opacity-55" />
         </div>
         
         <ThemeProvider>
-          <GlobalLoadingProvider>
-            {children}
-          </GlobalLoadingProvider>
+          <TerminologyProvider>
+            <GlobalLoadingProvider>
+              {children}
+            </GlobalLoadingProvider>
+          </TerminologyProvider>
         </ThemeProvider>
       </body>
     </html>

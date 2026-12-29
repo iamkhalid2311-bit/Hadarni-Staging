@@ -1240,7 +1240,7 @@ export default function InstructorSessionsPage() {
               <button
                 type="button"
                 onClick={handleToggleBrowserFullscreen}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 text-xs font-bold transition shadow-xs"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl hd-btn-primary px-3 text-xs font-bold transition shadow-xs"
                 title="تفعيل وضع ملء الشاشة للعرض"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -1484,7 +1484,7 @@ export default function InstructorSessionsPage() {
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-extrabold">{req.student_name}</span>
-                          <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                          <span className="font-mono font-bold text-[var(--hd-accent)]">
                             {req.student_code}
                           </span>
                         </div>
@@ -1732,7 +1732,7 @@ export default function InstructorSessionsPage() {
           <button
             type="button"
             onClick={() => reloadManagementData(selectedCourseId || undefined)}
-            className="inline-flex items-center gap-2 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
+            className="inline-flex items-center gap-2 rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold transition"
           >
             إعادة المحاولة
           </button>
@@ -1745,7 +1745,7 @@ export default function InstructorSessionsPage() {
           </p>
           <Link
             href="/instructor/courses"
-            className="inline-block rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-sm font-bold transition"
+            className="inline-block rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold transition"
           >
             الانتقال إلى المواد الدراسية
           </Link>
@@ -1763,7 +1763,7 @@ export default function InstructorSessionsPage() {
               globalOpenSession.lifecycle_status === "active" && globalRemainingMs > 0;
             const globalExtending = extendingState?.sessionId === globalOpenSession.id;
             return (
-              <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="hd-surface rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
                     {globalActive
@@ -1789,7 +1789,7 @@ export default function InstructorSessionsPage() {
                         disabled={Boolean(extendingState)}
                         aria-busy={globalExtending && extendingState?.minutes === 15}
                         onClick={() => handleExtendSession(globalOpenSession, 15)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
                       >
                         {globalExtending && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
                         <span>+15 دقيقة</span>
@@ -1799,7 +1799,7 @@ export default function InstructorSessionsPage() {
                         disabled={Boolean(extendingState)}
                         aria-busy={globalExtending && extendingState?.minutes === 30}
                         onClick={() => handleExtendSession(globalOpenSession, 30)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
                       >
                         {globalExtending && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
                         <span>+30 دقيقة</span>
@@ -1809,7 +1809,7 @@ export default function InstructorSessionsPage() {
                         disabled={openingQrSessionId === globalOpenSession.id}
                         aria-busy={openingQrSessionId === globalOpenSession.id}
                         onClick={() => handleOpenQrPresentation(globalOpenSession)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition disabled:opacity-50"
                       >
                         {openingQrSessionId === globalOpenSession.id ? (
                           <LoadingSpinner size="sm" />
@@ -1869,7 +1869,7 @@ export default function InstructorSessionsPage() {
                   onClick={handleStartSession}
                   disabled={!selectedCourseId || startingBusy || Boolean(globalOpenSession)}
                   aria-busy={startingBusy}
-                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-[10px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-2.5 px-4 text-sm font-bold transition"
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-[10px] hd-btn-primary disabled:opacity-50 py-2.5 px-4 text-sm font-bold transition"
                 >
                   {startingBusy ? <LoadingSpinner size="sm" /> : <QrCode className="h-4 w-4" />}
                   <span>{startingBusy ? "جاري إنشاء الجلسة..." : "بدء جلسة جديدة"}</span>
@@ -1884,7 +1884,7 @@ export default function InstructorSessionsPage() {
                 </span>
                 <Link
                   href={`/instructor/courses/${selectedCourse.id}`}
-                  className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                  className="text-[var(--hd-accent)] font-bold hover:underline"
                 >
                   إدارة طلاب وإعدادات المادة &larr;
                 </Link>
@@ -1977,7 +1977,7 @@ export default function InstructorSessionsPage() {
                               disabled={openingQrSessionId === sess.id}
                               aria-busy={openingQrSessionId === sess.id}
                               onClick={() => handleOpenQrPresentation(sess)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition disabled:opacity-50"
                             >
                               {openingQrSessionId === sess.id ? (
                                 <LoadingSpinner size="sm" />

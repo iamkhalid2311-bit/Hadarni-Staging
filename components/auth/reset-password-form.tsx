@@ -14,12 +14,12 @@ export function ResetPasswordForm() {
   const [state, action, isPending] = useActionState(resetPasswordAction, undefined);
 
   return (
-    <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+    <Card className="hd-surface w-full max-w-md rounded-2xl border">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight text-[var(--hd-ink)]">
           تعيين كلمة مرور جديدة
         </CardTitle>
-        <p className="text-center text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-center text-sm leading-[1.6] text-[var(--hd-ink-muted)]">
           يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.
         </p>
       </CardHeader>
@@ -53,7 +53,7 @@ export function ResetPasswordForm() {
                 autoComplete="new-password"
                 minLength={8}
                 required
-                className="hd-input min-h-[44px] rounded-xl"
+                className="hd-input min-h-[44px] rounded-[10px]"
               />
             </div>
 
@@ -68,7 +68,7 @@ export function ResetPasswordForm() {
                 autoComplete="new-password"
                 minLength={8}
                 required
-                className="hd-input min-h-[44px] rounded-xl"
+                className="hd-input min-h-[44px] rounded-[10px]"
               />
             </div>
 
@@ -91,10 +91,10 @@ export function ResetPasswordForm() {
               <span>{isPending ? "جاري التحديث..." : "حفظ كلمة المرور الجديدة"}</span>
             </Button>
 
-            <p className="text-center text-sm pt-2 text-slate-600 dark:text-slate-300">
+            <p className="text-center text-sm pt-2 text-[var(--hd-ink-muted)]">
               <Link
                 href={ROUTES.login}
-                className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                className="inline-flex items-center gap-1 hd-link"
               >
                 <span>العودة إلى تسجيل الدخول</span>
                 <NavLinkStatusIndicator />

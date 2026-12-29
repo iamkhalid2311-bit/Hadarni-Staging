@@ -28,7 +28,7 @@ export default async function InstructorCourseDetailsPage({
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 text-center space-y-4">
         <h1 className="text-2xl font-bold">معرف المادة غير صالح</h1>
-        <Link href={ROUTES.instructorCourses} className="text-blue-600 font-bold hover:underline">
+        <Link href={ROUTES.instructorCourses} className="hd-link">
           العودة إلى المواد الدراسية
         </Link>
       </main>
@@ -48,7 +48,7 @@ export default async function InstructorCourseDetailsPage({
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 text-center space-y-4">
         <h1 className="text-2xl font-bold">المادة غير موجودة أو غير مصرح بالوصول إليها</h1>
-        <Link href={ROUTES.instructorCourses} className="text-blue-600 font-bold hover:underline">
+        <Link href={ROUTES.instructorCourses} className="hd-link">
           العودة إلى المواد الدراسية
         </Link>
       </main>

@@ -755,7 +755,7 @@ export default function StudentAttendPage() {
       <div className="min-h-screen flex items-center justify-center p-4 bg-background">
         <div
           role="alert"
-          className="glass-panel p-6 sm:p-8 rounded-3xl text-center max-w-md w-full border-red-500/30 bg-red-500/10 space-y-4"
+          className="hd-surface p-6 sm:p-8 rounded-2xl text-center max-w-md w-full border-red-500/30 bg-red-500/10 space-y-4"
         >
           <h1 className="text-2xl font-heading font-bold text-red-600 dark:text-red-400">
             تعذر فتح جلسة الحضور
@@ -804,7 +804,7 @@ export default function StudentAttendPage() {
                 id="student-code-input"
                 type="text"
                 required
-                className="hd-input w-full min-h-[48px] rounded-2xl p-3 text-center text-xl font-bold tracking-widest"
+                className="hd-input w-full min-h-[48px] rounded-[10px] p-3 text-center text-xl font-bold tracking-widest"
                 value={studentCode}
                 onChange={(e) => setStudentCode(e.target.value)}
                 placeholder="مثال: 20210015"
@@ -845,7 +845,7 @@ export default function StudentAttendPage() {
                   setEnrollmentSuccessNotice("");
                   setErrorMsg("");
                 }}
-                className="text-red-500 underline text-xs"
+                className="inline-flex min-h-[36px] items-center rounded-[8px] px-2.5 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] transition"
               >
                 تغيير
               </button>
@@ -883,7 +883,7 @@ export default function StudentAttendPage() {
                           setRefreshingStatus(false);
                         }
                       }}
-                      className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--hd-accent)] hover:underline disabled:opacity-50"
                     >
                       {refreshingStatus && <LoadingSpinner size="xs" />}
                       <span>{refreshingStatus ? "جاري التحديث..." : "تحديث الحالة الآن"}</span>
@@ -923,7 +923,7 @@ export default function StudentAttendPage() {
                     disabled={enrollmentBusy}
                     aria-busy={enrollmentBusy}
                     onClick={handleRequestFirstEnrollmentApproval}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary py-3 text-sm font-bold transition disabled:opacity-50"
                   >
                     {enrollmentBusy && <LoadingSpinner size="sm" />}
                     <span>
@@ -953,7 +953,7 @@ export default function StudentAttendPage() {
                   disabled={webAuthnRegistering}
                   aria-busy={webAuthnRegistering}
                   onClick={handleRegisterDeviceWebAuthn}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white py-3 text-sm font-bold transition disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary py-3 text-sm font-bold transition disabled:opacity-50"
                 >
                   {webAuthnRegistering && <LoadingSpinner size="sm" />}
                   <span>
@@ -1031,7 +1031,7 @@ export default function StudentAttendPage() {
                 <button
                   type="button"
                   onClick={() => fetchOptions(studentCode, { forceRefresh: true })}
-                  className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 text-xs font-bold transition"
+                  className="rounded-xl hd-btn-primary px-5 py-2.5 text-xs font-bold transition"
                 >
                   إعادة التحقق والمحاولة
                 </button>
@@ -1080,7 +1080,7 @@ export default function StudentAttendPage() {
                       setShowRecoveryForm((v) => !v);
                       setRecoveryFeedback(null);
                     }}
-                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline block mx-auto"
+                    className="text-xs font-bold text-[var(--hd-accent)] hover:underline block mx-auto"
                   >
                     {showRecoveryForm
                       ? "إخفاء نموذج استعادة مفتاح الجهاز"

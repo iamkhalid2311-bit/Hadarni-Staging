@@ -142,7 +142,7 @@ export default async function InstructorAnalyticsPage() {
             </p>
             <Link
               href={ROUTES.instructorCourses}
-              className="inline-flex text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+              className="inline-flex text-xs font-bold text-[var(--hd-accent)] hover:underline"
             >
               إضافة أول مادة دراسية
             </Link>
@@ -190,7 +190,7 @@ export default async function InstructorAnalyticsPage() {
                     </div>
                     <Link
                       href={ROUTES.instructorCourseDetail(c.id)}
-                      className="inline-flex w-full min-h-[38px] items-center justify-center rounded-[10px] border border-black/12 dark:border-white/15 bg-white/70 dark:bg-slate-900/50 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-600/10 transition"
+                      className="inline-flex w-full min-h-[38px] items-center justify-center rounded-[10px] border border-black/12 dark:border-white/15 bg-white/70 dark:bg-slate-900/50 text-xs font-bold text-[var(--hd-accent)] hover:bg-blue-600/10 transition"
                     >
                       فتح التقرير والطلاب
                     </Link>
@@ -244,7 +244,7 @@ export default async function InstructorAnalyticsPage() {
                       <td className="px-4 py-3.5">
                         <Link
                           href={ROUTES.instructorCourseDetail(c.id)}
-                          className="inline-flex min-h-[34px] items-center rounded-lg px-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-600/10 transition"
+                          className="inline-flex min-h-[34px] items-center rounded-lg px-2.5 text-xs font-bold text-[var(--hd-accent)] hover:bg-blue-600/10 transition"
                         >
                           فتح التقرير والطلاب
                         </Link>

@@ -19,7 +19,7 @@ export function ForgotPasswordForm() {
 
   if (!hasSupabaseEnv()) {
     return (
-      <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
+      <Card className="hd-surface w-full max-w-md rounded-2xl border">
         <CardContent className="pt-6">
           <p className="text-sm text-center font-semibold text-rose-600 dark:text-rose-300">
             يرجى ضبط مفاتيح Supabase في .env.local أولاً.
@@ -32,10 +32,10 @@ export function ForgotPasswordForm() {
   return (
     <Card className="hd-surface w-full max-w-md rounded-3xl border-0">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight">
+        <CardTitle className="text-center text-2xl font-heading font-extrabold tracking-tight text-[var(--hd-ink)]">
           استعادة كلمة المرور
         </CardTitle>
-        <p className="text-center text-sm text-balance text-slate-600 dark:text-slate-300">
+        <p className="text-center text-sm leading-[1.6] text-balance text-[var(--hd-ink-muted)]">
           أدخل بريدك الإلكتروني المسجل وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.
         </p>
       </CardHeader>
@@ -53,7 +53,7 @@ export function ForgotPasswordForm() {
               placeholder="name@university.edu"
               dir="ltr"
               required
-              className="hd-input min-h-[44px] rounded-xl text-start"
+              className="hd-input min-h-[44px] rounded-[10px] text-start"
             />
           </div>
 
@@ -85,11 +85,11 @@ export function ForgotPasswordForm() {
             <span>{isPending ? "جاري إرسال الرابط..." : "إرسال رابط الاستعادة"}</span>
           </Button>
 
-          <p className="text-center text-sm pt-2 text-slate-600 dark:text-slate-300">
+          <p className="text-center text-sm pt-2 text-[var(--hd-ink-muted)]">
             تذكرت كلمة المرور؟{" "}
             <Link
               href={ROUTES.login}
-              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+              className="inline-flex items-center gap-1 hd-link"
             >
               <span>العودة لتسجيل الدخول</span>
               <NavLinkStatusIndicator />

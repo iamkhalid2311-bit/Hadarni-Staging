@@ -331,7 +331,7 @@ export function CourseDetailsPanel({
         <div className="space-y-2 min-w-0">
           <Link
             href="/instructor/courses"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--hd-accent)] hover:underline"
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>العودة إلى المواد الدراسية</span>
@@ -342,7 +342,7 @@ export function CourseDetailsPanel({
               {course.title}
             </h1>
             {course.code && (
-              <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs px-2.5 py-1 rounded-md font-bold font-mono">
+              <span className="bg-blue-500/10 text-[var(--hd-accent)] text-xs px-2.5 py-1 rounded-md font-bold font-mono">
                 {course.code}
               </span>
             )}
@@ -361,7 +361,7 @@ export function CourseDetailsPanel({
           {!course.archived_at && (
             <Link
               href={`/instructor/attendance?courseId=${course.id}`}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs sm:text-sm font-bold transition"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] hd-btn-primary px-4 py-2 text-xs sm:text-sm font-bold transition"
             >
               <QrCode className="h-4 w-4" />
               <span>إدارة الجلسات</span>
@@ -397,7 +397,7 @@ export function CourseDetailsPanel({
             onClick={() => setTab("students")}
             className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
               tab === "students"
-                ? "bg-blue-600 text-white shadow-xs"
+                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
@@ -417,7 +417,7 @@ export function CourseDetailsPanel({
             onClick={() => setTab("sessions")}
             className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
               tab === "sessions"
-                ? "bg-blue-600 text-white shadow-xs"
+                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
@@ -437,7 +437,7 @@ export function CourseDetailsPanel({
             onClick={() => setTab("settings")}
             className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
               tab === "settings"
-                ? "bg-blue-600 text-white shadow-xs"
+                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
@@ -545,7 +545,7 @@ export function CourseDetailsPanel({
                           setStuCode(s.student_code);
                           setStuYear(s.academic_year ?? "");
                         }}
-                        className="rounded-[8px] bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2.5 py-1.5 font-bold"
+                        className="inline-flex min-h-[40px] items-center rounded-[10px] bg-blue-500/10 hover:bg-blue-500/20 text-[var(--hd-accent)] px-3 py-2 font-bold"
                       >
                         تعديل
                       </button>
@@ -553,7 +553,7 @@ export function CourseDetailsPanel({
                         <button
                           type="button"
                           onClick={() => setConfirmModal({ kind: "reset_fp", student: s })}
-                          className="rounded-[8px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2.5 py-1.5 font-bold"
+                          className="inline-flex min-h-[40px] items-center rounded-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-3 py-2 font-bold"
                         >
                           ريست
                         </button>
@@ -563,7 +563,7 @@ export function CourseDetailsPanel({
                         onClick={() =>
                           setConfirmModal({ kind: "remove_enrollment", student: s })
                         }
-                        className="rounded-[8px] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-2.5 py-1.5 font-bold"
+                        className="inline-flex min-h-[40px] items-center rounded-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-3 py-2 font-bold"
                       >
                         إزالة
                       </button>
@@ -678,7 +678,7 @@ export function CourseDetailsPanel({
                             setStuCode(s.student_code);
                             setStuYear(s.academic_year ?? "");
                           }}
-                          className="min-h-[38px] rounded-[8px] bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 px-2.5 py-1.5 text-xs font-bold"
+                          className="min-h-[38px] rounded-[8px] bg-blue-500/10 hover:bg-blue-500/20 text-[var(--hd-accent)] px-2.5 py-1.5 text-xs font-bold"
                         >
                           تعديل
                         </button>
@@ -718,7 +718,7 @@ export function CourseDetailsPanel({
           </div>
 
           {removedStudents.length > 0 && (
-            <div className="glass-panel rounded-2xl p-4 space-y-3 border border-amber-500/20">
+            <div className="hd-surface rounded-2xl p-4 space-y-3 border border-amber-500/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-extrabold">
@@ -841,7 +841,7 @@ export function CourseDetailsPanel({
                     </div>
                     <Link
                       href={`/instructor/attendance?courseId=${course.id}&sessionId=${s.id}`}
-                      className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold transition text-center"
+                      className="rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition text-center"
                     >
                       {active ? "فتح عرض QR" : "عرض سجل الجلسة"}
                     </Link>
@@ -897,7 +897,7 @@ export function CourseDetailsPanel({
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[42px] rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white py-2.5 text-sm font-bold disabled:opacity-50"
+              className="w-full min-h-[42px] rounded-[10px] hd-btn-primary py-2.5 text-sm font-bold disabled:opacity-50"
             >
               {busy ? "جاري الحفظ..." : "حفظ التغييرات"}
             </button>
@@ -1003,7 +1003,7 @@ export function CourseDetailsPanel({
                 type="submit"
                 disabled={busy}
                 aria-busy={busy}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {busy && <LoadingSpinner size="sm" />}
                 <span>{busy ? "جاري الحفظ..." : "حفظ"}</span>

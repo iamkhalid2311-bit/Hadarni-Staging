@@ -21,16 +21,16 @@ const buttonVariants = cva(
       },
       size: {
         default:
-          "h-10 gap-2 px-4 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
-        xs: "h-7 gap-1 rounded-[8px] px-2.5 text-xs in-data-[slot=button-group]:rounded-[10px] has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3",
+          "h-[42px] gap-2 px-4 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
+        xs: "h-8 gap-1 rounded-[8px] px-2.5 text-xs in-data-[slot=button-group]:rounded-[10px] has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-9 gap-1.5 rounded-[10px] px-3 text-xs sm:text-[0.8125rem] in-data-[slot=button-group]:rounded-[10px] has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-11 gap-2 px-5 has-data-[icon=inline-end]:pe-4 has-data-[icon=inline-start]:ps-4",
-        icon: "size-9",
+        icon: "size-10",
         "icon-xs":
-          "size-7 rounded-[8px] in-data-[slot=button-group]:rounded-[10px] [&_svg:not([class*='size-'])]:size-3",
+          "size-8 rounded-[8px] in-data-[slot=button-group]:rounded-[10px] [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":
-          "size-8 rounded-[8px] in-data-[slot=button-group]:rounded-[10px]",
-        "icon-lg": "size-10",
+          "size-9 rounded-[8px] in-data-[slot=button-group]:rounded-[10px]",
+        "icon-lg": "size-11",
       },
     },
     defaultVariants: {

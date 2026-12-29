@@ -137,7 +137,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
             onClick={() => setTab("active")}
             className={`min-h-[38px] rounded-[10px] px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
               tab === "active"
-                ? "bg-blue-600 text-white shadow-sm"
+                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-sm"
                 : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
             }`}
           >
@@ -186,7 +186,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 <h3 className="text-lg font-extrabold leading-snug">{course.title}</h3>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {course.code && (
-                    <span className="bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs px-2.5 py-1 rounded-md font-bold">
+                    <span className="bg-blue-500/10 text-[var(--hd-accent)] text-xs px-2.5 py-1 rounded-md font-bold">
                       {course.code}
                     </span>
                   )}
@@ -226,7 +226,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 {!course.archived_at ? (
                   <Link
                     href={`/instructor/attendance?courseId=${course.id}`}
-                    className="flex-1 min-w-[100px] min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-2 text-xs font-bold whitespace-nowrap transition"
+                    className="flex-1 min-w-[100px] min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[10px] hd-btn-primary px-2.5 py-2 text-xs font-bold whitespace-nowrap transition"
                   >
                     <QrCode className="h-3.5 w-3.5 shrink-0" />
                     <span>الجلسات</span>
@@ -248,7 +248,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 <button
                   type="button"
                   onClick={() => openEditModal(course)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2.5 text-xs font-bold text-[var(--hd-accent)] hover:bg-blue-500/10 transition"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>تعديل</span>
@@ -336,7 +336,7 @@ export function CoursesManager({ courses }: { courses: ManagedCourseItem[] }) {
                 type="submit"
                 disabled={busy}
                 aria-busy={busy}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl hd-btn-primary px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
               >
                 {busy && <LoadingSpinner size="sm" />}
                 <span>{busy ? "جاري الحفظ..." : "حفظ التعديلات"}</span>

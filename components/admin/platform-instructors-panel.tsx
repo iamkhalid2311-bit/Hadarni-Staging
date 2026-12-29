@@ -254,25 +254,25 @@ export function PlatformInstructorsPanel({
       {activeTab === "overview" && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-panel rounded-2xl p-5">
+            <div className="hd-surface rounded-2xl p-5">
               <p className="text-xs font-semibold opacity-70">المحاضرون (نشط / معلّق)</p>
               <p className="mt-2 text-3xl font-extrabold text-blue-600 dark:text-blue-400">
                 {computedStats.activeInstructors} / {computedStats.suspendedInstructors}
               </p>
             </div>
-            <div className="glass-panel rounded-2xl p-5">
+            <div className="hd-surface rounded-2xl p-5">
               <p className="text-xs font-semibold opacity-70">المقررات (الكل / مؤرشفة)</p>
               <p className="mt-2 text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
                 {computedStats.totalCourses} / {computedStats.archivedCourses}
               </p>
             </div>
-            <div className="glass-panel rounded-2xl p-5">
+            <div className="hd-surface rounded-2xl p-5">
               <p className="text-xs font-semibold opacity-70">الطلاب / القيود</p>
               <p className="mt-2 text-3xl font-extrabold text-purple-600 dark:text-purple-400">
                 {computedStats.totalStudents} / {computedStats.totalEnrollments}
               </p>
             </div>
-            <div className="glass-panel rounded-2xl p-5">
+            <div className="hd-surface rounded-2xl p-5">
               <p className="text-xs font-semibold opacity-70">الجلسات النشطة / سجلات الحضور</p>
               <p className="mt-2 text-3xl font-extrabold text-amber-600 dark:text-amber-400">
                 {computedStats.activeSessions} / {computedStats.totalAttendanceRecords}
@@ -281,7 +281,7 @@ export function PlatformInstructorsPanel({
           </div>
 
           {systemSettings && (
-            <section className="glass-panel rounded-3xl p-6 space-y-4">
+            <section className="hd-surface rounded-2xl p-6 space-y-4">
               <h2 className="text-lg font-extrabold">حالة إعدادات النظام والأمان (للقراءة فقط)</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 flex justify-between">
@@ -314,7 +314,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 2: Instructors Management */}
       {activeTab === "instructors" && (
-        <section className="glass-panel rounded-3xl p-6 space-y-5">
+        <section className="hd-surface rounded-2xl p-6 space-y-5">
           <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
             <h2 className="text-xl font-bold">إدارة حسابات المحاضرين</h2>
             <div className="flex flex-wrap gap-3 w-full sm:w-auto">
@@ -429,7 +429,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 3: Platform-wide Courses */}
       {activeTab === "courses" && (
-        <section className="glass-panel rounded-3xl p-6 space-y-4">
+        <section className="hd-surface rounded-2xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">جميع المقررات الدراسية عبر المنصة</h2>
             <span className="text-xs font-bold opacity-70">
@@ -516,7 +516,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 4: Platform-wide Students */}
       {activeTab === "students" && (
-        <section className="glass-panel rounded-3xl p-6 space-y-4">
+        <section className="hd-surface rounded-2xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">الطلاب والقيود عبر المنصة (حد العرض 500)</h2>
             <span className="text-xs font-bold opacity-70">
@@ -604,7 +604,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 5: Attendance Monitoring */}
       {activeTab === "sessions" && (
-        <section className="glass-panel rounded-3xl p-6 space-y-4">
+        <section className="hd-surface rounded-2xl p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">مراقبة جلسات الحضور عبر المنصة</h2>
             <span className="text-xs font-bold opacity-70">
@@ -691,7 +691,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 6: Platform Audit Logs */}
       {activeTab === "audit" && (
-        <section className="glass-panel rounded-3xl p-6 space-y-4">
+        <section className="hd-surface rounded-2xl p-6 space-y-4">
           <h2 className="text-xl font-bold">سجل إجراءات إدارة المنصة (Audit Logs)</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-right text-sm border-collapse">
