@@ -28,10 +28,14 @@ export default async function InstructorSettingsPage() {
     dbName = inst?.name ?? "";
   }
 
+  const metaAvatar =
+    typeof user?.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : null;
+
   return (
     <InstructorSettingsPanel
       initialName={dbName}
       initialEmail={email ?? user?.email ?? ""}
+      initialAvatarUrl={metaAvatar}
       emailConfirmedAt={user?.email_confirmed_at ?? null}
     />
   );

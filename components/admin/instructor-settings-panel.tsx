@@ -13,17 +13,19 @@ import { CorePageHeader } from "@/components/ui/core-bento";
 export function InstructorSettingsPanel({
   initialName,
   initialEmail,
+  initialAvatarUrl = null,
   emailConfirmedAt,
 }: {
   initialName: string;
   initialEmail: string;
+  initialAvatarUrl?: string | null;
   emailConfirmedAt: string | null;
 }) {
   const router = useRouter();
   const { professionalTitle, setProfessionalTitle } = useTerminology();
 
   const [name, setName] = useState(initialName);
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(initialAvatarUrl);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -44,9 +46,25 @@ export function InstructorSettingsPanel({
     }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setAvatarPreview(reader.result);
-      }
+      if (typeof reader.result !== "string") return;
+      const img = new Image();
+      img.onload = () => {
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setAvatarPreview(reader.result as string);
+          return;
+        }
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2;
+        const sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        setAvatarPreview(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -63,11 +81,20 @@ export function InstructorSettingsPanel({
     try {
       const supabase = createBrowserSupabaseClient();
       const { error } = await supabase.auth.updateUser({
-        data: { full_name: trimmed, name: trimmed },
+        data: {
+          full_name: trimmed,
+          name: trimmed,
+          ...(avatarPreview ? { avatar_url: avatarPreview } : {}),
+        },
       });
       if (error) {
         setProfileMsg({ type: "err", text: error.message || "تعذر تحديث البيانات." });
       } else {
+        window.dispatchEvent(
+          new CustomEvent("hadarni-profile-updated", {
+            detail: { name: trimmed, avatarUrl: avatarPreview },
+          })
+        );
         setProfileMsg({ type: "ok", text: "تم حفظ بيانات الحساب بنجاح." });
         router.refresh();
       }

@@ -27,6 +27,7 @@ import {
   TerminologyScopeProvider,
   useTerminology,
 } from "@/components/terminology-provider";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
   PROFESSIONAL_TITLE_OPTIONS,
   type ProfessionalTitle,
@@ -103,6 +104,7 @@ export function InstructorShellChrome({
 
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [coursesExpanded, setCoursesExpanded] = useState(true);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -141,6 +143,29 @@ export function InstructorShellChrome({
       window.removeEventListener("pointerdown", onPointerDown);
     };
   }, [accountOpen, notificationsOpen]);
+
+  useEffect(() => {
+    let active = true;
+    const supabase = createBrowserSupabaseClient();
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
+      const url = data?.user?.user_metadata?.avatar_url;
+      if (typeof url === "string" && url.length > 0) {
+        setAvatarUrl(url);
+      }
+    });
+    const onProfileUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ avatarUrl?: string | null }>).detail;
+      if (detail && typeof detail.avatarUrl === "string") {
+        setAvatarUrl(detail.avatarUrl);
+      }
+    };
+    window.addEventListener("hadarni-profile-updated", onProfileUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("hadarni-profile-updated", onProfileUpdated);
+    };
+  }, []);
 
   const displayName = name || terms.defaultDisplayName;
   const avatarInitial = displayName.trim().charAt(0) || "م";
@@ -341,9 +366,18 @@ export function InstructorShellChrome({
                       aria-expanded={accountOpen}
                       aria-haspopup="menu"
                       aria-label="حساب المحاضر"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-accent-soft)] text-sm font-extrabold text-[var(--hd-accent)] shadow-2xs hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
+                      className="inline-flex h-10 w-10 overflow-hidden items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-accent-soft)] text-sm font-extrabold text-[var(--hd-accent)] shadow-2xs hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
                     >
-                      {avatarInitial}
+                      {avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatarUrl}
+                          alt={displayName}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        avatarInitial
+                      )}
                     </button>
 
                     <AnimatePresence>
