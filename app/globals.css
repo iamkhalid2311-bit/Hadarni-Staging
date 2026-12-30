@@ -78,22 +78,22 @@
   --hd-control-height: 42px;
   --hd-touch-height: 44px;
 
-  --hd-canvas: #f7f6f2;
-  --hd-surface: #ffffff;
-  --hd-surface-subtle: #efece6;
-  --hd-ink: #141821;
-  --hd-ink-muted: #525b6c;
-  --hd-border: #e4e6eb;
-  --hd-border-control: #94a3b8;
-  --hd-accent: #1d4ed8;
-  --hd-accent-hover: #1e40af;
+  --hd-canvas: #f4f4f4;
+  --hd-surface: #fcfcfc;
+  --hd-surface-subtle: #f0f0f0;
+  --hd-ink: #1a1d1f;
+  --hd-ink-muted: #6f767e;
+  --hd-border: rgba(0, 0, 0, 0.06);
+  --hd-border-control: rgba(0, 0, 0, 0.14);
+  --hd-accent: #1a1d1f;
+  --hd-accent-hover: #2c3135;
   --hd-accent-ink: #ffffff;
-  --hd-accent-soft: rgba(29, 78, 216, 0.1);
-  --hd-info-bg: rgba(29, 78, 216, 0.08);
-  --hd-info-border: rgba(29, 78, 216, 0.24);
-  --hd-info-ink: #1e40af;
-  --hd-chrome-bg: rgba(255, 255, 255, 0.84);
-  --hd-chrome-border: rgba(20, 24, 33, 0.085);
+  --hd-accent-soft: rgba(26, 29, 31, 0.07);
+  --hd-info-bg: rgba(37, 99, 235, 0.08);
+  --hd-info-border: rgba(37, 99, 235, 0.24);
+  --hd-info-ink: #1d4ed8;
+  --hd-chrome-bg: rgba(244, 244, 244, 0.88);
+  --hd-chrome-border: rgba(0, 0, 0, 0.06);
 
   /* PRD Theme: SOUL (mapped to unified tokens) */
   --soul-bg: var(--hd-canvas);
@@ -135,23 +135,23 @@
 }
 
 .dark {
-  /* Hadarni Unified Dark Theme */
-  --hd-canvas: #0b0f17;
-  --hd-surface: #121826;
-  --hd-surface-subtle: #0e1420;
-  --hd-ink: #f4f6fa;
-  --hd-ink-muted: #94a3b8;
-  --hd-border: rgba(148, 163, 184, 0.16);
-  --hd-border-control: rgba(148, 163, 184, 0.34);
-  --hd-accent: #3b82f6;
-  --hd-accent-hover: #60a5fa;
-  --hd-accent-ink: #09111e;
-  --hd-accent-soft: rgba(59, 130, 246, 0.16);
+  /* Hadarni Unified Dark Theme (Core 2.0 Charcoal) */
+  --hd-canvas: #111315;
+  --hd-surface: #1a1d1f;
+  --hd-surface-subtle: #151719;
+  --hd-ink: #fcfcfc;
+  --hd-ink-muted: #9a9fa5;
+  --hd-border: rgba(255, 255, 255, 0.07);
+  --hd-border-control: rgba(255, 255, 255, 0.16);
+  --hd-accent: #fcfcfc;
+  --hd-accent-hover: #e5e7eb;
+  --hd-accent-ink: #1a1d1f;
+  --hd-accent-soft: rgba(255, 255, 255, 0.09);
   --hd-info-bg: rgba(59, 130, 246, 0.12);
   --hd-info-border: rgba(96, 165, 250, 0.28);
   --hd-info-ink: #93c5fd;
-  --hd-chrome-bg: rgba(18, 24, 38, 0.84);
-  --hd-chrome-border: rgba(148, 163, 184, 0.18);
+  --hd-chrome-bg: rgba(26, 29, 31, 0.88);
+  --hd-chrome-border: rgba(255, 255, 255, 0.08);
 
   --background: var(--hd-canvas);
   --foreground: var(--hd-ink);
@@ -199,21 +199,23 @@
 }
 
 @layer utilities {
-  /* Hadarni unified design-system surfaces */
+  /* Hadarni unified design-system surfaces (Core 2.0 Bento) */
   .hd-surface {
     background-color: var(--hd-surface);
     color: var(--hd-ink);
     border: 1px solid var(--hd-border);
-    box-shadow: 0 1px 2px rgba(20, 24, 33, 0.04), 0 6px 18px -12px rgba(20, 24, 33, 0.08);
+    border-radius: 22px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
   }
   :is(.dark .hd-surface) {
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
   }
 
   .hd-surface-subtle {
     background-color: var(--hd-surface-subtle);
     color: var(--hd-ink);
     border: 1px solid var(--hd-border);
+    border-radius: 18px;
   }
 
   .hd-glass-chrome {
@@ -247,30 +249,33 @@
     box-shadow: 0 0 0 3px var(--hd-accent-soft);
   }
   :is(.dark .hd-input) {
-    background-color: rgba(15, 23, 42, 0.55);
+    background-color: rgba(255, 255, 255, 0.04);
   }
 
   .hd-btn-primary {
     background-color: var(--hd-accent);
     color: var(--hd-accent-ink);
-    box-shadow: 0 4px 14px -4px rgba(20, 24, 33, 0.25);
-    transition: background-color 160ms ease, transform 150ms ease, box-shadow 160ms ease;
+    border-radius: 9999px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    transition: opacity 150ms ease, background-color 160ms ease, transform 150ms ease;
   }
   .hd-btn-primary:hover {
     background-color: var(--hd-accent-hover);
+    opacity: 0.92;
   }
   .hd-btn-primary:active {
     transform: scale(0.99);
   }
 
   .hd-btn-secondary {
-    background-color: var(--hd-surface-subtle);
+    background-color: var(--hd-surface);
     color: var(--hd-ink);
-    border: 1px solid var(--hd-border);
+    border: 1px solid var(--hd-border-control);
+    border-radius: 9999px;
     transition: background-color 150ms ease, border-color 150ms ease;
   }
   .hd-btn-secondary:hover {
-    background-color: var(--hd-border);
+    background-color: var(--hd-surface-subtle);
   }
 
   .hd-link {

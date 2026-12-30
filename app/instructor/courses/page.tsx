@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireActiveInstructor } from "@/lib/auth";
 import { CreateCourseForm } from "@/components/admin/create-course-form";
 import { CoursesManager, type ManagedCourseItem } from "@/components/admin/courses-manager";
-import { PageHeader } from "@/components/ui/hadarni-shell";
+import { CorePageHeader } from "@/components/ui/core-bento";
 import { buildLoginRedirectUrl, ROUTES } from "@/lib/routes";
 
 export default async function InstructorCoursesPage() {
@@ -59,8 +59,7 @@ export default async function InstructorCoursesPage() {
 
   return (
     <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="لوحة المحاضر"
+      <CorePageHeader
         title="المواد الدراسية"
         description="إضافة المواد الدراسية، تعديل بياناتها، استعراض الطلاب والجلسات، والأرشفة الآمنة."
       />

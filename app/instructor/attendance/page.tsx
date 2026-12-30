@@ -43,7 +43,6 @@ import {
   MODAL_CANCEL_BUTTON_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
-import { PageHeader } from "@/components/ui/hadarni-shell";
 import {
   InlineLoadingBanner,
   LoadingSpinner,
@@ -1165,7 +1164,7 @@ export default function InstructorSessionsPage() {
             </div>
           </div>
         ) : (
-        <header className="w-full border-b border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-slate-950/90 px-3 sm:px-6 py-2.5 backdrop-blur-xl">
+        <header className="w-full border-b border-[var(--hd-border)] bg-[var(--hd-surface)] px-3 sm:px-6 py-3">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
               <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
@@ -1310,7 +1309,7 @@ export default function InstructorSessionsPage() {
             dir="rtl"
             aria-label="رمز التحقق السريع"
             data-testid="qr-totp-left-panel"
-            className={`w-full max-w-[366px] sm:max-w-[540px] lg:max-w-none shrink-0 flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 dark:border-white/15 bg-white/95 dark:bg-slate-900/90 shadow-[0_16px_40px_-15px_rgba(15,23,42,0.12)] backdrop-blur-xl text-center ${
+            className={`w-full max-w-[366px] sm:max-w-[540px] lg:max-w-none shrink-0 flex flex-col items-center justify-center rounded-[24px] border border-[var(--hd-border)] bg-[var(--hd-surface)] shadow-sm text-center ${
               isFullscreenDisplay
                 ? "lg:w-[260px] xl:w-[300px] px-4 py-4 sm:px-5 sm:py-5 space-y-3"
                 : "lg:w-[248px] xl:w-[290px] px-3.5 py-3.5 sm:px-5 sm:py-5 space-y-2.5 sm:space-y-3.5"
@@ -1327,7 +1326,7 @@ export default function InstructorSessionsPage() {
 
             <div
               dir="ltr"
-              className="grid grid-cols-4 gap-1.5 sm:gap-2 w-full rounded-xl bg-blue-50/90 dark:bg-blue-950/45 border border-blue-200/80 dark:border-blue-500/30 p-2 sm:p-2.5"
+              className="grid grid-cols-4 gap-1.5 sm:gap-2 w-full rounded-[18px] bg-[var(--hd-surface-muted)] border border-[var(--hd-border)] p-2 sm:p-2.5"
             >
               {(otp || "----")
                 .slice(0, 4)
@@ -1336,7 +1335,7 @@ export default function InstructorSessionsPage() {
                 .map((digit, index) => (
                   <span
                     key={index}
-                    className="flex items-center justify-center rounded-lg bg-white dark:bg-slate-900/95 border border-blue-100 dark:border-blue-500/20 py-2 sm:py-2.5 lg:py-3 font-mono text-3xl sm:text-4xl lg:text-[2.15rem] xl:text-5xl font-black text-blue-700 dark:text-blue-300 tabular-nums shadow-2xs"
+                    className="flex items-center justify-center rounded-[14px] bg-[var(--hd-surface)] border border-[var(--hd-border)] py-2 sm:py-2.5 lg:py-3 font-mono text-3xl sm:text-4xl lg:text-[2.15rem] xl:text-5xl font-black text-[var(--hd-accent)] tabular-nums shadow-2xs"
                   >
                     {digit}
                   </span>
@@ -1345,18 +1344,18 @@ export default function InstructorSessionsPage() {
 
             {projectorCountdownSec !== null && (
               <div className="w-full space-y-1.5 pt-0.5">
-                <p className="text-xs sm:text-sm font-bold text-blue-700 dark:text-blue-300">
+                <p className="text-xs sm:text-sm font-bold text-[var(--hd-accent)]">
                   يتجدد الرمز خلال{" "}
                   <span dir="ltr" className="font-mono font-black tabular-nums">
                     {projectorCountdownSec}s
                   </span>
                 </p>
                 <div
-                  className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--hd-surface-muted)]"
                   aria-hidden="true"
                 >
                   <div
-                    className="h-full rounded-full bg-blue-600 dark:bg-blue-400 transition-[width] duration-700 ease-linear"
+                    className="h-full rounded-full bg-[var(--hd-accent)] transition-[width] duration-700 ease-linear"
                     style={{
                       width: `${Math.min(100, Math.max(0, Math.round((projectorCountdownSec / 30) * 100)))}%`,
                     }}
@@ -1380,7 +1379,7 @@ export default function InstructorSessionsPage() {
                 sizeMode={isFullscreenDisplay ? "fullscreen" : "standard"}
               />
             ) : (
-              <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-200 flex items-center justify-center min-h-[280px] min-w-[280px]">
+              <div className="bg-[var(--hd-surface)] p-8 rounded-[24px] shadow-sm border border-[var(--hd-border)] flex items-center justify-center min-h-[280px] min-w-[280px]">
                 <InlineLoadingBanner label="جاري تجهيز رمز QR..." />
               </div>
             )}
@@ -1391,15 +1390,15 @@ export default function InstructorSessionsPage() {
         {showLivePanel && (
           <aside
             aria-label="سجل الحضور اللحظي"
-            className="fixed inset-y-0 left-0 z-50 w-full max-w-md border-r border-slate-200 dark:border-slate-700 bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-50 shadow-2xl flex flex-col"
+            className="fixed inset-y-0 left-0 z-50 w-full max-w-md border-r border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-text-primary)] shadow-2xl flex flex-col"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-[var(--hd-border)] px-5 py-4">
               <div>
                 <h2 className="text-lg font-extrabold">المحضر اللحظي</h2>
-                <div className="flex items-center gap-2">
-                  <p className={`text-xs ${MODAL_MUTED_TEXT_CLASS}`}>{attendees.length} طالب مسجل</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <p className="text-xs text-[var(--hd-text-secondary)]">{attendees.length} طالب مسجل</p>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                       realtimeStatus === "subscribed"
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                         : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -1421,7 +1420,7 @@ export default function InstructorSessionsPage() {
                   aria-busy={refreshingAttendees}
                   aria-label="تحديث سجل الحضور"
                   onClick={handleRefreshAttendeesNow}
-                  className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-50"
+                  className="rounded-full p-2 border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition"
                 >
                   <RefreshCw className={`h-4 w-4 ${refreshingAttendees ? "animate-spin" : ""}`} />
                 </button>
@@ -1430,7 +1429,7 @@ export default function InstructorSessionsPage() {
                   disabled={loadingManualCandidates}
                   aria-busy={loadingManualCandidates}
                   onClick={openManualFallback}
-                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3 py-1.5 text-xs font-bold transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-50"
                 >
                   {loadingManualCandidates && <LoadingSpinner size="xs" />}
                   <span>
@@ -1445,16 +1444,16 @@ export default function InstructorSessionsPage() {
                   type="button"
                   onClick={() => setShowLivePanel(false)}
                   aria-label="إغلاق لوحة الحضور"
-                  className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                  className="rounded-full p-2 border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 transition"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {visibleEnrollmentRequests.length > 0 && (
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                <div className="p-4 rounded-[22px] bg-amber-500/10 border border-amber-500/30 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
                       طلبات ربط الجهاز لأول مرة (معلّق: {pendingEnrollmentRequests.length})
@@ -1463,7 +1462,7 @@ export default function InstructorSessionsPage() {
                   {enrollmentPanelSuccess && (
                     <p
                       role="status"
-                      className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                      className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
                     >
                       {enrollmentPanelSuccess}
                     </p>
@@ -1471,7 +1470,7 @@ export default function InstructorSessionsPage() {
                   {enrollmentPanelError && (
                     <p
                       role="alert"
-                      className="rounded-lg bg-red-500/15 border border-red-500/30 px-2.5 py-1.5 text-xs font-bold text-red-600 dark:text-red-400"
+                      className="rounded-xl bg-red-500/15 border border-red-500/30 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400"
                     >
                       {enrollmentPanelError}
                     </p>
@@ -1480,7 +1479,7 @@ export default function InstructorSessionsPage() {
                     {visibleEnrollmentRequests.map((req) => (
                       <div
                         key={req.id}
-                        className="rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-black/10 dark:border-white/10 p-3 space-y-2"
+                        className="rounded-2xl bg-[var(--hd-surface)] border border-[var(--hd-border)] p-3.5 space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-extrabold">{req.student_name}</span>
@@ -1490,7 +1489,7 @@ export default function InstructorSessionsPage() {
                         </div>
                         <div className="flex items-center justify-between text-[11px]">
                           <span
-                            className={`rounded-md px-2 py-0.5 font-bold ${
+                            className={`rounded-full px-2.5 py-0.5 font-bold ${
                               req.status === "pending"
                                 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                                 : req.status === "approved"
@@ -1519,7 +1518,7 @@ export default function InstructorSessionsPage() {
                               type="button"
                               disabled={enrollmentDecisionBusyId === req.id}
                               onClick={() => handleDecideSessionEnrollment(req.id, "approved")}
-                              className="flex-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                              className="flex-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 text-xs font-bold disabled:opacity-50 transition"
                             >
                               {enrollmentDecisionBusyId === req.id ? "جاري الاعتماد..." : "موافقة"}
                             </button>
@@ -1527,7 +1526,7 @@ export default function InstructorSessionsPage() {
                               type="button"
                               disabled={enrollmentDecisionBusyId === req.id}
                               onClick={() => handleDecideSessionEnrollment(req.id, "rejected")}
-                              className="flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white py-1.5 text-xs font-bold disabled:opacity-50"
+                              className="flex-1 rounded-full bg-red-600 hover:bg-red-700 text-white py-1.5 text-xs font-bold disabled:opacity-50 transition"
                             >
                               {enrollmentDecisionBusyId === req.id ? "..." : "رفض"}
                             </button>
@@ -1542,7 +1541,7 @@ export default function InstructorSessionsPage() {
               {manualSuccess && (
                 <p
                   role="status"
-                  className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                  className="rounded-2xl bg-emerald-500/15 border border-emerald-500/30 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300"
                 >
                   {manualSuccess}
                 </p>
@@ -1551,9 +1550,9 @@ export default function InstructorSessionsPage() {
               {showManualForm && (
                 <form
                   onSubmit={submitManualFallback}
-                  className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-3"
+                  className="p-4 rounded-[22px] bg-[var(--hd-surface-muted)] border border-[var(--hd-border)] space-y-3"
                 >
-                  <div className="text-xs font-bold opacity-80">
+                  <div className="text-xs font-bold text-[var(--hd-text-secondary)]">
                     تسجيل حضور يدوي موثق (يتطلب سبباً واضحاً)
                   </div>
                   {manualError && (
@@ -1571,7 +1570,7 @@ export default function InstructorSessionsPage() {
                       value={manualSearchQuery}
                       onChange={(e) => setManualSearchQuery(e.target.value)}
                       placeholder="ابحث بالاسم أو الكود الجامعي..."
-                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-2 text-xs mb-2"
+                      className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-text-primary)] placeholder:text-[var(--hd-text-muted)] px-4 py-2 text-xs mb-2"
                     />
                     <label htmlFor="manual-student-select" className="sr-only">
                       اختيار الطالب
@@ -1580,7 +1579,7 @@ export default function InstructorSessionsPage() {
                       id="manual-student-select"
                       value={manualStudentId}
                       onChange={(e) => setManualStudentId(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-2.5 text-sm"
+                      className="w-full rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-text-primary)] px-3.5 py-2.5 text-sm"
                       required
                     >
                       <option value="">-- اختر الطالب المقيد بالمادة --</option>
@@ -1604,14 +1603,14 @@ export default function InstructorSessionsPage() {
                       minLength={3}
                       maxLength={300}
                       required
-                      className="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 p-2.5 text-sm"
+                      className="w-full rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-text-primary)] placeholder:text-[var(--hd-text-muted)] px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={manualBusy}
                     aria-busy={manualBusy}
-                    className="w-full inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl py-2 text-sm font-bold transition disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white rounded-full py-2.5 text-sm font-bold transition disabled:opacity-50"
                   >
                     {manualBusy && <LoadingSpinner size="sm" />}
                     <span>{manualBusy ? "جاري التسجيل..." : "تأكيد التسجيل اليدوي"}</span>
@@ -1624,45 +1623,53 @@ export default function InstructorSessionsPage() {
                   <InlineLoadingBanner label="جاري تحميل سجل الحضور..." />
                 </div>
               ) : attendees.length === 0 ? (
-                <p className="text-center opacity-55 py-10 italic text-sm">
+                <p className="text-center text-[var(--hd-text-muted)] py-10 italic text-sm">
                   في انتظار مسح الطلاب للرمز...
                 </p>
               ) : (
                 <div className="space-y-2.5">
-                  {attendees.map((att, i) => (
-                    <div
-                      key={att.students?.id || i}
-                      className="flex items-center justify-between p-3.5 bg-green-500/10 border border-green-500/20 rounded-xl"
-                    >
-                      <div>
-                        <p className="font-bold text-sm">
-                          {att.students?.name || "طالب غير معروف"}
-                        </p>
-                        <p className="text-xs opacity-70">
-                          {att.students?.student_code}
-                          {att.students?.academic_year ? ` | ${att.students.academic_year}` : ""}
-                        </p>
-                        {att.attendance_source === "manual" && att.manual_reason && (
-                          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                            السبب: {att.manual_reason}
-                          </p>
-                        )}
-                      </div>
-                      <span
-                        className={
-                          att.attendance_source === "manual"
-                            ? "text-amber-600 dark:text-amber-400 font-bold text-xs"
-                            : "text-emerald-600 dark:text-emerald-400 font-bold text-xs"
-                        }
+                  {attendees.map((att, i) => {
+                    const stName = att.students?.name || "طالب غير معروف";
+                    const initial = stName.trim().charAt(0) || "ط";
+                    const isManual = att.attendance_source === "manual";
+                    return (
+                      <div
+                        key={att.students?.id || i}
+                        className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--hd-surface-muted)] border border-[var(--hd-border)]"
                       >
-                        {att.attendance_source === "manual"
-                          ? att.status === "absent"
-                            ? "غياب (يدوي)"
-                            : "يدوي"
-                          : "حاضر"}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--hd-accent-soft)] text-[var(--hd-accent)] text-xs font-extrabold">
+                            {initial}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm truncate">{stName}</p>
+                            <p className="text-xs text-[var(--hd-text-secondary)]">
+                              <span className="font-mono">{att.students?.student_code}</span>
+                              {att.students?.academic_year ? ` • ${att.students.academic_year}` : ""}
+                            </p>
+                            {isManual && att.manual_reason && (
+                              <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                                السبب: {att.manual_reason}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                            isManual
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {isManual
+                            ? att.status === "absent"
+                              ? "غياب (يدوي)"
+                              : "يدوي"
+                            : "حاضر"}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1690,7 +1697,7 @@ export default function InstructorSessionsPage() {
                 disabled={closingBusy}
                 aria-busy={closingBusy}
                 onClick={handleConfirmCloseSession}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
               >
                 {closingBusy && <LoadingSpinner size="sm" />}
                 <span>{closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}</span>
@@ -1704,12 +1711,28 @@ export default function InstructorSessionsPage() {
 
   // ── Default Sessions Management Console (F-02) ──
   return (
-    <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="لوحة المحاضر"
-        title="إدارة الجلسات والتحضير"
-        description="اختر المادة أولاً لاستعراض جلساتها السابقة أو بدء جلسة جديدة وعرض QR على كامل الشاشة."
-      />
+    <div className="w-full space-y-5">
+      {/* Core 2.0 Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1
+            className="tracking-tight"
+            style={{ fontSize: "27px", fontWeight: 700, color: "var(--hd-ink)" }}
+          >
+            إدارة الجلسات والتحضير
+          </h1>
+          <p className="text-[13px] mt-0.5 text-[var(--hd-ink-muted)]">
+            اختر المادة أولاً لاستعراض جلساتها السابقة أو بدء جلسة جديدة وعرض QR على كامل الشاشة.
+          </p>
+        </div>
+
+        <Link
+          href="/instructor/courses"
+          className="hd-btn-secondary inline-flex min-h-[40px] items-center justify-center rounded-full px-4 py-2 text-xs font-semibold"
+        >
+          المواد الدراسية
+        </Link>
+      </div>
 
       {pageBanner && (
         <div
@@ -1727,25 +1750,25 @@ export default function InstructorSessionsPage() {
       {loading ? (
         <PageLoadingSkeleton variant="attendance" label="جاري تحميل المواد والجلسات..." />
       ) : loadError && courses.length === 0 ? (
-        <div className="hd-surface rounded-2xl p-6 sm:p-8 text-center space-y-4">
+        <div className="hd-surface rounded-[22px] p-6 sm:p-8 text-center space-y-4">
           <p className="text-sm font-bold text-red-600 dark:text-red-400">{loadError}</p>
           <button
             type="button"
             onClick={() => reloadManagementData(selectedCourseId || undefined)}
-            className="inline-flex items-center gap-2 rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold transition"
+            className="inline-flex items-center gap-2 rounded-full hd-btn-primary px-5 py-2.5 text-xs font-semibold transition"
           >
             إعادة المحاولة
           </button>
         </div>
       ) : courses.length === 0 ? (
-        <div className="hd-surface rounded-2xl p-6 sm:p-8 text-center space-y-3">
+        <div className="hd-surface rounded-[22px] p-6 sm:p-8 text-center space-y-3">
           <p className="text-base sm:text-lg font-bold">لا توجد مواد دراسية نشطة حالياً</p>
-          <p className="text-sm opacity-70">
+          <p className="text-[13px] text-[var(--hd-ink-muted)]">
             أضف مادتك الأولى وارفع قائمة الطلاب لتتمكن من بدء جلسات الحضور.
           </p>
           <Link
             href="/instructor/courses"
-            className="inline-block rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold transition"
+            className="inline-block rounded-full hd-btn-primary px-5 py-2.5 text-xs font-semibold transition"
           >
             الانتقال إلى المواد الدراسية
           </Link>
@@ -1763,9 +1786,9 @@ export default function InstructorSessionsPage() {
               globalOpenSession.lifecycle_status === "active" && globalRemainingMs > 0;
             const globalExtending = extendingState?.sessionId === globalOpenSession.id;
             return (
-              <div className="hd-surface rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="hd-surface rounded-[22px] p-5 border border-emerald-500/30 bg-emerald-500/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
                     {globalActive
                       ? `توجد جلسة نشطة حالياً لمادة: ${globalOpenSession.course_title}`
                       : `توجد جلسة منتهية الصلاحية لم تُغلق بعد لمادة: ${globalOpenSession.course_title}`}
@@ -1789,7 +1812,7 @@ export default function InstructorSessionsPage() {
                         disabled={Boolean(extendingState)}
                         aria-busy={globalExtending && extendingState?.minutes === 15}
                         onClick={() => handleExtendSession(globalOpenSession, 15)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3.5 py-2 text-xs font-bold transition disabled:opacity-50"
                       >
                         {globalExtending && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
                         <span>+15 دقيقة</span>
@@ -1799,7 +1822,7 @@ export default function InstructorSessionsPage() {
                         disabled={Boolean(extendingState)}
                         aria-busy={globalExtending && extendingState?.minutes === 30}
                         onClick={() => handleExtendSession(globalOpenSession, 30)}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-[10px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 px-3.5 py-2 text-xs font-bold transition disabled:opacity-50"
                       >
                         {globalExtending && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
                         <span>+30 دقيقة</span>
@@ -1809,7 +1832,7 @@ export default function InstructorSessionsPage() {
                         disabled={openingQrSessionId === globalOpenSession.id}
                         aria-busy={openingQrSessionId === globalOpenSession.id}
                         onClick={() => handleOpenQrPresentation(globalOpenSession)}
-                        className="inline-flex items-center gap-1.5 rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-full hd-btn-primary px-4 py-2 text-xs font-semibold transition disabled:opacity-50"
                       >
                         {openingQrSessionId === globalOpenSession.id ? (
                           <LoadingSpinner size="sm" />
@@ -1827,7 +1850,7 @@ export default function InstructorSessionsPage() {
                   <button
                     type="button"
                     onClick={() => setConfirmCloseTarget(globalOpenSession)}
-                    className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-bold transition"
+                    className="rounded-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-semibold transition"
                   >
                     إنهاء الجلسة
                   </button>
@@ -1837,7 +1860,7 @@ export default function InstructorSessionsPage() {
           })()}
 
           {/* Course Selection Card */}
-          <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
+          <section className="hd-surface rounded-[22px] p-5 sm:p-6 space-y-4 text-start">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div className="md:col-span-2 space-y-2">
                 <label htmlFor="session-course-select" className="block text-sm font-bold">
@@ -1851,7 +1874,7 @@ export default function InstructorSessionsPage() {
                     setViewingHistorySession(null);
                     setPageBanner(null);
                   }}
-                  className="hd-input w-full min-h-[42px] rounded-[10px] px-3.5 py-2.5 text-sm font-semibold"
+                  className="hd-input w-full min-h-[42px] rounded-full px-4 py-2 text-xs sm:text-sm font-semibold"
                 >
                   <option value="">-- اختر المادة لعرض جلساتها --</option>
                   {courses.map((c) => (
@@ -1869,7 +1892,7 @@ export default function InstructorSessionsPage() {
                   onClick={handleStartSession}
                   disabled={!selectedCourseId || startingBusy || Boolean(globalOpenSession)}
                   aria-busy={startingBusy}
-                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-[10px] hd-btn-primary disabled:opacity-50 py-2.5 px-4 text-sm font-bold transition"
+                  className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full hd-btn-primary disabled:opacity-50 py-2.5 px-5 text-xs sm:text-sm font-semibold transition"
                 >
                   {startingBusy ? <LoadingSpinner size="sm" /> : <QrCode className="h-4 w-4" />}
                   <span>{startingBusy ? "جاري إنشاء الجلسة..." : "بدء جلسة جديدة"}</span>
@@ -1878,13 +1901,13 @@ export default function InstructorSessionsPage() {
             </div>
 
             {selectedCourse && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/10 dark:border-white/10 pt-4 text-xs">
-                <span className="opacity-75">
-                  المادة المحددة: <strong>{selectedCourse.title}</strong> ({courseSessions.length} جلسة مسجلة)
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hd-border)] pt-4 text-xs">
+                <span className="text-[var(--hd-ink-muted)]">
+                  المادة المحددة: <strong className="text-[var(--hd-ink)]">{selectedCourse.title}</strong> ({courseSessions.length} جلسة مسجلة)
                 </span>
                 <Link
                   href={`/instructor/courses/${selectedCourse.id}`}
-                  className="text-[var(--hd-accent)] font-bold hover:underline"
+                  className="text-[var(--hd-ink)] font-semibold hover:underline"
                 >
                   إدارة طلاب وإعدادات المادة &larr;
                 </Link>
@@ -1892,17 +1915,22 @@ export default function InstructorSessionsPage() {
             )}
           </section>
 
-          {/* Selected Course Sessions List */}
+          {/* Selected Course Sessions List (Core 2.0 Bento) */}
           {selectedCourseId ? (
-            <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
-              <h2 className="text-xl font-bold">جلسات المادة</h2>
+            <section className="hd-surface rounded-[22px] p-5 sm:p-6 space-y-4 text-start">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[16px] font-semibold">جلسات المادة</h2>
+                <span className="rounded-full bg-[var(--hd-surface-subtle)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--hd-ink-muted)]">
+                  {courseSessions.length} جلسة
+                </span>
+              </div>
 
               {courseSessions.length === 0 ? (
-                <div className="py-10 text-center opacity-60 text-sm">
+                <div className="py-10 text-center text-[var(--hd-ink-muted)] text-sm">
                   لا توجد جلسات مسجلة لهذه المادة حتى الآن. اضغط على &quot;بدء جلسة جديدة&quot; للبدء.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {courseSessions.map((sess) => {
                     const sessSyncedNowMs = sessionNowTickMs + sessionClockOffsetMs;
                     const sessExpiresMs = resolveSessionExpiresAtMs(sess);
@@ -1917,28 +1945,28 @@ export default function InstructorSessionsPage() {
                     return (
                     <div
                       key={sess.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03]"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface)] hover:shadow-xs transition"
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           {statusBadge(effectiveStatus)}
-                          <span className="text-xs font-bold opacity-75">
+                          <span className="text-xs font-semibold text-[var(--hd-ink)] tabular-nums">
                             الحضور المسجل: {sess.attendance_count}
                           </span>
                           {effectiveStatus === "active" && (
-                            <span className="rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
+                            <span className="rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
                               متبقي: {formatRemainingDuration(sessRemainingMs)}
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-4 text-xs opacity-70">
+                        <div className="flex flex-wrap items-center gap-4 text-[11.5px] text-[var(--hd-ink-muted)]">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5" />
                             بدأت: {new Date(sess.opened_at).toLocaleString("ar-EG")}
                           </span>
                           {!Number.isNaN(sessExpiresMs) && (
                             <span>
-                              الموعد المحدد للإغلاق: {new Date(sessExpiresMs).toLocaleString("ar-EG")}
+                              الإغلاق المحدد: {new Date(sessExpiresMs).toLocaleString("ar-EG")}
                             </span>
                           )}
                           {sess.closed_at && (
@@ -1957,7 +1985,7 @@ export default function InstructorSessionsPage() {
                               disabled={Boolean(extendingState)}
                               aria-busy={sessExtending && extendingState?.minutes === 15}
                               onClick={() => handleExtendSession(sess, 15)}
-                              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50"
                             >
                               {sessExtending && extendingState?.minutes === 15 && <LoadingSpinner size="sm" />}
                               <span>+15 دقيقة</span>
@@ -1967,7 +1995,7 @@ export default function InstructorSessionsPage() {
                               disabled={Boolean(extendingState)}
                               aria-busy={sessExtending && extendingState?.minutes === 30}
                               onClick={() => handleExtendSession(sess, 30)}
-                              className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3 py-2 text-xs font-bold transition disabled:opacity-50"
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50"
                             >
                               {sessExtending && extendingState?.minutes === 30 && <LoadingSpinner size="sm" />}
                               <span>+30 دقيقة</span>
@@ -1977,7 +2005,7 @@ export default function InstructorSessionsPage() {
                               disabled={openingQrSessionId === sess.id}
                               aria-busy={openingQrSessionId === sess.id}
                               onClick={() => handleOpenQrPresentation(sess)}
-                              className="inline-flex items-center gap-1.5 rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-full hd-btn-primary px-4 py-2 text-xs font-semibold transition disabled:opacity-50"
                             >
                               {openingQrSessionId === sess.id ? (
                                 <LoadingSpinner size="sm" />
@@ -1993,13 +2021,13 @@ export default function InstructorSessionsPage() {
                         <button
                           type="button"
                           onClick={() => setViewingHistorySession(sess)}
-                          className="rounded-xl border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 px-3.5 py-2 text-xs font-bold transition"
+                          className="rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 px-4 py-2 text-xs font-bold transition"
                         >
                           سجل الحضور
                         </button>
                         <Link
                           href={`/instructor/security?tab=report&sessionId=${sess.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-3.5 py-2 text-xs font-bold transition"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 px-4 py-2 text-xs font-bold transition"
                         >
                           <span>تقرير الأمان</span>
                           <NavLinkStatusIndicator />
@@ -2008,7 +2036,7 @@ export default function InstructorSessionsPage() {
                           <button
                             type="button"
                             onClick={() => setConfirmCloseTarget(sess)}
-                            className="rounded-xl bg-red-600/15 hover:bg-red-600/25 text-red-600 dark:text-red-400 px-3.5 py-2 text-xs font-bold transition"
+                            className="rounded-full bg-red-600/15 hover:bg-red-600/25 text-red-600 dark:text-red-400 px-4 py-2 text-xs font-bold transition"
                           >
                             {effectiveStatus === "expired" ? "إغلاق المنتهية" : "إنهاء"}
                           </button>
@@ -2021,20 +2049,20 @@ export default function InstructorSessionsPage() {
               )}
             </section>
           ) : (
-            <div className="hd-surface-subtle rounded-2xl border border-dashed border-black/15 dark:border-white/15 p-6 text-center text-sm text-[#4a433d] dark:text-slate-300">
+            <div className="rounded-[22px] border border-dashed border-[var(--hd-border)] bg-[var(--hd-surface)] p-6 text-center text-sm text-[var(--hd-text-secondary)]">
               اختر مادة دراسية من القائمة أعلاه لاستعراض جلساتها السابقة أو بدء جلسة جديدة.
             </div>
           )}
 
           {/* Session Attendance Records Inspector (for any ended/expired/active session) */}
           {viewingHistorySession && (
-            <section className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-4">
+            <section className="rounded-[22px] border border-[var(--hd-border)] bg-[var(--hd-surface)] p-5 sm:p-6 space-y-4 text-start shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hd-border)] pb-4">
                 <div>
                   <h2 className="text-lg font-extrabold">
                     سجل حضور الجلسة — {viewingHistorySession.course_title}
                   </h2>
-                  <p className="text-xs opacity-70">
+                  <p className="text-xs text-[var(--hd-text-secondary)] mt-0.5">
                     {new Date(viewingHistorySession.opened_at).toLocaleString("ar-EG")} • {attendees.length} سجل
                   </p>
                 </div>
@@ -2043,7 +2071,7 @@ export default function InstructorSessionsPage() {
                     type="button"
                     disabled={attendees.length === 0}
                     onClick={() => handleExportSessionAttendance(viewingHistorySession)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 px-3.5 py-1.5 text-xs font-bold transition"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 px-4 py-1.5 text-xs font-bold transition"
                   >
                     <Download className="h-3.5 w-3.5" />
                     تصدير Excel
@@ -2052,7 +2080,7 @@ export default function InstructorSessionsPage() {
                     type="button"
                     onClick={() => setViewingHistorySession(null)}
                     aria-label="إغلاق سجل الجلسة"
-                    className="rounded-lg p-2 hover:bg-black/10 dark:hover:bg-white/10"
+                    className="rounded-full p-2 border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 transition"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -2064,48 +2092,61 @@ export default function InstructorSessionsPage() {
                   <InlineLoadingBanner label="جاري تحميل السجلات..." />
                 </div>
               ) : attendees.length === 0 ? (
-                <p className="py-8 text-center text-sm opacity-60">
+                <p className="py-8 text-center text-sm text-[var(--hd-text-muted)]">
                   لا توجد سجلات حضور مسجلة في هذه الجلسة.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-right text-sm">
-                    <thead className="text-xs bg-black/5 dark:bg-white/5">
-                      <tr>
-                        <th className="px-4 py-2.5">الكود</th>
-                        <th className="px-4 py-2.5">الطالب</th>
-                        <th className="px-4 py-2.5">المصدر</th>
-                        <th className="px-4 py-2.5">الحالة</th>
-                        <th className="px-4 py-2.5">التوقيت</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {attendees.map((att, idx) => (
-                        <tr
-                          key={att.students?.id || idx}
-                          className="border-b border-black/5 dark:border-white/5 last:border-0"
-                        >
-                          <td className="px-4 py-2.5 font-mono font-bold">
-                            {att.students?.student_code || "-"}
-                          </td>
-                          <td className="px-4 py-2.5 font-semibold">
-                            {att.students?.name || "طالب غير معروف"}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs">
-                            {att.attendance_source === "manual"
+                <div className="grid grid-cols-1 gap-2.5">
+                  {attendees.map((att, idx) => {
+                    const stName = att.students?.name || "طالب غير معروف";
+                    const initial = stName.trim().charAt(0) || "ط";
+                    const isAbsent = att.status === "absent";
+                    const isManual = att.attendance_source === "manual";
+                    return (
+                      <div
+                        key={att.students?.id || idx}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3.5 transition hover:border-[var(--hd-accent)]/30"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--hd-accent-soft)] text-[var(--hd-accent)] text-sm font-extrabold">
+                            {initial}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm truncate">{stName}</p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--hd-text-secondary)] mt-0.5">
+                              <span className="font-mono font-bold">
+                                {att.students?.student_code || "-"}
+                              </span>
+                              <span>•</span>
+                              <span>{new Date(att.recorded_at).toLocaleString("ar-EG")}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              isManual
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                : "bg-[var(--hd-surface)] border border-[var(--hd-border)] text-[var(--hd-text-secondary)]"
+                            }`}
+                          >
+                            {isManual
                               ? `يدوي${att.manual_reason ? ` (${att.manual_reason})` : ""}`
                               : "إلكتروني"}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs font-bold">
-                            {att.status === "absent" ? "غياب" : "حاضر"}
-                          </td>
-                          <td className="px-4 py-2.5 text-xs opacity-75">
-                            {new Date(att.recorded_at).toLocaleString("ar-EG")}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </span>
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              isAbsent
+                                ? "bg-red-500/15 text-red-700 dark:text-red-300"
+                                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            }`}
+                          >
+                            {isAbsent ? "غياب" : "حاضر"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -2134,7 +2175,7 @@ export default function InstructorSessionsPage() {
               type="button"
               disabled={closingBusy}
               onClick={handleConfirmCloseSession}
-              className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+              className="rounded-full bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
             >
               {closingBusy ? "جاري الإغلاق..." : "تأكيد الإنهاء"}
             </button>

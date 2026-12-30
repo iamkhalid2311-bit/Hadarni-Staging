@@ -232,7 +232,14 @@ export function GlobalLoadingProvider({ children }: { children: React.ReactNode 
           exiting={initialPhase === "exiting"}
         />
       ) : visible ? (
-        <HadarniSplash label={label} />
+        <div
+          role="progressbar"
+          aria-label={label}
+          aria-busy="true"
+          className="pointer-events-none fixed top-0 inset-x-0 z-[100] h-[3px] overflow-hidden bg-[#2a85ff]/15"
+        >
+          <div className="h-full w-1/2 animate-pulse rounded-full bg-gradient-to-r from-[#2a85ff]/60 via-[#2a85ff] to-[#60a5fa] shadow-[0_0_12px_rgba(42,133,255,0.65)]" />
+        </div>
       ) : null}
     </GlobalLoadingContext.Provider>
   );

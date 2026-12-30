@@ -219,17 +219,17 @@ export function PlatformInstructorsPanel({
 
   return (
     <div className="space-y-6">
-      {/* Platform Navigation Tabs */}
-      <nav aria-label="أقسام إدارة المنصة" className="hd-surface-subtle inline-flex flex-wrap gap-1.5 rounded-2xl p-1.5">
+      {/* Platform Navigation Tabs (Core 2.0 Pill Strip) */}
+      <nav aria-label="أقسام إدارة المنصة" className="hd-surface-subtle inline-flex max-w-full flex-wrap gap-1 rounded-full p-1.5">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs sm:text-sm font-bold transition ${
+            className={`min-h-[36px] rounded-full px-4 py-1.5 text-xs font-semibold transition ${
               activeTab === t.id
-                ? "bg-amber-600 text-white shadow-sm"
-                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10"
+                ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+                : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
             }`}
           >
             {t.label}
@@ -240,7 +240,7 @@ export function PlatformInstructorsPanel({
       {feedback && (
         <div
           role="alert"
-          className={`p-4 rounded-2xl border text-sm font-bold ${
+          className={`p-4 rounded-[22px] border text-sm font-bold ${
             feedback.type === "ok"
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
               : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
@@ -250,39 +250,41 @@ export function PlatformInstructorsPanel({
         </div>
       )}
 
-      {/* TAB 1: Platform Overview & Security Settings */}
+      {/* TAB 1: Platform Overview & Security Settings (Core 2.0 Bento) */}
       {activeTab === "overview" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="hd-surface rounded-2xl p-5">
-              <p className="text-xs font-semibold opacity-70">المحاضرون (نشط / معلّق)</p>
-              <p className="mt-2 text-3xl font-extrabold text-blue-600 dark:text-blue-400">
-                {computedStats.activeInstructors} / {computedStats.suspendedInstructors}
-              </p>
+        <div className="space-y-5">
+          <section className="hd-surface rounded-[22px] p-5 space-y-4">
+            <div className="hd-surface-subtle rounded-[18px] p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+              <div className="rounded-[14px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4 shadow-xs">
+                <p className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">المحاضرون (نشط / معلّق)</p>
+                <p className="mt-1.5 text-[28px] font-bold tabular-nums">
+                  {computedStats.activeInstructors} / {computedStats.suspendedInstructors}
+                </p>
+              </div>
+              <div className="rounded-[14px] p-4">
+                <p className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">المقررات (الكل / مؤرشفة)</p>
+                <p className="mt-1.5 text-[28px] font-bold tabular-nums">
+                  {computedStats.totalCourses} / {computedStats.archivedCourses}
+                </p>
+              </div>
+              <div className="rounded-[14px] p-4">
+                <p className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">الطلاب / القيود</p>
+                <p className="mt-1.5 text-[28px] font-bold tabular-nums">
+                  {computedStats.totalStudents} / {computedStats.totalEnrollments}
+                </p>
+              </div>
+              <div className="rounded-[14px] p-4">
+                <p className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">الجلسات النشطة / السجلات</p>
+                <p className="mt-1.5 text-[28px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {computedStats.activeSessions} / {computedStats.totalAttendanceRecords}
+                </p>
+              </div>
             </div>
-            <div className="hd-surface rounded-2xl p-5">
-              <p className="text-xs font-semibold opacity-70">المقررات (الكل / مؤرشفة)</p>
-              <p className="mt-2 text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                {computedStats.totalCourses} / {computedStats.archivedCourses}
-              </p>
-            </div>
-            <div className="hd-surface rounded-2xl p-5">
-              <p className="text-xs font-semibold opacity-70">الطلاب / القيود</p>
-              <p className="mt-2 text-3xl font-extrabold text-purple-600 dark:text-purple-400">
-                {computedStats.totalStudents} / {computedStats.totalEnrollments}
-              </p>
-            </div>
-            <div className="hd-surface rounded-2xl p-5">
-              <p className="text-xs font-semibold opacity-70">الجلسات النشطة / سجلات الحضور</p>
-              <p className="mt-2 text-3xl font-extrabold text-amber-600 dark:text-amber-400">
-                {computedStats.activeSessions} / {computedStats.totalAttendanceRecords}
-              </p>
-            </div>
-          </div>
+          </section>
 
           {systemSettings && (
-            <section className="hd-surface rounded-2xl p-6 space-y-4">
-              <h2 className="text-lg font-extrabold">حالة إعدادات النظام والأمان (للقراءة فقط)</h2>
+            <section className="hd-surface rounded-[22px] p-5 sm:p-6 space-y-4">
+              <h2 className="text-[16px] font-semibold">حالة إعدادات النظام والأمان (للقراءة فقط)</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 flex justify-between">
                   <span className="opacity-75">نموذج العزل:</span>
@@ -314,7 +316,7 @@ export function PlatformInstructorsPanel({
 
       {/* TAB 2: Instructors Management */}
       {activeTab === "instructors" && (
-        <section className="hd-surface rounded-2xl p-6 space-y-5">
+        <section className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
             <h2 className="text-xl font-bold">إدارة حسابات المحاضرين</h2>
             <div className="flex flex-wrap gap-3 w-full sm:w-auto">
@@ -324,13 +326,13 @@ export function PlatformInstructorsPanel({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="بحث بالاسم أو البريد..."
                 aria-label="بحث في المحاضرين"
-                className="flex-1 sm:w-64 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-3 py-2 text-sm"
+                className="flex-1 sm:w-64 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2 text-sm"
               />
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as "all" | AccountStatus)}
                 aria-label="تصفية حسب حالة الحساب"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 px-3 py-2 text-sm font-semibold"
+                className="rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] text-[var(--hd-text-primary)] px-4 py-2 text-sm font-semibold"
               >
                 <option value="all">جميع الحالات</option>
                 <option value="active">نشط فقط</option>
@@ -339,46 +341,35 @@ export function PlatformInstructorsPanel({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-black/10 dark:border-white/10 opacity-75">
-                  <th className="py-3 px-3">المحاضر</th>
-                  <th className="py-3 px-3">البريد الإلكتروني</th>
-                  <th className="py-3 px-3">الحالة</th>
-                  <th className="py-3 px-3">المقررات / الجلسات</th>
-                  <th className="py-3 px-3">سبب التعليق</th>
-                  <th className="py-3 px-3">الإجراء</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredInstructors.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center opacity-60">
-                      لا توجد نتائج مطابقة للبحث.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredInstructors.map((inst) => {
-                    const isSelf = inst.id === currentAdminUserId;
-                    const isSuspended = inst.account_status === "suspended";
-                    return (
-                      <tr
-                        key={inst.id}
-                        className="border-b border-black/5 dark:border-white/5 last:border-0"
-                      >
-                        <td className="py-3.5 px-3 font-bold">
-                          {inst.name}
+          {filteredInstructors.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--hd-text-muted)]">
+              لا توجد نتائج مطابقة للبحث.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredInstructors.map((inst) => {
+                const isSelf = inst.id === currentAdminUserId;
+                const isSuspended = inst.account_status === "suspended";
+                const initial = inst.name.trim().charAt(0) || "م";
+                return (
+                  <div
+                    key={inst.id}
+                    className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-4 transition hover:border-[var(--hd-accent)]/30"
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--hd-accent-soft)] text-[var(--hd-accent)] text-sm font-extrabold">
+                        {initial}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm">{inst.name}</span>
                           {isSelf && (
-                            <span className="mr-2 rounded-md bg-amber-500/20 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300">
+                            <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                               أنت
                             </span>
                           )}
-                        </td>
-                        <td className="py-3.5 px-3 font-mono text-xs opacity-80">{inst.email}</td>
-                        <td className="py-3.5 px-3">
                           <span
-                            className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold ${
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                               isSuspended
                                 ? "bg-red-500/15 text-red-600 dark:text-red-400"
                                 : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
@@ -386,53 +377,61 @@ export function PlatformInstructorsPanel({
                           >
                             {isSuspended ? "معلّق" : "نشط"}
                           </span>
-                        </td>
-                        <td className="py-3.5 px-3 text-xs opacity-80">
-                          {inst.courses_count} مقرر • {inst.active_sessions_count} نشطة
-                        </td>
-                        <td className="py-3.5 px-3 text-xs opacity-75 max-w-xs truncate">
-                          {inst.suspended_reason || "—"}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          {isSuspended ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => openConfirmModal(inst, "active")}
-                              className="font-bold text-emerald-700 dark:text-emerald-300 border-emerald-500/40"
-                            >
-                              إعادة التفعيل
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="destructive"
-                              disabled={isSelf}
-                              onClick={() => openConfirmModal(inst, "suspended")}
-                              className="font-bold"
-                            >
-                              تعليق الحساب
-                            </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--hd-text-secondary)]">
+                          <span className="font-mono">{inst.email}</span>
+                          <span>•</span>
+                          <span>{inst.courses_count} مقرر • {inst.active_sessions_count} نشطة</span>
+                          {inst.suspended_reason && (
+                            <>
+                              <span>•</span>
+                              <span className="text-red-600 dark:text-red-400 truncate max-w-xs">
+                                السبب: {inst.suspended_reason}
+                              </span>
+                            </>
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 flex items-center justify-end">
+                      {isSuspended ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openConfirmModal(inst, "active")}
+                          className="rounded-full font-bold text-emerald-700 dark:text-emerald-300 border-emerald-500/40"
+                        >
+                          إعادة التفعيل
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={isSelf}
+                          onClick={() => openConfirmModal(inst, "suspended")}
+                          className="rounded-full font-bold"
+                        >
+                          تعليق الحساب
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 3: Platform-wide Courses */}
       {activeTab === "courses" && (
-        <section className="hd-surface rounded-2xl p-6 space-y-4">
+        <section className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">جميع المقررات الدراسية عبر المنصة</h2>
-            <span className="text-xs font-bold opacity-70">
+            <span className="rounded-full bg-[var(--hd-surface-muted)] border border-[var(--hd-border)] px-3 py-1 text-xs font-bold text-[var(--hd-text-secondary)]">
               المعروض: {filteredCourses.length} من {initialCourses.length}
             </span>
           </div>
@@ -448,7 +447,7 @@ export function PlatformInstructorsPanel({
                 value={courseSearchQuery}
                 onChange={(e) => setCourseSearchQuery(e.target.value)}
                 placeholder="بحث باسم المقرر أو الكود أو المحاضر..."
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -461,7 +460,7 @@ export function PlatformInstructorsPanel({
                 onChange={(e) =>
                   setCourseArchiveFilter(e.target.value as "all" | "active" | "archived")
                 }
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm font-semibold"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm font-semibold"
               >
                 <option value="all">جميع المقررات</option>
                 <option value="active">النشطة فقط</option>
@@ -470,56 +469,57 @@ export function PlatformInstructorsPanel({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead className="text-xs bg-black/5 dark:bg-white/5">
-                <tr>
-                  <th className="py-3 px-3">المقرر</th>
-                  <th className="py-3 px-3">الكود</th>
-                  <th className="py-3 px-3">المحاضر</th>
-                  <th className="py-3 px-3">الحالة</th>
-                  <th className="py-3 px-3">الطلاب / الجلسات</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredCourses.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center opacity-60">
-                      {initialCourses.length === 0
-                        ? "لا توجد مقررات مسجلة بعد."
-                        : "لا توجد مقررات مطابقة لمعايير البحث الحالية."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCourses.map((c) => (
-                    <tr
-                      key={c.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
+          {filteredCourses.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--hd-text-muted)]">
+              {initialCourses.length === 0
+                ? "لا توجد مقررات مسجلة بعد."
+                : "لا توجد مقررات مطابقة لمعايير البحث الحالية."}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {filteredCourses.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-sm truncate">{c.title}</h3>
+                      <p className="text-xs text-[var(--hd-text-secondary)] mt-0.5">
+                        المحاضر: {c.instructor_name}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        c.archived_at
+                          ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                          : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      }`}
                     >
-                      <td className="py-3 px-3 font-bold">{c.title}</td>
-                      <td className="py-3 px-3 font-mono text-xs">{c.code || "—"}</td>
-                      <td className="py-3 px-3">{c.instructor_name}</td>
-                      <td className="py-3 px-3 text-xs font-bold">
-                        {c.archived_at ? "مؤرشف" : "نشط"}
-                      </td>
-                      <td className="py-3 px-3 text-xs">
-                        {c.enrollments_count} طالب • {c.sessions_count} جلسة
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      {c.archived_at ? "مؤرشف" : "نشط"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--hd-text-secondary)]">
+                    <span className="font-mono font-bold rounded-full bg-[var(--hd-surface)] border border-[var(--hd-border)] px-2.5 py-0.5">
+                      {c.code || "—"}
+                    </span>
+                    <span className="font-bold">
+                      {c.enrollments_count} طالب • {c.sessions_count} جلسة
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 4: Platform-wide Students */}
       {activeTab === "students" && (
-        <section className="hd-surface rounded-2xl p-6 space-y-4">
+        <section className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">الطلاب والقيود عبر المنصة (حد العرض 500)</h2>
-            <span className="text-xs font-bold opacity-70">
+            <span className="rounded-full bg-[var(--hd-surface-muted)] border border-[var(--hd-border)] px-3 py-1 text-xs font-bold text-[var(--hd-text-secondary)]">
               المعروض: {filteredStudents.length} من {initialStudents.length}
             </span>
           </div>
@@ -535,7 +535,7 @@ export function PlatformInstructorsPanel({
                 value={studentSearchQuery}
                 onChange={(e) => setStudentSearchQuery(e.target.value)}
                 placeholder="بحث بالاسم أو الكود الجامعي أو المحاضر أو المادة..."
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -548,7 +548,7 @@ export function PlatformInstructorsPanel({
                 onChange={(e) =>
                   setStudentStatusFilter(e.target.value as "all" | "active" | "inactive")
                 }
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm font-semibold"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm font-semibold"
               >
                 <option value="all">جميع الحالات</option>
                 <option value="active">النشطون فقط</option>
@@ -557,57 +557,71 @@ export function PlatformInstructorsPanel({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead className="text-xs bg-black/5 dark:bg-white/5">
-                <tr>
-                  <th className="py-3 px-3">الكود</th>
-                  <th className="py-3 px-3">الاسم</th>
-                  <th className="py-3 px-3">المحاضر المالك</th>
-                  <th className="py-3 px-3">المقررات المسجلة</th>
-                  <th className="py-3 px-3">الحالة / البصمة</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center opacity-60">
-                      {initialStudents.length === 0
-                        ? "لا يوجد طلاب مسجلون بعد."
-                        : "لا توجد نتائج طلاب مطابقة لمعايير البحث."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStudents.map((st) => (
-                    <tr
-                      key={st.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
-                    >
-                      <td className="py-3 px-3 font-mono font-bold">{st.student_code}</td>
-                      <td className="py-3 px-3 font-semibold">{st.name}</td>
-                      <td className="py-3 px-3 text-xs">{st.instructor_name}</td>
-                      <td className="py-3 px-3 text-xs">
-                        {st.courses_titles.join("، ") || "غير مقيد"}
-                      </td>
-                      <td className="py-3 px-3 text-xs">
-                        {st.is_active ? "نشط" : "معطّل"} •{" "}
+          {filteredStudents.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--hd-text-muted)]">
+              {initialStudents.length === 0
+                ? "لا يوجد طلاب مسجلون بعد."
+                : "لا توجد نتائج طلاب مطابقة لمعايير البحث."}
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredStudents.map((st) => {
+                const initial = st.name.trim().charAt(0) || "ط";
+                return (
+                  <div
+                    key={st.id}
+                    className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3.5 sm:p-4"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--hd-accent-soft)] text-[var(--hd-accent)] text-sm font-extrabold">
+                        {initial}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm">{st.name}</span>
+                          <span className="font-mono text-xs font-bold rounded-full bg-[var(--hd-surface)] border border-[var(--hd-border)] px-2.5 py-0.5">
+                            {st.student_code}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--hd-text-secondary)] mt-0.5 truncate">
+                          المحاضر: {st.instructor_name} • {st.courses_titles.join("، ") || "غير مقيد"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-bold ${
+                          st.is_active
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-red-500/15 text-red-600 dark:text-red-400"
+                        }`}
+                      >
+                        {st.is_active ? "نشط" : "معطّل"}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-bold ${
+                          st.has_device_bound
+                            ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                            : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
                         {st.has_device_bound ? "بصمة مربوطة" : "بلا بصمة"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 5: Attendance Monitoring */}
       {activeTab === "sessions" && (
-        <section className="hd-surface rounded-2xl p-6 space-y-4">
+        <section className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-xl font-bold">مراقبة جلسات الحضور عبر المنصة</h2>
-            <span className="text-xs font-bold opacity-70">
+            <span className="rounded-full bg-[var(--hd-surface-muted)] border border-[var(--hd-border)] px-3 py-1 text-xs font-bold text-[var(--hd-text-secondary)]">
               المعروض: {filteredSessions.length} من {initialSessions.length}
             </span>
           </div>
@@ -623,7 +637,7 @@ export function PlatformInstructorsPanel({
                 value={sessionSearchQuery}
                 onChange={(e) => setSessionSearchQuery(e.target.value)}
                 placeholder="بحث باسم المقرر أو المحاضر..."
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm"
               />
             </div>
             <div>
@@ -636,7 +650,7 @@ export function PlatformInstructorsPanel({
                 onChange={(e) =>
                   setSessionStateFilter(e.target.value as "all" | "open" | "closed")
                 }
-                className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm font-semibold"
+                className="w-full rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-4 py-2.5 text-sm font-semibold"
               >
                 <option value="all">جميع الجلسات</option>
                 <option value="open">المفتوحة فقط</option>
@@ -645,99 +659,86 @@ export function PlatformInstructorsPanel({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead className="text-xs bg-black/5 dark:bg-white/5">
-                <tr>
-                  <th className="py-3 px-3">المقرر</th>
-                  <th className="py-3 px-3">المحاضر</th>
-                  <th className="py-3 px-3">الحالة</th>
-                  <th className="py-3 px-3">وقت البدء</th>
-                  <th className="py-3 px-3">الحضور المسجل</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredSessions.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center opacity-60">
-                      {initialSessions.length === 0
-                        ? "لا توجد جلسات مسجلة حتى الآن."
-                        : "لا توجد جلسات مطابقة لمعايير البحث الحالية."}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredSessions.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
-                    >
-                      <td className="py-3 px-3 font-bold">{s.course_title}</td>
-                      <td className="py-3 px-3 text-xs">{s.instructor_name}</td>
-                      <td className="py-3 px-3 text-xs font-bold">
+          {filteredSessions.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--hd-text-muted)]">
+              {initialSessions.length === 0
+                ? "لا توجد جلسات مسجلة حتى الآن."
+                : "لا توجد جلسات مطابقة لمعايير البحث الحالية."}
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredSessions.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm">{s.course_title}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          s.is_active
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
                         {s.is_active ? "مفتوحة" : "مغلقة"}
-                      </td>
-                      <td className="py-3 px-3 text-xs font-mono">
-                        {new Date(s.opened_at).toLocaleString("ar-EG")}
-                      </td>
-                      <td className="py-3 px-3 font-bold">{s.attendance_count}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--hd-text-secondary)]">
+                      المحاضر: {s.instructor_name} •{" "}
+                      <span className="font-mono">{new Date(s.opened_at).toLocaleString("ar-EG")}</span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[var(--hd-surface)] border border-[var(--hd-border)] px-3 py-1 text-xs font-bold tabular-nums">
+                    الحضور: {s.attendance_count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 6: Platform Audit Logs */}
       {activeTab === "audit" && (
-        <section className="hd-surface rounded-2xl p-6 space-y-4">
+        <section className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4">
           <h2 className="text-xl font-bold">سجل إجراءات إدارة المنصة (Audit Logs)</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-black/10 dark:border-white/10 opacity-75">
-                  <th className="py-3 px-3">التوقيت</th>
-                  <th className="py-3 px-3">المحاضر المستهدف</th>
-                  <th className="py-3 px-3">الإجراء</th>
-                  <th className="py-3 px-3">السبب</th>
-                </tr>
-              </thead>
-              <tbody>
-                {initialAuditLogs.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-6 text-center opacity-60">
-                      لا توجد إجراءات مسجلة حتى الآن.
-                    </td>
-                  </tr>
-                ) : (
-                  initialAuditLogs.map((log) => (
-                    <tr
-                      key={log.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
-                    >
-                      <td className="py-3 px-3 font-mono text-xs opacity-75">
-                        {new Date(log.created_at).toLocaleString("ar-EG")}
-                      </td>
-                      <td className="py-3 px-3 font-bold">{log.target_instructor_name}</td>
-                      <td className="py-3 px-3">
-                        <span
-                          className={`inline-block rounded-md px-2.5 py-0.5 text-xs font-bold ${
-                            log.action === "SUSPEND_INSTRUCTOR"
-                              ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          }`}
-                        >
-                          {log.action === "SUSPEND_INSTRUCTOR" ? "تعليق" : "إعادة تفعيل"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-xs opacity-80">{log.reason || "—"}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          {initialAuditLogs.length === 0 ? (
+            <p className="py-6 text-center text-sm text-[var(--hd-text-muted)]">
+              لا توجد إجراءات مسجلة حتى الآن.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {initialAuditLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm">{log.target_instructor_name}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          log.action === "SUSPEND_INSTRUCTOR"
+                            ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {log.action === "SUSPEND_INSTRUCTOR" ? "تعليق" : "إعادة تفعيل"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--hd-text-secondary)]">
+                      {log.reason || "بدون سبب مسجل"}
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs text-[var(--hd-text-muted)] shrink-0">
+                    {new Date(log.created_at).toLocaleString("ar-EG")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

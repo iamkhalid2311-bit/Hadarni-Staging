@@ -325,63 +325,86 @@ export function CourseDetailsPanel({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Summary */}
-      <div className="hd-surface rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-start">
-        <div className="space-y-2 min-w-0">
+    <div className="space-y-5">
+      {/* Core 2.0 Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 text-start">
+        <div className="space-y-1.5 min-w-0">
           <Link
             href="/instructor/courses"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--hd-accent)] hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)] transition"
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>العودة إلى المواد الدراسية</span>
             <NavLinkStatusIndicator />
           </Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl sm:text-[28px] font-heading font-extrabold leading-tight">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[24px] sm:text-[27px] font-bold tracking-tight leading-tight">
               {course.title}
             </h1>
             {course.code && (
-              <span className="bg-blue-500/10 text-[var(--hd-accent)] text-xs px-2.5 py-1 rounded-md font-bold font-mono">
+              <span className="bg-[var(--hd-surface-subtle)] border border-[var(--hd-border)] text-[var(--hd-ink)] text-xs px-2.5 py-0.5 rounded-md font-bold font-mono">
                 {course.code}
               </span>
             )}
-            {course.archived_at && (
-              <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs px-2.5 py-1 rounded-md font-bold">
-                مؤرشفة
-              </span>
-            )}
+            <span
+              className={`text-[11.5px] px-2.5 py-0.5 rounded-md font-semibold ${
+                course.archived_at
+                  ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              {course.archived_at ? "مؤرشفة" : "نشطة"}
+            </span>
           </div>
-          <p className="text-xs opacity-75">
-            {students.length} طالب مقيد • {sessions.length} جلسة حضور مسجلة
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/instructor/students"
+            className="hd-btn-secondary inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition"
+          >
+            إدارة واستيراد الطلاب
+          </Link>
           {!course.archived_at && (
             <Link
               href={`/instructor/attendance?courseId=${course.id}`}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] hd-btn-primary px-4 py-2 text-xs sm:text-sm font-bold transition"
+              className="hd-btn-primary inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold transition"
             >
               <QrCode className="h-4 w-4" />
               <span>إدارة الجلسات</span>
             </Link>
           )}
-          <Link
-            href="/instructor/students"
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent hover:bg-black/5 dark:hover:bg-white/10 px-4 py-2 text-xs sm:text-sm font-bold transition"
-          >
-            إدارة واستيراد الطلاب
-          </Link>
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Core 2.0 Bento Summary Switch */}
+      <section className="hd-surface rounded-[22px] p-4 sm:p-5 text-start">
+        <div className="hd-surface-subtle rounded-[18px] p-1.5 grid grid-cols-2 gap-1.5">
+          <div className="rounded-[14px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4 shadow-xs">
+            <div className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">
+              الطلاب المقيدون
+            </div>
+            <div className="text-[32px] font-bold tabular-nums leading-tight mt-0.5">
+              {students.length}
+            </div>
+          </div>
+          <div className="rounded-[14px] p-4">
+            <div className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">
+              جلسات الحضور المسجلة
+            </div>
+            <div className="text-[32px] font-bold tabular-nums leading-tight mt-0.5">
+              {sessions.length}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Core 2.0 Pill Tabs */}
       <div className="w-full max-w-full">
         <div
           role="tablist"
           aria-label="أقسام المادة الدراسية"
-          className="hd-surface-subtle flex flex-wrap sm:inline-flex w-full sm:w-auto rounded-xl p-1 gap-1"
+          className="hd-surface-subtle flex flex-wrap sm:inline-flex w-full sm:w-auto rounded-full p-1 gap-1"
         >
           <button
             ref={(el) => {
@@ -395,10 +418,10 @@ export function CourseDetailsPanel({
             tabIndex={tab === "students" ? 0 : -1}
             onKeyDown={(e) => handleCourseTabKeyDown(e, 0)}
             onClick={() => setTab("students")}
-            className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`flex-1 sm:flex-initial min-h-[36px] whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
               tab === "students"
-                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
+                ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+                : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
             }`}
           >
             الطلاب المقيدون ({students.length})
@@ -415,10 +438,10 @@ export function CourseDetailsPanel({
             tabIndex={tab === "sessions" ? 0 : -1}
             onKeyDown={(e) => handleCourseTabKeyDown(e, 1)}
             onClick={() => setTab("sessions")}
-            className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`flex-1 sm:flex-initial min-h-[36px] whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
               tab === "sessions"
-                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
+                ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+                : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
             }`}
           >
             الجلسات والسجلات ({sessions.length})
@@ -435,10 +458,10 @@ export function CourseDetailsPanel({
             tabIndex={tab === "settings" ? 0 : -1}
             onKeyDown={(e) => handleCourseTabKeyDown(e, 2)}
             onClick={() => setTab("settings")}
-            className={`flex-1 sm:flex-initial min-h-[38px] whitespace-nowrap rounded-[10px] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`flex-1 sm:flex-initial min-h-[36px] whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
               tab === "settings"
-                ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-                : "text-slate-700 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5"
+                ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+                : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
             }`}
           >
             إعدادات المادة
@@ -477,66 +500,123 @@ export function CourseDetailsPanel({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="بحث بالاسم أو الكود أو الفرقة أو المجموعة..."
-              className="hd-input flex-1 min-h-[42px] rounded-[10px] px-3.5 py-2 text-sm"
+              className="hd-input flex-1 min-h-[42px] rounded-full px-4 py-2 text-sm"
             />
             <button
               type="button"
               onClick={handleExportStudents}
               disabled={filteredStudents.length === 0}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-4 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 whitespace-nowrap"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] px-4 py-2 text-xs font-bold text-[var(--hd-text-primary)] transition hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-45 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>تصدير Excel ({filteredStudents.length})</span>
             </button>
           </div>
 
-          {/* Mobile & Tablet Course Student Cards (<1280px) */}
-          <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Core 2.0 Bento Enrolled Students List */}
+          <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4 sm:p-5 space-y-2.5">
             {filteredStudents.length === 0 ? (
-              <div className="md:col-span-2 hd-surface rounded-2xl p-8 text-center text-sm opacity-65">
+              <p className="py-10 text-center text-sm text-[var(--hd-text-muted)]">
                 لا يوجد طلاب مطابقون للعرض في هذه المادة.
-              </div>
+              </p>
             ) : (
-              filteredStudents.map((s) => (
-                <article
-                  key={`m-${s.student_id}`}
-                  className="hd-surface rounded-2xl p-4 space-y-3 text-start"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-snug">
-                        {s.name}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span
-                          dir="ltr"
-                          className="rounded-md bg-black/5 dark:bg-white/10 px-2 py-0.5 font-mono font-bold"
-                        >
-                          {s.student_code}
-                        </span>
-                        {(s.academic_year || s.section_group) && (
-                          <span className="opacity-75">
-                            {[s.academic_year, s.section_group].filter(Boolean).join(" • ")}
+              filteredStudents.map((s) => {
+                const initial = s.name.trim().charAt(0) || "ط";
+                const meta = [s.academic_year, s.section_group].filter(Boolean).join(" • ");
+                return (
+                  <article
+                    key={s.student_id}
+                    className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3.5 sm:p-4 text-start transition hover:border-[var(--hd-accent)]/30"
+                  >
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--hd-accent-soft)] text-[var(--hd-accent)] text-sm font-extrabold">
+                        {initial}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-extrabold text-[var(--hd-text-primary)] leading-snug">
+                            {s.name}
+                          </h3>
+                          <span
+                            title="الحالة العامة لملف الطالب عبر جميع المواد (تُدار من صفحة إدارة الطلاب)"
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              s.is_active
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-red-500/15 text-red-600 dark:text-red-400"
+                            }`}
+                          >
+                            {s.is_active ? "نشط" : "معطّل عام"}
                           </span>
-                        )}
+                          <span className="rounded-full bg-[var(--hd-surface)] border border-[var(--hd-border)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--hd-text-secondary)]">
+                            الحضور: {s.attendance_count}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--hd-text-secondary)]">
+                          <span
+                            dir="ltr"
+                            className="rounded-full bg-[var(--hd-surface)] border border-[var(--hd-border)] px-2.5 py-0.5 font-mono font-bold text-[var(--hd-text-primary)]"
+                          >
+                            {s.student_code}
+                          </span>
+                          {meta && <span>{meta}</span>}
+                        </div>
+
+                        <div className="pt-0.5">
+                          {editingNoteId === s.student_id ? (
+                            <div className="flex flex-wrap items-center gap-1.5 max-w-md">
+                              <input
+                                type="text"
+                                aria-label={`ملاحظة الطالب ${s.name}`}
+                                value={noteInput}
+                                onChange={(e) => setNoteInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveCourseNote(s.student_id);
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setEditingNoteId(null);
+                                  }
+                                }}
+                                maxLength={500}
+                                autoFocus
+                                className="flex-1 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] px-3 py-1 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveCourseNote(s.student_id)}
+                                className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 text-xs font-bold"
+                              >
+                                حفظ
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteId(null)}
+                                className="rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-2.5 py-1 text-xs font-bold"
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              title={s.notes || "اضغط لإضافة ملاحظة للمادة"}
+                              onClick={() => {
+                                setEditingNoteId(s.student_id);
+                                setNoteInput(s.notes ?? "");
+                              }}
+                              className="text-right text-xs text-[var(--hd-text-muted)] hover:text-[var(--hd-accent)] block truncate max-w-full transition"
+                            >
+                              {s.notes ? `ملاحظة: ${s.notes}` : "إضافة ملاحظة للمادة..."}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${
-                        s.is_active
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          : "bg-red-500/15 text-red-600 dark:text-red-400"
-                      }`}
-                    >
-                      {s.is_active ? "نشط" : "معطّل"}
-                    </span>
-                  </div>
 
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="opacity-75">
-                      مرات الحضور: <strong className="tabular-nums">{s.attendance_count}</strong>
-                    </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -545,7 +625,7 @@ export function CourseDetailsPanel({
                           setStuCode(s.student_code);
                           setStuYear(s.academic_year ?? "");
                         }}
-                        className="inline-flex min-h-[40px] items-center rounded-[10px] bg-blue-500/10 hover:bg-blue-500/20 text-[var(--hd-accent)] px-3 py-2 font-bold"
+                        className="min-h-[36px] rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-[var(--hd-accent)] px-3.5 py-1.5 text-xs font-bold transition"
                       >
                         تعديل
                       </button>
@@ -553,9 +633,9 @@ export function CourseDetailsPanel({
                         <button
                           type="button"
                           onClick={() => setConfirmModal({ kind: "reset_fp", student: s })}
-                          className="inline-flex min-h-[40px] items-center rounded-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-3 py-2 font-bold"
+                          className="min-h-[36px] rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-3.5 py-1.5 text-xs font-bold transition"
                         >
-                          ريست
+                          ريست البصمة
                         </button>
                       )}
                       <button
@@ -563,221 +643,70 @@ export function CourseDetailsPanel({
                         onClick={() =>
                           setConfirmModal({ kind: "remove_enrollment", student: s })
                         }
-                        className="inline-flex min-h-[40px] items-center rounded-[10px] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-3 py-2 font-bold"
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-3.5 py-1.5 text-xs font-bold transition"
                       >
-                        إزالة
+                        <UserMinus className="h-3.5 w-3.5" />
+                        <span>إزالة</span>
                       </button>
                     </div>
-                  </div>
-                </article>
-              ))
+                  </article>
+                );
+              })
             )}
           </div>
 
-          <div className="hidden xl:block hd-surface rounded-2xl overflow-x-auto">
-            <table className="w-full min-w-[740px] text-start text-sm">
-              <thead className="text-xs bg-black/5 dark:bg-white/5 whitespace-nowrap">
-                <tr>
-                  <th className="px-2.5 2xl:px-4 py-3">الكود</th>
-                  <th className="px-2.5 2xl:px-4 py-3">اسم الطالب</th>
-                  <th className="px-2.5 2xl:px-4 py-3">الفرقة / المجموعة</th>
-                  <th className="px-2.5 2xl:px-4 py-3">الحالة العامة</th>
-                  <th className="px-2.5 2xl:px-4 py-3">الحضور</th>
-                  <th className="px-2.5 2xl:px-4 py-3">ملاحظات المادة</th>
-                  <th className="px-2.5 2xl:px-4 py-3 text-center">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.map((s) => (
-                  <tr
-                    key={s.student_id}
-                    className="border-b border-black/5 dark:border-white/5 last:border-0"
-                  >
-                    <td className="px-2.5 2xl:px-4 py-3 font-mono font-bold whitespace-nowrap">
-                      {s.student_code}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 font-semibold min-w-[135px] max-w-[180px] 2xl:max-w-[260px] leading-snug">
-                      {s.name}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 text-xs opacity-80 max-w-[130px] 2xl:max-w-[190px] leading-snug">
-                      {[s.academic_year, s.section_group].filter(Boolean).join(" • ") || "—"}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 whitespace-nowrap">
-                      <span
-                        title="الحالة العامة لملف الطالب عبر جميع المواد (تُدار من صفحة إدارة الطلاب)"
-                        className={`inline-block rounded-md px-2 py-0.5 text-xs font-bold ${
-                          s.is_active
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            : "bg-red-500/15 text-red-600 dark:text-red-400"
-                        }`}
-                      >
-                        {s.is_active ? "نشط" : "معطّل عام"}
-                      </span>
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 text-xs font-bold tabular-nums">
-                      {s.attendance_count}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 max-w-[135px] 2xl:max-w-[200px]">
-                      {editingNoteId === s.student_id ? (
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            aria-label={`ملاحظة الطالب ${s.name}`}
-                            value={noteInput}
-                            onChange={(e) => setNoteInput(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleSaveCourseNote(s.student_id);
-                              } else if (e.key === "Escape") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setEditingNoteId(null);
-                              }
-                            }}
-                            maxLength={500}
-                            autoFocus
-                            className="flex-1 rounded-lg border border-black/15 dark:border-white/15 bg-black/5 dark:bg-white/5 px-2 py-1 text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveCourseNote(s.student_id)}
-                            className="text-emerald-600 text-xs font-bold hover:underline"
-                          >
-                            حفظ
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingNoteId(null)}
-                            className="text-red-500 text-xs font-bold hover:underline"
-                          >
-                            إلغاء
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          title={s.notes || "اضغط لإضافة ملاحظة للمادة"}
-                          onClick={() => {
-                            setEditingNoteId(s.student_id);
-                            setNoteInput(s.notes ?? "");
-                          }}
-                          className="text-right text-xs hover:text-blue-500 block truncate max-w-full"
-                        >
-                          {s.notes || <span className="opacity-45 italic">إضافة ملاحظة للمادة...</span>}
-                        </button>
-                      )}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3">
-                      <div className="flex items-center justify-center gap-1 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingStudent(s);
-                            setStuName(s.name);
-                            setStuCode(s.student_code);
-                            setStuYear(s.academic_year ?? "");
-                          }}
-                          className="min-h-[38px] rounded-[8px] bg-blue-500/10 hover:bg-blue-500/20 text-[var(--hd-accent)] px-2.5 py-1.5 text-xs font-bold"
-                        >
-                          تعديل
-                        </button>
-                        {s.has_device_bound && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmModal({ kind: "reset_fp", student: s })}
-                            className="min-h-[38px] rounded-[8px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-1.5 text-xs font-bold"
-                          >
-                            ريست البصمة
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmModal({ kind: "remove_enrollment", student: s })
-                          }
-                          className="min-h-[38px] inline-flex items-center gap-1 rounded-[8px] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 px-2 py-1.5 text-xs font-bold"
-                        >
-                          <UserMinus className="h-3.5 w-3.5" />
-                          <span>إزالة</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-
-                {filteredStudents.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-10 text-center opacity-60">
-                      لا يوجد طلاب مطابقون للعرض في هذه المادة.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
           {removedStudents.length > 0 && (
-            <div className="hd-surface rounded-2xl p-4 space-y-3 border border-amber-500/20">
+            <div className="rounded-[22px] bg-[var(--hd-surface)] p-4 sm:p-5 space-y-3 border border-amber-500/25">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-extrabold">
                     الطلاب المُزالون من المادة ({removedStudents.length})
                   </h2>
-                  <p className="text-xs opacity-70">
+                  <p className="text-xs text-[var(--hd-text-secondary)]">
                     تمت إزالة قيدهم من هذه المادة مع حفظ سجلات حضورهم التاريخية، ولا يؤثر ذلك على موادهم الأخرى.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowRemovedStudents((prev) => !prev)}
-                  className="rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 px-3.5 py-1.5 text-xs font-bold transition"
+                  className="rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 px-4 py-1.5 text-xs font-bold transition"
                 >
                   {showRemovedStudents ? "إخفاء القائمة" : "عرض وإعادة القيد"}
                 </button>
               </div>
 
               {showRemovedStudents && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-right text-xs">
-                    <thead className="bg-black/5 dark:bg-white/5">
-                      <tr>
-                        <th className="px-3 py-2">الكود</th>
-                        <th className="px-3 py-2">الاسم</th>
-                        <th className="px-3 py-2">الحضور التاريخي</th>
-                        <th className="px-3 py-2">تاريخ الإزالة</th>
-                        <th className="px-3 py-2 text-center">إجراء</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {removedStudents.map((rs) => (
-                        <tr
-                          key={rs.student_id}
-                          className="border-b border-black/5 dark:border-white/5 last:border-0"
-                        >
-                          <td className="px-3 py-2.5 font-mono font-bold">{rs.student_code}</td>
-                          <td className="px-3 py-2.5 font-semibold">{rs.name}</td>
-                          <td className="px-3 py-2.5 font-bold">{rs.attendance_count}</td>
-                          <td className="px-3 py-2.5 opacity-75">
-                            {rs.removed_at
-                              ? new Date(rs.removed_at).toLocaleDateString("ar-EG")
-                              : "—"}
-                          </td>
-                          <td className="px-3 py-2.5 text-center">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmModal({ kind: "reactivate_enrollment", student: rs })
-                              }
-                              className="rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 px-3 py-1 font-bold transition"
-                            >
-                              إعادة قيد بالمادة
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="space-y-2">
+                  {removedStudents.map((rs) => (
+                    <div
+                      key={rs.student_id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="font-mono font-bold text-[var(--hd-accent)]">
+                          {rs.student_code}
+                        </span>
+                        <span className="font-bold text-sm">{rs.name}</span>
+                        <span className="text-[var(--hd-text-secondary)]">
+                          الحضور التاريخي: <strong>{rs.attendance_count}</strong>
+                        </span>
+                        <span className="text-[var(--hd-text-muted)]">
+                          {rs.removed_at
+                            ? `أُزيل: ${new Date(rs.removed_at).toLocaleDateString("ar-EG")}`
+                            : "—"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmModal({ kind: "reactivate_enrollment", student: rs })
+                        }
+                        className="rounded-full bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 px-3.5 py-1.5 font-bold transition"
+                      >
+                        إعادة قيد بالمادة
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -791,10 +720,10 @@ export function CourseDetailsPanel({
           id="course-panel-sessions"
           role="tabpanel"
           aria-labelledby="course-tab-sessions"
-          className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4"
+          className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4"
         >
           {sessions.length === 0 ? (
-            <p className="text-center opacity-60 py-8 text-sm">
+            <p className="text-center text-[var(--hd-text-muted)] py-8 text-sm">
               لا توجد جلسات حضور مسجلة لهذه المادة حتى الآن.
             </p>
           ) : (
@@ -806,12 +735,12 @@ export function CourseDetailsPanel({
                 return (
                   <div
                     key={s.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-black/10 dark:border-white/10"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)]"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`rounded-md px-2.5 py-0.5 text-xs font-bold ${
+                          className={`rounded-full px-3 py-0.5 text-xs font-bold ${
                             expired
                               ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                               : !active
@@ -825,11 +754,11 @@ export function CourseDetailsPanel({
                               ? "منتهية"
                               : "نشطة"}
                         </span>
-                        <span className="text-xs font-bold opacity-75">
+                        <span className="text-xs font-bold text-[var(--hd-text-secondary)]">
                           الحضور: {s.attendance_count}
                         </span>
                       </div>
-                      <p className="text-xs opacity-70">
+                      <p className="text-xs text-[var(--hd-text-secondary)]">
                         فتحت: {new Date(s.opened_at).toLocaleString("ar-EG")}
                         {s.expires_at
                           ? ` • الإغلاق المحدد: ${new Date(s.expires_at).toLocaleString("ar-EG")}`
@@ -841,7 +770,7 @@ export function CourseDetailsPanel({
                     </div>
                     <Link
                       href={`/instructor/attendance?courseId=${course.id}&sessionId=${s.id}`}
-                      className="rounded-xl hd-btn-primary px-4 py-2 text-xs font-bold transition text-center"
+                      className="rounded-full hd-btn-primary px-4 py-2 text-xs font-bold transition text-center"
                     >
                       {active ? "فتح عرض QR" : "عرض سجل الجلسة"}
                     </Link>
@@ -861,7 +790,7 @@ export function CourseDetailsPanel({
           aria-labelledby="course-tab-settings"
           className="grid grid-cols-1 md:grid-cols-2 gap-6"
         >
-          <form onSubmit={handleSaveSettings} className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
+          <form onSubmit={handleSaveSettings} className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4 text-start">
             <h2 className="text-lg font-extrabold flex items-center gap-2">
               <Edit3 className="h-4 w-4" />
               <span>تعديل معلومات المادة</span>
@@ -878,7 +807,7 @@ export function CourseDetailsPanel({
                 maxLength={150}
                 value={courseTitle}
                 onChange={(e) => setCourseTitle(e.target.value)}
-                className="hd-input w-full min-h-[42px] rounded-[10px] px-3.5 py-2.5 text-sm"
+                className="hd-input w-full min-h-[42px] rounded-2xl px-4 py-2.5 text-sm"
               />
             </div>
             <div className="space-y-2">
@@ -891,21 +820,21 @@ export function CourseDetailsPanel({
                 maxLength={30}
                 value={courseCode}
                 onChange={(e) => setCourseCode(e.target.value)}
-                className="hd-input w-full min-h-[42px] rounded-[10px] px-3.5 py-2.5 text-sm"
+                className="hd-input w-full min-h-[42px] rounded-2xl px-4 py-2.5 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[42px] rounded-[10px] hd-btn-primary py-2.5 text-sm font-bold disabled:opacity-50"
+              className="w-full min-h-[42px] rounded-full hd-btn-primary py-2.5 text-sm font-bold disabled:opacity-50"
             >
               {busy ? "جاري الحفظ..." : "حفظ التغييرات"}
             </button>
           </form>
 
-          <div className="hd-surface rounded-2xl p-5 sm:p-6 space-y-4 text-start">
+          <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-5 sm:p-6 space-y-4 text-start">
             <h2 className="text-lg font-extrabold">الأرشفة والحذف الآمن</h2>
-            <p className="text-xs opacity-75 leading-relaxed">
+            <p className="text-xs text-[var(--hd-text-secondary)] leading-relaxed">
               تُخفي الأرشفة المادة من المواد النشطة دون المساس بسجلات الحضور أو القيود التاريخية. أما الحذف النهائي فمُتاح فقط عند خلو المادة من الطلاب والجلسات.
             </p>
             <div className="space-y-3 pt-2">
@@ -913,7 +842,7 @@ export function CourseDetailsPanel({
                 <button
                   type="button"
                   onClick={() => setConfirmModal({ kind: "restore" })}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 text-sm font-bold"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 text-sm font-bold transition"
                 >
                   <ArchiveRestore className="h-4 w-4" />
                   <span>استعادة المادة من الأرشيف</span>
@@ -922,7 +851,7 @@ export function CourseDetailsPanel({
                 <button
                   type="button"
                   onClick={() => setConfirmModal({ kind: "archive" })}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white py-2.5 text-sm font-bold"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white py-2.5 text-sm font-bold transition"
                 >
                   <Archive className="h-4 w-4" />
                   <span>أرشفة المادة</span>
@@ -932,7 +861,7 @@ export function CourseDetailsPanel({
               <button
                 type="button"
                 onClick={() => setConfirmModal({ kind: "delete_course" })}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 py-2.5 text-sm font-bold"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 py-2.5 text-sm font-bold transition"
               >
                 <Trash2 className="h-4 w-4" />
                 <span>حذف المادة نهائياً</span>

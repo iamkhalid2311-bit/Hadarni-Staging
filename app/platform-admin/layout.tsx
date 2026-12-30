@@ -27,21 +27,21 @@ export default async function PlatformAdminLayout({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 lg:px-8">
-        <div className="hd-glass-chrome mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-3 rounded-2xl px-4 sm:px-5 border-amber-500/25 dark:border-amber-400/20">
+    <div dir="rtl" className="flex min-h-screen flex-col bg-[var(--hd-canvas)] text-[var(--hd-ink)]">
+      <header className="sticky top-0 z-40 px-4 pt-4 sm:px-6 lg:px-8">
+        <div className="hd-surface mx-auto flex h-16 max-w-[1320px] items-center justify-between gap-3 rounded-[20px] px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={ROUTES.platformAdmin}
-              className="inline-flex items-center gap-2.5 shrink-0 rounded-xl px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              className="inline-flex items-center gap-2.5 shrink-0 rounded-xl px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
             >
-              <HadarniBrandMark size={38} priority />
-              <span className="inline-flex items-center gap-1.5 font-heading text-sm sm:text-base font-extrabold text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <HadarniBrandMark size={40} priority />
+              <span className="inline-flex items-center gap-1.5 text-sm sm:text-base font-bold text-[var(--hd-ink)] whitespace-nowrap">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
                 <span>إدارة المنصة</span>
               </span>
             </Link>
-            <span className="hidden md:inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+            <span className="hidden md:inline-flex items-center rounded-md bg-amber-500/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-amber-700 dark:text-amber-300">
               Platform Administrator
             </span>
           </div>

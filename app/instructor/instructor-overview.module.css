@@ -69,28 +69,25 @@
     0 6px 16px rgba(20, 18, 16, 0.08),
     0 28px 60px -16px rgba(20, 18, 16, 0.22);
 
-  --hd-sidebar-w: 248px;
-  --hd-outer-inset: 14px;
-  --hd-gap: 20px;
+  --hd-sidebar-w: 236px;
+  --hd-outer-inset: 12px;
+  --hd-gap: 18px;
 
   min-height: 100vh;
   overflow-x: clip;
-  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans), "Tajawal", sans-serif;
+  font-size: 13.5px;
   color: var(--hd-ink);
   background-color: var(--hd-canvas);
-  background-image:
-    radial-gradient(640px 480px at 94% 12%, rgba(37, 99, 235, 0.10), transparent 64%),
-    radial-gradient(560px 460px at 92% 76%, rgba(214, 175, 122, 0.18), transparent 64%),
-    radial-gradient(700px 420px at 14% 4%, rgba(214, 175, 122, 0.10), transparent 62%);
-  transition: background-color 220ms ease, color 180ms ease;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 :global(html.dark) .shell {
-  --hd-canvas: #080c14;
-  --hd-surface: #101726;
-  --hd-surface-recessed: #0c121e;
-  --hd-surface-hover: #182338;
-  --hd-surface-elevated: #162033;
+  --hd-canvas: #111315;
+  --hd-surface: #1a1d1f;
+  --hd-surface-recessed: #151719;
+  --hd-surface-hover: #222629;
+  --hd-surface-elevated: #222629;
 
   --hd-focal-bg: linear-gradient(150deg, #162647 0%, #111f3a 58%, #0e1930 100%);
   --hd-focal-active-bg: linear-gradient(150deg, #0d3126 0%, #0a261e 58%, #081e18 100%);
@@ -206,7 +203,7 @@
   display: flex;
   align-items: flex-start;
   min-height: 100vh;
-  gap: var(--hd-gap);
+  gap: 20px;
   padding: var(--hd-outer-inset);
 }
 
@@ -221,26 +218,22 @@
 
 .sidebarGlass {
   height: 100%;
-  padding: 18px 14px 14px;
-  border-radius: 20px;
-  background: var(--hd-glass-bg);
-  color: var(--hd-glass-ink);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid var(--hd-glass-border);
-  box-shadow: inset 0 1px 0 var(--hd-glass-rim), var(--hd-shadow-glass);
+  padding: 16px 10px 14px;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--hd-ink);
+  border: 1px solid transparent;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
 }
 
 .brandHeader {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 6px 8px 14px;
-  border-bottom: 1px solid var(--hd-hairline);
+  padding: 6px 8px 22px;
 }
 
 .brandLink {
@@ -300,22 +293,22 @@
 .sideNavItem {
   width: 100%;
   min-height: 40px;
-  padding: 0 10px;
-  border-radius: 10px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
   color: var(--hd-ink-2);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   text-decoration: none;
-  transition: color 150ms ease, background-color 150ms ease, transform 110ms ease;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 110ms ease;
 }
 
 .sideNavItem:hover {
   color: var(--hd-ink);
-  background: var(--hd-surface-hover);
 }
 
 .sideNavItem:active {
@@ -323,9 +316,112 @@
 }
 
 .sideNavItemActive {
-  color: var(--hd-blue-ink);
-  background: var(--hd-blue-tint);
-  font-weight: 700;
+  color: var(--hd-ink);
+  background: var(--hd-surface-elevated);
+  border-color: var(--hd-hairline);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+  font-weight: 600;
+}
+
+.treeList {
+  position: relative;
+  margin-top: 4px;
+  margin-inline-start: 20px;
+  padding-inline-start: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.treeList::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 18px;
+  width: 1.5px;
+  background-color: var(--hd-hairline-strong);
+  opacity: 0.55;
+}
+
+.treeItemWrap {
+  position: relative;
+}
+
+.treeItemWrap::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -14px;
+  top: 50%;
+  width: 11px;
+  height: 12px;
+  transform: translateY(-100%);
+  border-inline-start: 1.5px solid var(--hd-hairline-strong);
+  border-bottom: 1.5px solid var(--hd-hairline-strong);
+  border-end-start-radius: 7px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.bentoCard {
+  background: var(--hd-surface);
+  border: 1px solid var(--hd-hairline);
+  border-radius: 22px;
+  padding: 22px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
+}
+
+.overviewSwitchBox {
+  background: var(--hd-surface-recessed);
+  border-radius: 18px;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 639px) {
+  .overviewSwitchBox {
+    grid-template-columns: 1fr;
+  }
+}
+
+.metricTile {
+  border-radius: 14px;
+  padding: 18px 20px;
+  text-align: start;
+  border: 1px solid transparent;
+  background: transparent;
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.metricTileActive {
+  background: var(--hd-surface-elevated);
+  border-color: var(--hd-hairline);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.coreCtaPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 9999px;
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 140ms ease;
+}
+
+.coreCtaPill:hover {
+  opacity: 0.9;
 }
 
 .sideNavInner {
@@ -336,12 +432,13 @@
 }
 
 .sideNavCount {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 700;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -349,13 +446,13 @@
 }
 
 .countRed {
-  background: var(--hd-red-tint);
-  color: var(--hd-red-ink);
+  background: #ffbc99;
+  color: #1a1d1f;
 }
 
 .countAmber {
-  background: var(--hd-amber-tint);
-  color: var(--hd-amber-ink);
+  background: #b5e4ca;
+  color: #1a1d1f;
 }
 
 /* Sidebar Footer Account Utility */
@@ -444,8 +541,8 @@
 }
 
 .accountNameShort {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   color: var(--hd-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -464,8 +561,8 @@
 .accountPopover {
   position: absolute;
   bottom: 58px;
-  inset-inline-start: 0;
-  width: 280px;
+  inset-inline: 0;
+  width: 100%;
   padding: 14px;
   border-radius: 14px;
   background: var(--hd-surface-elevated);
@@ -522,7 +619,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
   overflow-y: auto;
 }
 
@@ -534,8 +631,8 @@
   min-width: 0;
   width: 100%;
   max-width: 1180px;
-  margin-inline: auto;
-  padding: 4px 10px 36px;
+  margin-inline: 0;
+  padding: 4px 12px 36px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -559,8 +656,8 @@
 }
 
 .breadcrumbRoot {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   color: var(--hd-ink-2);
 }
 
@@ -575,7 +672,7 @@
   gap: 7px;
   height: 30px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--hd-surface);
   border: 1px solid var(--hd-hairline);
   font-size: 12.5px;
@@ -619,7 +716,7 @@
 .bannerDismissBtn {
   min-height: 30px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1px solid var(--hd-green-border);
   background: var(--hd-surface);
   color: var(--hd-green-ink);
@@ -695,7 +792,7 @@
   gap: 7px;
   height: 26px;
   padding: 0 11px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: rgba(255, 255, 255, 0.11);
   border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: 12px;
@@ -840,7 +937,7 @@
   gap: 5px;
   height: 24px;
   padding: 0 9px;
-  border-radius: 8px;
+  border-radius: 7px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -902,7 +999,7 @@
 .iconWell {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -942,7 +1039,7 @@
   align-self: flex-start;
   min-height: 34px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1px solid var(--hd-hairline-strong);
   background: var(--hd-surface-recessed);
   color: var(--hd-ink);
@@ -1159,7 +1256,7 @@
 
   .contentRegion {
     padding: 0;
-    gap: 16px;
+    gap: 20px;
   }
 
   .kpiStrip {

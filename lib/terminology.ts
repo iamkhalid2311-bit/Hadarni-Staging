@@ -7,8 +7,8 @@ export const PROFESSIONAL_TITLE_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: "lecturer",
-    label: "محاضر",
-    hint: "مناسب للمحاضرات الجامعية والمعاهد التدريبية",
+    label: "مدرب",
+    hint: "مناسب للدورات التدريبية وورش العمل",
   },
   {
     value: "teacher",

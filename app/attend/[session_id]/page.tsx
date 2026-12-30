@@ -772,17 +772,17 @@ export default function StudentAttendPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 relative">
+    <div dir="rtl" className="min-h-screen flex flex-col items-center justify-center p-4 relative bg-[var(--hd-canvas)] text-[var(--hd-ink)]">
       <div className="absolute top-5 left-5">
         <ThemeToggle />
       </div>
-      <div className="hd-surface p-6 sm:p-8 rounded-3xl w-full max-w-md">
+      <div className="hd-surface p-6 sm:p-8 rounded-[22px] w-full max-w-md">
         <div className="text-center mb-7 space-y-2 flex flex-col items-center">
           <HadarniBrandMark size={64} priority />
-          <h1 className="text-2xl font-heading font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--hd-ink)]">
             تسجيل الحضور
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 font-semibold">{courseTitle}</p>
+          <p className="text-xs sm:text-sm text-[var(--hd-ink-muted)] font-semibold">{courseTitle}</p>
         </div>
 
         {errorMsg && (

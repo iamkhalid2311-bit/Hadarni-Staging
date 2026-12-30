@@ -30,7 +30,6 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
-import { PageHeader } from "@/components/ui/hadarni-shell";
 import {
   InlineLoadingBanner,
   LoadingSpinner,
@@ -628,30 +627,57 @@ export default function StudentsPage() {
 
   return (
     <div className="w-full space-y-5">
-      {/* A. Page Title + B. Primary Action */}
-      <PageHeader
-        eyebrow="لوحة المحاضر"
-        title="إدارة الطلاب"
-        description="أضف الطلاب مباشرة إلى موادك الدراسية، صفِّ القوائم، عدّل البيانات والملاحظات، وأدر القيود بسهولة."
-        actions={
+      {/* Core 2.0 Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1
+            className="tracking-tight"
+            style={{ fontSize: "27px", fontWeight: 700, color: "var(--hd-ink)" }}
+          >
+            إدارة الطلاب
+          </h1>
+          <p className="text-[13px] mt-0.5 text-[var(--hd-ink-muted)]">
+            أضف الطلاب مباشرة إلى موادك الدراسية، صفِّ القوائم، عدّل البيانات والملاحظات، وأدر القيود بسهولة.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openImportModal}
+            disabled={loading || courses.length === 0}
+            className="hd-btn-secondary inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-45 whitespace-nowrap"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>استيراد Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={filteredStudents.length === 0}
+            className="hd-btn-secondary inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-45 whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>تصدير Excel</span>
+          </button>
           <button
             type="button"
             onClick={openAddStudentModal}
             disabled={loading || courses.length === 0}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] hd-btn-primary px-5 py-2.5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] focus-visible:ring-offset-2 disabled:opacity-50"
+            className="hd-btn-primary inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full px-5 py-2 text-xs font-semibold disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>إضافة طالب</span>
           </button>
-        }
-      />
+        </div>
+      </div>
 
       {!loading && courses.length === 0 && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-[22px] border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
           <span>أنشئ مادة دراسية أولاً لتتمكن من إضافة الطلاب أو استيرادهم إليها.</span>
           <Link
             href="/instructor/courses"
-            className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
+            className="rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
           >
             الانتقال إلى المواد الدراسية
           </Link>
@@ -661,7 +687,7 @@ export default function StudentsPage() {
       {banner && (
         <div
           role="alert"
-          className={`p-4 rounded-2xl border text-sm font-bold ${
+          className={`p-4 rounded-[22px] border text-sm font-bold ${
             banner.type === "ok"
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
               : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
@@ -671,8 +697,40 @@ export default function StudentsPage() {
         </div>
       )}
 
-      {/* C. Secondary Utilities + D. Search & Course Filter */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Core 2.0 Bento Summary Switch */}
+      <section className="hd-surface rounded-[22px] p-4 sm:p-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="hd-surface-subtle rounded-[16px] p-1.5 sm:col-span-2 grid grid-cols-2 gap-1.5">
+            <div className="rounded-[12px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-3.5 shadow-xs">
+              <div className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">
+                إجمالي الطلاب
+              </div>
+              <div className="text-[28px] font-bold tabular-nums leading-tight mt-0.5">
+                {students.length}
+              </div>
+            </div>
+            <div className="rounded-[12px] p-3.5">
+              <div className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">
+                أجهزة مربوطة ببصمة
+              </div>
+              <div className="text-[28px] font-bold tabular-nums leading-tight mt-0.5 text-emerald-600 dark:text-emerald-400">
+                {students.filter((st) => st.has_device_bound).length}
+              </div>
+            </div>
+          </div>
+          <div className="hd-surface-subtle rounded-[16px] p-4 flex flex-col justify-center">
+            <div className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">
+              الحسابات النشطة
+            </div>
+            <div className="text-[28px] font-bold tabular-nums leading-tight mt-0.5">
+              {students.filter((st) => st.is_active).length}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Core 2.0 Bento Search & Filter Toolbar */}
+      <div className="hd-surface rounded-[22px] p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
           <label htmlFor="students-search-input" className="sr-only">
             بحث في الطلاب
@@ -681,7 +739,7 @@ export default function StudentsPage() {
             id="students-search-input"
             type="search"
             placeholder="بحث بالاسم أو الكود أو المادة أو الفرقة..."
-            className="hd-input flex-1 min-h-[42px] rounded-[10px] px-3.5 py-2 text-sm"
+            className="hd-input flex-1 min-h-[40px] rounded-full px-4 py-2 text-xs sm:text-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -692,7 +750,7 @@ export default function StudentsPage() {
             id="students-course-filter"
             value={filterCourseId}
             onChange={(e) => setFilterCourseId(e.target.value)}
-            className="hd-input min-h-[42px] rounded-[10px] px-3.5 py-2 text-sm font-semibold sm:w-56"
+            className="hd-input min-h-[40px] rounded-full px-4 py-2 text-xs sm:text-sm font-semibold sm:w-56"
           >
             <option value="all">جميع المواد ({courses.length})</option>
             {courses.map((c) => (
@@ -703,25 +761,10 @@ export default function StudentsPage() {
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={openImportModal}
-            disabled={loading || courses.length === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>استيراد Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={filteredStudents.length === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold text-[#3f3a34] dark:text-slate-200 transition hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-45 whitespace-nowrap"
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>تصدير Excel</span>
-          </button>
+        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--hd-ink-muted)] shrink-0">
+          <span className="rounded-full bg-[var(--hd-surface-subtle)] px-3 py-1.5 tabular-nums">
+            المعروض: <strong className="text-[var(--hd-ink)]">{filteredStudents.length}</strong> من {students.length}
+          </span>
         </div>
       </div>
 
@@ -755,7 +798,7 @@ export default function StudentsPage() {
                   <button
                     type="button"
                     onClick={openAddStudentModal}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
+                    className="hd-btn-primary inline-flex min-h-[40px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold"
                   >
                     <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>إضافة أول طالب</span>
@@ -772,25 +815,30 @@ export default function StudentsPage() {
             return (
               <article
                 key={mobileMenuKey}
-                className="hd-surface rounded-2xl p-4 flex flex-col justify-between space-y-3 text-start"
+                className="hd-surface rounded-[22px] p-4 flex flex-col justify-between space-y-3 text-start"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
-                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-snug">
-                      {s.name}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        dir="ltr"
-                        className="rounded-md bg-black/5 dark:bg-white/10 px-2 py-0.5 font-mono font-bold text-slate-800 dark:text-slate-200"
-                      >
-                        {s.student_code}
-                      </span>
-                      {s.academic_year && (
-                        <span className="text-slate-600 dark:text-slate-300 font-semibold">
-                          {s.academic_year}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[var(--hd-surface-subtle)] border border-[var(--hd-border)] flex items-center justify-center text-xs font-bold shrink-0">
+                      {s.name.trim().slice(0, 2) || "ط"}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <h3 className="text-sm font-bold text-[var(--hd-ink)] leading-snug truncate">
+                        {s.name}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          dir="ltr"
+                          className="rounded-md bg-[var(--hd-surface-subtle)] px-2 py-0.5 font-mono font-bold text-[var(--hd-ink)]"
+                        >
+                          {s.student_code}
                         </span>
-                      )}
+                        {s.academic_year && (
+                          <span className="text-[var(--hd-ink-muted)] font-semibold">
+                            {s.academic_year}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -916,7 +964,7 @@ export default function StudentsPage() {
                       setEditCode(s.student_code);
                       setEditYear(s.academic_year ?? "");
                     }}
-                    className="shrink-0 inline-flex min-h-[44px] items-center gap-1 rounded-[10px] bg-blue-500/10 text-[var(--hd-accent)] hover:bg-blue-500/20 px-3.5 py-2 text-xs font-bold transition"
+                    className="shrink-0 hd-btn-secondary inline-flex min-h-[38px] items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold transition"
                   >
                     تعديل
                   </button>
@@ -927,10 +975,10 @@ export default function StudentsPage() {
         )}
       </div>
 
-      {/* Desktop Students Table (>=1280px) */}
-      <div className="hidden xl:block hd-surface rounded-2xl overflow-x-auto">
+      {/* Desktop Students Core 2.0 Bento Directory (>=1280px) */}
+      <div className="hidden xl:block hd-surface rounded-[22px] p-5 space-y-4">
         {loading ? (
-          <div className="p-6">
+          <div className="p-4">
             <PageLoadingSkeleton variant="students" label="جاري تحميل بيانات الطلاب..." />
           </div>
         ) : loadError && students.length === 0 ? (
@@ -939,77 +987,105 @@ export default function StudentsPage() {
             <button
               type="button"
               onClick={loadData}
-              className="rounded-[10px] hd-btn-primary px-5 py-2 text-sm font-bold transition"
+              className="rounded-full hd-btn-primary px-5 py-2 text-xs font-semibold transition"
             >
               إعادة المحاولة
             </button>
           </div>
         ) : (
-          <table className="w-full min-w-[740px] text-sm text-start">
-            <thead className="text-xs uppercase bg-black/5 dark:bg-white/5 whitespace-nowrap">
-              <tr>
-                <th className="px-2.5 2xl:px-4 py-3 w-9">#</th>
-                <th
-                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
-                  onClick={() => handleSort("student_code")}
-                >
-                  <SortIcon field="student_code" />
-                  الكود
-                </th>
-                <th
-                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
-                  onClick={() => handleSort("name")}
-                >
-                  <SortIcon field="name" />
-                  اسم الطالب
-                </th>
-                <th
-                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
-                  onClick={() => handleSort("course_title")}
-                >
-                  <SortIcon field="course_title" />
-                  المادة
-                </th>
-                <th
-                  className="px-2.5 2xl:px-4 py-3 cursor-pointer hover:text-blue-500 select-none"
-                  onClick={() => handleSort("academic_year")}
-                >
-                  <SortIcon field="academic_year" />
-                  الفرقة
-                </th>
-                <th className="px-2.5 2xl:px-4 py-3">الحالة العامة / البصمة</th>
-                <th className="px-2.5 2xl:px-4 py-3">ملاحظات المادة</th>
-                <th className="px-2.5 2xl:px-4 py-3 text-center">إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredStudents.map((s, idx) => {
-                const rowKey = `${s.id}:${s.course_id}`;
-                return (
-                  <tr
-                    key={rowKey}
-                    className="border-b border-black/5 dark:border-white/5 last:border-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition"
+          <>
+            {/* Sort Pill Strip */}
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--hd-border)]">
+              <span className="text-xs font-semibold text-[var(--hd-ink-muted)]">
+                ترتيب القائمة:
+              </span>
+              <div className="hd-surface-subtle inline-flex rounded-full p-1 gap-1">
+                {(
+                  [
+                    { key: "student_code", label: "الكود" },
+                    { key: "name", label: "الاسم" },
+                    { key: "course_title", label: "المادة" },
+                    { key: "academic_year", label: "الفرقة" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSort(item.key)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      sortKey === item.key
+                        ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+                        : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
+                    }`}
                   >
-                    <td className="px-2.5 2xl:px-4 py-3 opacity-50 text-xs whitespace-nowrap">{idx + 1}</td>
-                    <td className="px-2.5 2xl:px-4 py-3 font-mono font-bold whitespace-nowrap">{s.student_code}</td>
-                    <td className="px-2.5 2xl:px-4 py-3 font-semibold min-w-[130px] max-w-[180px] 2xl:max-w-[260px] leading-snug">
-                      {s.name}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 text-xs max-w-[135px] 2xl:max-w-[200px]">
-                      <Link
-                        href={`/instructor/courses/${s.course_id}`}
-                        title={s.course_title}
-                        className="inline-flex max-w-full items-center gap-1 text-[var(--hd-accent)] font-bold hover:underline"
+                    <SortIcon field={item.key} />
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredStudents.length === 0 ? (
+              <div className="py-12 text-center">
+                {searchQuery || filterCourseId !== "all" ? (
+                  <span className="text-[var(--hd-ink-muted)] text-sm">
+                    لا توجد نتائج مطابقة للبحث أو التصفية.
+                  </span>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-[var(--hd-ink-muted)] font-semibold text-sm">
+                      لا يوجد طلاب مسجلين حتى الآن.
+                    </p>
+                    {courses.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={openAddStudentModal}
+                        className="hd-btn-primary inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold"
                       >
-                        <span className="truncate">{s.course_title}</span>
-                        <NavLinkStatusIndicator />
-                      </Link>
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 text-xs max-w-[96px] leading-snug">
-                      {s.academic_year || "—"}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>إضافة أول طالب</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {filteredStudents.map((s) => {
+                  const rowKey = `${s.id}:${s.course_id}`;
+                  return (
+                    <div
+                      key={rowKey}
+                      className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface)] px-4 py-3 hover:shadow-sm transition"
+                    >
+                      {/* Student Identity + Avatar */}
+                      <div className="flex items-center gap-3 min-w-[230px] max-w-[280px]">
+                        <div className="w-10 h-10 rounded-full bg-[var(--hd-surface-subtle)] border border-[var(--hd-border)] flex items-center justify-center text-xs font-bold shrink-0">
+                          {s.name.trim().slice(0, 2) || "ط"}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-bold text-[var(--hd-ink)] truncate">
+                            {s.name}
+                          </div>
+                          <div className="flex items-center gap-2 text-[11.5px] text-[var(--hd-ink-muted)] mt-0.5">
+                            <span dir="ltr" className="font-mono font-semibold text-[var(--hd-ink)]">
+                              {s.student_code}
+                            </span>
+                            {s.academic_year && <span>· {s.academic_year}</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Course & Status Badges */}
+                      <div className="flex flex-wrap items-center gap-2 min-w-[230px]">
+                        <Link
+                          href={`/instructor/courses/${s.course_id}`}
+                          title={s.course_title}
+                          className="inline-flex max-w-[170px] items-center gap-1 rounded-full bg-[var(--hd-surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--hd-ink)] hover:opacity-80 transition"
+                        >
+                          <span className="truncate">{s.course_title}</span>
+                          <NavLinkStatusIndicator />
+                        </Link>
                         <button
                           type="button"
                           disabled={busy}
@@ -1017,81 +1093,83 @@ export default function StudentsPage() {
                           onClick={() =>
                             setConfirmModal({ kind: "toggle_global_active", student: s })
                           }
-                          className={`px-2 py-0.5 rounded-md text-xs font-bold transition ${
+                          className={`px-2.5 py-0.5 rounded-md text-[11.5px] font-semibold transition ${
                             s.is_active
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-red-500/15 text-red-600 dark:text-red-400"
+                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                              : "bg-red-500/12 text-red-600 dark:text-red-400"
                           }`}
                         >
                           {s.is_active ? "نشط" : "معطّل عام"}
                         </button>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-xs font-bold whitespace-nowrap ${
+                          className={`px-2.5 py-0.5 rounded-md text-[11.5px] font-semibold whitespace-nowrap ${
                             s.has_device_bound
-                              ? "bg-blue-500/10 text-[var(--hd-accent)]"
-                              : "bg-gray-500/10 text-gray-500"
+                              ? "bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                              : "bg-[var(--hd-surface-subtle)] text-[var(--hd-ink-muted)]"
                           }`}
                         >
                           {s.has_device_bound ? "بصمة مربوطة" : "بلا بصمة"}
                         </span>
                       </div>
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3 max-w-[140px] 2xl:max-w-[200px]">
-                      {editingNoteKey === rowKey ? (
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            aria-label={`ملاحظة الطالب ${s.name} في مادة ${s.course_title}`}
-                            className="flex-1 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg px-2 py-1 text-xs"
-                            value={notesValue}
-                            maxLength={500}
-                            onChange={(e) => setNotesValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleSaveNotes(s);
-                              } else if (e.key === "Escape") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setEditingNoteKey(null);
-                              }
+
+                      {/* Inline Notes */}
+                      <div className="flex-1 min-w-[150px] max-w-[220px]">
+                        {editingNoteKey === rowKey ? (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              aria-label={`ملاحظة الطالب ${s.name} في مادة ${s.course_title}`}
+                              className="hd-input flex-1 rounded-full px-3 py-1 text-xs"
+                              value={notesValue}
+                              maxLength={500}
+                              onChange={(e) => setNotesValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSaveNotes(s);
+                                } else if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setEditingNoteKey(null);
+                                }
+                              }}
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              aria-busy={busy}
+                              onClick={() => handleSaveNotes(s)}
+                              className="inline-flex items-center gap-1 text-emerald-600 text-xs font-bold hover:underline disabled:opacity-50"
+                            >
+                              {busy && <LoadingSpinner size="xs" />}
+                              <span>{busy ? "..." : "حفظ"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteKey(null)}
+                              className="text-red-500 text-xs font-bold hover:underline"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-start text-xs text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)] block truncate max-w-full"
+                            title={s.notes || "اضغط لإضافة ملاحظة خاصة بهذه المادة"}
+                            onClick={() => {
+                              setEditingNoteKey(rowKey);
+                              setNotesValue(s.notes || "");
                             }}
-                            autoFocus
-                          />
-                          <button
-                            type="button"
-                            disabled={busy}
-                            aria-busy={busy}
-                            onClick={() => handleSaveNotes(s)}
-                            className="inline-flex items-center gap-1 text-emerald-600 text-xs font-bold hover:underline disabled:opacity-50"
                           >
-                            {busy && <LoadingSpinner size="xs" />}
-                            <span>{busy ? "حفظ..." : "حفظ"}</span>
+                            {s.notes || <span className="opacity-55 italic">إضافة ملاحظة...</span>}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingNoteKey(null)}
-                            className="text-red-500 text-xs font-bold hover:underline"
-                          >
-                            إلغاء
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          className="text-right hover:text-blue-500 text-xs block truncate max-w-full"
-                          title={s.notes || "اضغط لإضافة ملاحظة خاصة بهذه المادة"}
-                          onClick={() => {
-                            setEditingNoteKey(rowKey);
-                            setNotesValue(s.notes || "");
-                          }}
-                        >
-                          {s.notes || <span className="opacity-45 italic">إضافة ملاحظة...</span>}
-                        </button>
-                      )}
-                    </td>
-                    <td className="px-2.5 2xl:px-4 py-3">
-                      <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                        )}
+                      </div>
+
+                      {/* Pill Actions */}
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1100,75 +1178,47 @@ export default function StudentsPage() {
                             setEditCode(s.student_code);
                             setEditYear(s.academic_year ?? "");
                           }}
-                          className="min-h-[40px] bg-blue-500/10 text-[var(--hd-accent)] hover:bg-blue-500/20 px-2.5 py-1.5 rounded-[10px] text-xs font-bold transition"
+                          className="hd-btn-secondary min-h-[36px] rounded-full px-3.5 py-1 text-xs font-semibold transition"
                         >
                           تعديل
                         </button>
-                        <div>
-                          <button
-                            type="button"
-                            aria-haspopup="menu"
-                            aria-expanded={openMenu?.key === `d:${rowKey}`}
-                            aria-label={`مزيد من الإجراءات للطالب ${s.name}`}
-                            onClick={(e) =>
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-expanded={openMenu?.key === `d:${rowKey}`}
+                          aria-label={`مزيد من الإجراءات للطالب ${s.name}`}
+                          onClick={(e) =>
+                            openStudentActionMenu(
+                              `d:${rowKey}`,
+                              s,
+                              false,
+                              e.currentTarget,
+                              e.detail === 0
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "ArrowDown") {
+                              e.preventDefault();
                               openStudentActionMenu(
                                 `d:${rowKey}`,
                                 s,
                                 false,
                                 e.currentTarget,
-                                e.detail === 0
-                              )
+                                true
+                              );
                             }
-                            onKeyDown={(e) => {
-                              if (e.key === "ArrowDown") {
-                                e.preventDefault();
-                                openStudentActionMenu(
-                                  `d:${rowKey}`,
-                                  s,
-                                  false,
-                                  e.currentTarget,
-                                  true
-                                );
-                              }
-                            }}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10 transition"
-                          >
-                            <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hd-border)] hover:bg-[var(--hd-surface-subtle)] transition"
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {!loading && filteredStudents.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center">
-                    {searchQuery || filterCourseId !== "all" ? (
-                      <span className="opacity-60">لا توجد نتائج مطابقة للبحث أو التصفية.</span>
-                    ) : (
-                      <div className="space-y-3">
-                        <p className="opacity-70 font-semibold">
-                          لا يوجد طلاب مسجلين حتى الآن.
-                        </p>
-                        {courses.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={openAddStudentModal}
-                            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700"
-                          >
-                            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>إضافة أول طالب</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
 

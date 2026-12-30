@@ -35,41 +35,39 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
 
       <main className="mx-auto flex flex-1 w-full max-w-6xl items-center justify-center px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
         <div className="grid w-full items-center gap-8 lg:grid-cols-12 lg:gap-12">
-          {/* Brand Anchor Panel */}
+          {/* Brand Anchor Panel (Core 2.0 Bento) */}
           <section
             aria-label="هوية حضّرني"
             className="lg:col-span-5 flex flex-col items-center text-center lg:items-start lg:text-start"
           >
-            <div className="hd-surface-subtle w-full rounded-2xl p-6 sm:p-8 space-y-6">
+            <div className="hd-surface w-full rounded-[22px] p-6 sm:p-7 space-y-5">
               <div className="flex flex-col items-center lg:items-start gap-4">
-                <div className="inline-flex items-center justify-center rounded-2xl bg-[var(--hd-surface)] p-4 shadow-xs border border-[var(--hd-border)]">
-                  <HadarniBrandMark size={96} priority />
-                </div>
-                <div className="space-y-2">
-                  <h2 className="font-heading text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--hd-ink)] leading-[1.35]">
+                <HadarniBrandMark size={104} priority />
+                <div className="space-y-1.5">
+                  <h2 className="font-heading text-lg sm:text-xl font-bold tracking-tight text-[var(--hd-ink)] leading-[1.35]">
                     إدارة حضور ذكية، دقيقة، وموثوقة
                   </h2>
-                  <p className="text-sm leading-[1.65] text-[var(--hd-ink-muted)]">
+                  <p className="text-[13px] leading-[1.65] text-[var(--hd-ink-muted)]">
                     منصة عربية مصممة للمعلمين والمحاضرين لإدارة الجلسات، التحقق الحيوي، وتقارير الالتزام بسلاسة.
                   </p>
                 </div>
               </div>
 
-              <ul className="hidden lg:grid gap-3 pt-2 border-t border-[var(--hd-border)] text-xs font-semibold text-[var(--hd-ink-muted)]">
+              <ul className="hidden lg:grid gap-2.5 pt-3 border-t border-[var(--hd-border)] text-xs font-semibold text-[var(--hd-ink-muted)]">
                 <li className="flex items-center gap-2.5">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hd-accent-soft)] text-[var(--hd-accent)]">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
                     <QrCode className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span>رمز حضور متجدد لحظياً داخل القاعة</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hd-accent-soft)] text-[var(--hd-accent)]">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                     <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span>تحقق موثوق يمنع تسجيل الحضور بالإنابة</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--hd-accent-soft)] text-[var(--hd-accent)]">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
                     <BarChart3 className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span>ملخصات فورية وتصدير منظّم لكل مجموعة ومقرر</span>
@@ -118,11 +116,11 @@ export function PageHeader({
             <span className="text-[var(--hd-ink)] font-bold">{title}</span>
           </div>
         ) : null}
-        <h1 className="font-heading text-2xl sm:text-[28px] font-extrabold tracking-tight text-[var(--hd-ink)] leading-[1.25]">
+        <h1 className="font-heading text-[24px] sm:text-[27px] font-bold tracking-tight text-[var(--hd-ink)] leading-[1.25]">
           {title}
         </h1>
         {description ? (
-          <p className="max-w-2xl text-sm leading-[1.6] text-[var(--hd-ink-muted)]">
+          <p className="max-w-2xl text-[13px] leading-[1.6] text-[var(--hd-ink-muted)]">
             {description}
           </p>
         ) : null}
@@ -144,7 +142,7 @@ export function SurfaceCard({
   className?: string;
 }) {
   return (
-    <div className={cn("hd-surface rounded-2xl p-5 sm:p-6 text-start", className)}>
+    <div className={cn("hd-surface rounded-[22px] p-5 sm:p-6 text-start", className)}>
       {children}
     </div>
   );
@@ -172,15 +170,15 @@ export function StatTile({
   };
 
   return (
-    <div className="hd-surface rounded-2xl p-5 flex flex-col gap-2.5 text-start">
+    <div className="hd-surface rounded-[22px] p-5 flex flex-col gap-2.5 text-start">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold text-[var(--hd-ink-muted)]">
+        <span className="text-[12.5px] font-semibold text-[var(--hd-ink-muted)]">
           {label}
         </span>
         {icon ? (
           <span
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-[10px] shrink-0",
+              "inline-flex h-8 w-8 items-center justify-center rounded-xl shrink-0",
               toneClasses[tone]
             )}
             aria-hidden="true"
@@ -189,11 +187,11 @@ export function StatTile({
           </span>
         ) : null}
       </div>
-      <div className="font-heading text-[28px] font-extrabold tracking-tight tabular-nums text-[var(--hd-ink)] leading-none">
+      <div className="font-heading text-[34px] font-bold tracking-tight tabular-nums text-[var(--hd-ink)] leading-none">
         {value}
       </div>
       {hint ? (
-        <p className="text-xs text-[#665e57] dark:text-slate-400">{hint}</p>
+        <p className="text-[12px] text-[var(--hd-ink-muted)]">{hint}</p>
       ) : null}
     </div>
   );

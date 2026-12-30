@@ -81,6 +81,7 @@ describe("Modal & Dialog Contrast Accessibility Audit", () => {
     const ISOLATED_PREVIEW_DIALOG_FILES = new Set([
       "components/instructor-preview/instructor-preview-client.tsx",
       "components/instructor-preview-v2/instructor-preview-v2-client.tsx",
+      "app/design-preview/courses/page.tsx",
     ]);
 
     for (const full of files) {

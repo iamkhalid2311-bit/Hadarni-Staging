@@ -37,7 +37,6 @@ import {
   MODAL_INPUT_CLASS,
   MODAL_MUTED_TEXT_CLASS,
 } from "@/components/ui/modal-dialog";
-import { PageHeader } from "@/components/ui/hadarni-shell";
 import { LoadingSpinner } from "@/components/ui/loading";
 import type { SecurityEventType, SecurityRiskLevel } from "@/lib/database.types";
 
@@ -440,28 +439,36 @@ export function SecurityDashboardPanel({
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="لوحة المحاضر"
-        title="مركز الأمان ومكافحة التلاعب"
-        description="مراقبة أحداث WebAuthn، محاولات انتحال الهوية، سجل ثقة الأجهزة، وطلبات الاستعادة."
-        actions={
-          <button
-            type="button"
-            onClick={() => reloadDashboard()}
-            disabled={loading}
-            className="hd-surface-subtle inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-4 py-2 text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-black/5 dark:hover:bg-white/10 transition disabled:opacity-50"
+    <div className="space-y-5">
+      {/* Core 2.0 Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1
+            className="tracking-tight"
+            style={{ fontSize: "27px", fontWeight: 700, color: "var(--hd-ink)" }}
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            <span>تحديث السجل</span>
-          </button>
-        }
-      />
+            مركز الأمان ومكافحة التلاعب
+          </h1>
+          <p className="text-[13px] mt-0.5 text-[var(--hd-ink-muted)]">
+            مراقبة أحداث WebAuthn، محاولات انتحال الهوية، سجل ثقة الأجهزة، وطلبات الاستعادة.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => reloadDashboard()}
+          disabled={loading}
+          className="hd-btn-secondary inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-50"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>تحديث السجل</span>
+        </button>
+      </div>
 
       {banner && (
         <div
           role="alert"
-          className={`p-4 rounded-2xl border text-sm font-bold ${
+          className={`p-4 rounded-[22px] border text-sm font-bold ${
             banner.type === "ok"
               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
               : "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400"
@@ -471,49 +478,60 @@ export function SecurityDashboardPanel({
         </div>
       )}
 
-      {/* Summary Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 text-start">
-        <div className="hd-surface rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">إجمالي الأحداث</span>
-          <p className="text-2xl font-black tabular-nums">{data.metrics.totalEvents}</p>
-        </div>
-        <div className="hd-surface rounded-2xl p-4 space-y-1 border-amber-500/35 bg-amber-500/5">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">تنبيهات غير مراجعة</span>
-          <p className="text-2xl font-black tabular-nums text-amber-600 dark:text-amber-300">
-            {data.metrics.unreviewedAlerts}
-          </p>
-        </div>
-        <div className="hd-surface rounded-2xl p-4 space-y-1 border-red-500/35 bg-red-500/5">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">عالي الخطورة (HIGH)</span>
-          <p className="text-2xl font-black tabular-nums text-red-600 dark:text-red-300">
-            {data.metrics.highRiskEvents}
-          </p>
-        </div>
-        <div className="hd-surface rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">متوسط (MEDIUM)</span>
-          <p className="text-2xl font-black tabular-nums text-amber-700 dark:text-amber-400">
-            {data.metrics.mediumRiskEvents}
-          </p>
-        </div>
-        <div className="hd-surface rounded-2xl p-4 space-y-1 border-blue-500/35 bg-blue-500/5">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">طلبات استعادة معلّقة</span>
-          <p className="text-2xl font-black tabular-nums text-[var(--hd-accent)]">
-            {data.metrics.pendingRecoveries}
-          </p>
-        </div>
-        <div className="hd-surface rounded-2xl p-4 space-y-1">
-          <span className="text-xs font-bold text-[#4a433d] dark:text-slate-300">طلاب بأجهزة مربوطة</span>
-          <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-            {data.metrics.boundStudentsCount}
-          </p>
-        </div>
-      </div>
+      {/* Core 2.0 Bento Security Overview */}
+      <section className="hd-surface rounded-[22px] p-5 space-y-4 text-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4 items-stretch">
+          <div className="hd-surface-subtle rounded-[18px] p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div className="rounded-[14px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4 shadow-sm">
+              <span className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">
+                تنبيهات غير مراجعة
+              </span>
+              <p className="text-[34px] font-bold tabular-nums leading-tight mt-1 text-amber-600 dark:text-amber-300">
+                {data.metrics.unreviewedAlerts}
+              </p>
+            </div>
+            <div className="rounded-[14px] p-4">
+              <span className="text-[12px] font-semibold text-[var(--hd-ink-muted)]">
+                عالي الخطورة (HIGH)
+              </span>
+              <p className="text-[34px] font-bold tabular-nums leading-tight mt-1 text-red-600 dark:text-red-300">
+                {data.metrics.highRiskEvents}
+              </p>
+            </div>
+          </div>
 
-      {/* Sub-navigation Tabs (Single-row horizontally scrollable strip on mobile/tablet) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3">
+            <div className="hd-surface-subtle rounded-2xl p-3.5">
+              <span className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">إجمالي الأحداث</span>
+              <p className="text-xl font-bold tabular-nums mt-0.5">{data.metrics.totalEvents}</p>
+            </div>
+            <div className="hd-surface-subtle rounded-2xl p-3.5">
+              <span className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">متوسط (MEDIUM)</span>
+              <p className="text-xl font-bold tabular-nums mt-0.5 text-amber-700 dark:text-amber-400">
+                {data.metrics.mediumRiskEvents}
+              </p>
+            </div>
+            <div className="hd-surface-subtle rounded-2xl p-3.5">
+              <span className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">طلبات استعادة</span>
+              <p className="text-xl font-bold tabular-nums mt-0.5 text-blue-600 dark:text-blue-400">
+                {data.metrics.pendingRecoveries}
+              </p>
+            </div>
+            <div className="hd-surface-subtle rounded-2xl p-3.5">
+              <span className="text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">أجهزة مربوطة</span>
+              <p className="text-xl font-bold tabular-nums mt-0.5 text-emerald-600 dark:text-emerald-400">
+                {data.metrics.boundStudentsCount}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Sub-navigation Tabs (Core 2.0 Pill Strip) */}
       <div
         role="tablist"
         aria-label="أقسام مركز الأمان"
-        className="flex items-center gap-2 overflow-x-auto border-b border-black/10 dark:border-white/10 px-1 pt-1 pb-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="hd-surface-subtle inline-flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full p-1.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
         <button
           ref={(el) => {
@@ -571,10 +589,10 @@ export function SecurityDashboardPanel({
           tabIndex={tab === "enrollment" ? 0 : -1}
           onKeyDown={(e) => handleSecTabKeyDown(e, 2)}
           onClick={() => setTab("enrollment")}
-          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
             tab === "enrollment"
-              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
+              ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+              : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
           }`}
         >
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -593,10 +611,10 @@ export function SecurityDashboardPanel({
           tabIndex={tab === "trust" ? 0 : -1}
           onKeyDown={(e) => handleSecTabKeyDown(e, 3)}
           onClick={() => setTab("trust")}
-          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
             tab === "trust"
-              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
+              ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+              : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
           }`}
         >
           <History className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -615,10 +633,10 @@ export function SecurityDashboardPanel({
           tabIndex={tab === "report" ? 0 : -1}
           onKeyDown={(e) => handleSecTabKeyDown(e, 4)}
           onClick={() => setTab("report")}
-          className={`shrink-0 whitespace-nowrap inline-flex min-h-[40px] items-center gap-2 rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          className={`shrink-0 whitespace-nowrap inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)] ${
             tab === "report"
-              ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)] shadow-xs"
-              : "hd-surface-subtle hover:bg-black/5 dark:hover:bg-white/10"
+              ? "bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-xs"
+              : "text-[var(--hd-ink-muted)] hover:text-[var(--hd-ink)]"
           }`}
         >
           <FileWarning className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -642,7 +660,7 @@ export function SecurityDashboardPanel({
               (filters.dateRange && filters.dateRange !== "30d" ? 1 : 0) +
               (filters.sessionId ? 1 : 0);
             return (
-              <div className="hd-surface rounded-2xl p-4 space-y-3">
+              <div className="hd-surface rounded-[22px] p-4 sm:p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                   <input
                     id="security-alerts-search"
@@ -655,19 +673,19 @@ export function SecurityDashboardPanel({
                       const updated = { ...filters, studentQuery: e.target.value };
                       setFilters(updated);
                     }}
-                    className="hd-input flex-1 min-h-[40px] rounded-[10px] px-3.5 py-2 text-xs sm:text-sm font-semibold"
+                    className="hd-input flex-1 min-h-[40px] rounded-full px-4 py-2 text-xs sm:text-sm font-semibold"
                   />
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setFiltersExpanded((v) => !v)}
                       aria-expanded={filtersExpanded}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-black/12 dark:border-white/15 bg-transparent px-3.5 py-2 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/10 transition"
+                      className="hd-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition"
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>تصفية متقدمة</span>
                       {activeSecondaryCount > 0 && (
-                        <span className="rounded-md bg-blue-600/15 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700 dark:text-blue-300 tabular-nums">
+                        <span className="rounded-full bg-blue-600/15 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 tabular-nums">
                           {activeSecondaryCount}
                         </span>
                       )}
@@ -677,7 +695,7 @@ export function SecurityDashboardPanel({
                       disabled={loading}
                       aria-busy={loading}
                       onClick={() => reloadDashboard()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] hd-btn-primary px-4 py-2 text-xs font-bold disabled:opacity-50 transition"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full hd-btn-primary px-5 py-2 text-xs font-semibold disabled:opacity-50 transition"
                     >
                       {loading && <LoadingSpinner size="xs" />}
                       <span>تطبيق</span>
@@ -795,14 +813,14 @@ export function SecurityDashboardPanel({
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap gap-2 text-xs font-bold">
+                  <div className="inline-flex flex-wrap gap-1.5 rounded-full bg-[var(--hd-surface-muted)] p-1 text-xs font-bold border border-[var(--hd-border)]">
                     <button
                       type="button"
                       onClick={() => setViewMode("grouped")}
-                      className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
+                      className={`min-h-[34px] rounded-full px-4 py-1.5 transition ${
                         viewMode === "grouped"
-                          ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)]"
-                          : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+                          ? "bg-[var(--hd-surface)] text-[var(--hd-text-primary)] shadow-xs"
+                          : "text-[var(--hd-text-secondary)] hover:text-[var(--hd-text-primary)]"
                       }`}
                     >
                       تنبيهات مجمّعة ({data.groupedAlerts.length})
@@ -810,10 +828,10 @@ export function SecurityDashboardPanel({
                     <button
                       type="button"
                       onClick={() => setViewMode("all")}
-                      className={`min-h-[34px] rounded-[8px] px-3 py-1.5 transition ${
+                      className={`min-h-[34px] rounded-full px-4 py-1.5 transition ${
                         viewMode === "all"
-                          ? "bg-[var(--hd-accent)] text-[var(--hd-accent-ink)]"
-                          : "bg-black/5 dark:bg-white/5 hover:bg-black/10"
+                          ? "bg-[var(--hd-surface)] text-[var(--hd-text-primary)] shadow-xs"
+                          : "text-[var(--hd-text-secondary)] hover:text-[var(--hd-text-primary)]"
                       }`}
                     >
                       السجل التفصيلي الكامل ({data.events.length})
@@ -827,7 +845,7 @@ export function SecurityDashboardPanel({
           {viewMode === "grouped" ? (
             <div className="space-y-3">
               {data.groupedAlerts.length === 0 ? (
-                <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
+                <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-10 text-center text-[var(--hd-text-muted)] text-sm">
                   لا توجد أحداث أمنية مطابقة للتصفية الحالية.
                 </div>
               ) : (
@@ -837,10 +855,10 @@ export function SecurityDashboardPanel({
                   return (
                     <div
                       key={grp.groupKey}
-                      className={`hd-surface rounded-2xl p-4 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                      className={`rounded-[22px] bg-[var(--hd-surface)] p-4 sm:p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 transition ${
                         grp.risk_level === "HIGH" && !grp.allReviewed
                           ? "border-red-500/40 bg-red-500/5"
-                          : "border-black/10 dark:border-white/10"
+                          : "border-[var(--hd-border)]"
                       }`}
                     >
                       <div className="space-y-1.5">
@@ -850,25 +868,25 @@ export function SecurityDashboardPanel({
                             {EVENT_TYPE_LABELS[grp.event_type] ?? grp.event_type}
                           </span>
                           {grp.occurrenceCount > 1 && (
-                            <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-300">
+                            <span className="rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-bold text-blue-600 dark:text-blue-300">
                               مكرر ×{grp.occurrenceCount}
                             </span>
                           )}
                           {grp.allReviewed ? (
-                            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                               تمت المراجعة
                             </span>
                           ) : (
-                            <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                               بانتظار المراجعة ({grp.unreviewedCount})
                             </span>
                           )}
                         </div>
                         <p className="text-sm font-semibold">{grp.summary}</p>
-                        <div className="flex flex-wrap gap-3 text-xs opacity-75">
+                        <div className="flex flex-wrap gap-3 text-xs text-[var(--hd-text-secondary)]">
                           {grp.student_name && (
                             <span>
-                              الطالب: <strong>{grp.student_name}</strong> ({grp.student_code})
+                              الطالب: <strong className="text-[var(--hd-text-primary)]">{grp.student_name}</strong> ({grp.student_code})
                             </span>
                           )}
                           {grp.course_title && <span>المادة: {grp.course_title}</span>}
@@ -888,7 +906,7 @@ export function SecurityDashboardPanel({
                             disabled={loadingTrustStudentId !== null}
                             aria-busy={loadingTrustStudentId === grp.student_id}
                             onClick={() => openStudentTrustHistory(grp.student_id!)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-black/5 dark:bg-white/10 hover:bg-black/10 px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] hover:bg-black/5 dark:hover:bg-white/10 px-4 py-2 text-xs font-bold disabled:opacity-50 transition"
                           >
                             {loadingTrustStudentId === grp.student_id && (
                               <LoadingSpinner size="xs" />
@@ -907,7 +925,7 @@ export function SecurityDashboardPanel({
                               setSelectedEvent(matchingEvent);
                               setReviewNote(matchingEvent.review_note ?? "");
                             }}
-                            className="inline-flex items-center gap-1 rounded-xl hd-btn-primary px-3.5 py-1.5 text-xs font-bold"
+                            className="inline-flex items-center gap-1.5 rounded-full hd-btn-primary px-4 py-2 text-xs font-bold"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>{grp.allReviewed ? "التفاصيل" : "فتح ومراجعة"}</span>
@@ -920,64 +938,60 @@ export function SecurityDashboardPanel({
               )}
             </div>
           ) : (
-            <div className="hd-surface rounded-2xl overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead className="bg-black/5 dark:bg-white/5">
-                  <tr>
-                    <th className="px-4 py-3">التوقيت</th>
-                    <th className="px-4 py-3">الخطورة</th>
-                    <th className="px-4 py-3">الحدث</th>
-                    <th className="px-4 py-3">الطالب</th>
-                    <th className="px-4 py-3">الوصف</th>
-                    <th className="px-4 py-3">الحالة</th>
-                    <th className="px-4 py-3">إجراء</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.events.map((ev) => (
-                    <tr
-                      key={ev.id}
-                      className="border-b border-black/5 dark:border-white/5 last:border-0"
-                    >
-                      <td className="px-4 py-3 whitespace-nowrap opacity-75">
-                        {new Date(ev.created_at).toLocaleString("ar-EG")}
-                      </td>
-                      <td className="px-4 py-3">{riskBadge(ev.risk_level)}</td>
-                      <td className="px-4 py-3 font-bold">
-                        {EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}
-                      </td>
-                      <td className="px-4 py-3">
-                        {ev.student_name ? `${ev.student_name} (${ev.student_code})` : "—"}
-                      </td>
-                      <td className="px-4 py-3 max-w-xs truncate" title={ev.summary}>
-                        {ev.summary}
-                      </td>
-                      <td className="px-4 py-3">
-                        {ev.reviewed ? "تمت المراجعة" : "غير مراجع"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedEvent(ev);
-                            setReviewNote(ev.review_note ?? "");
-                          }}
-                          className="text-[var(--hd-accent)] font-bold hover:underline"
+            <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4 sm:p-5 space-y-2.5">
+              {data.events.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-[var(--hd-text-muted)]">
+                  لا توجد أحداث مسجلة.
+                </p>
+              ) : (
+                data.events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3.5 transition hover:border-[var(--hd-accent)]/30"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {riskBadge(ev.risk_level)}
+                        <span className="text-xs font-extrabold">
+                          {EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            ev.reviewed
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          }`}
                         >
-                          تفاصيل
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {data.events.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center opacity-60">
-                        لا توجد أحداث مسجلة.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                          {ev.reviewed ? "تمت المراجعة" : "غير مراجع"}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold truncate" title={ev.summary}>
+                        {ev.summary}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--hd-text-secondary)]">
+                        <span>
+                          {ev.student_name ? `${ev.student_name} (${ev.student_code})` : "حدث نظامي عام"}
+                        </span>
+                        <span>•</span>
+                        <span>{new Date(ev.created_at).toLocaleString("ar-EG")}</span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEvent(ev);
+                          setReviewNote(ev.review_note ?? "");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] hover:bg-black/5 dark:hover:bg-white/10 px-4 py-1.5 text-xs font-bold text-[var(--hd-accent)] transition"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>تفاصيل</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
         </section>
@@ -989,20 +1003,20 @@ export function SecurityDashboardPanel({
           id="sec-panel-recovery"
           role="tabpanel"
           aria-labelledby="sec-tab-recovery"
-          className="space-y-4"
+          className="space-y-3"
         >
           {data.recoveryRequests.length === 0 ? (
-            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="hd-surface rounded-[22px] p-10 text-center text-[var(--hd-ink-muted)] text-sm">
               لا توجد طلبات استعادة مفتاح جهاز حالياً.
             </div>
           ) : (
             data.recoveryRequests.map((req) => (
               <div
                 key={req.id}
-                className={`hd-surface rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                className={`hd-surface rounded-[22px] p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   req.status === "pending"
                     ? "border-amber-500/40 bg-amber-500/5"
-                    : "border-black/10 dark:border-white/10"
+                    : "border-[var(--hd-border)]"
                 }`}
               >
                 <div className="space-y-1.5">
@@ -1099,17 +1113,17 @@ export function SecurityDashboardPanel({
             </div>
           )}
           {data.enrollmentRequests.length === 0 ? (
-            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="hd-surface rounded-[22px] p-10 text-center text-[var(--hd-ink-muted)] text-sm">
               لا توجد طلبات تسجيل أولى لأجهزة الطلاب حالياً.
             </div>
           ) : (
             data.enrollmentRequests.map((req) => (
               <div
                 key={req.id}
-                className={`hd-surface rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                className={`hd-surface rounded-[22px] p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   req.status === "pending"
                     ? "border-amber-500/40 bg-amber-500/5"
-                    : "border-black/10 dark:border-white/10"
+                    : "border-[var(--hd-border)]"
                 }`}
               >
                 <div className="space-y-1.5">
@@ -1185,94 +1199,87 @@ export function SecurityDashboardPanel({
           id="sec-panel-trust"
           role="tabpanel"
           aria-labelledby="sec-tab-trust"
-          className="hd-surface rounded-2xl overflow-x-auto"
+          className="hd-surface rounded-[22px] p-5 space-y-3"
         >
-          <table className="w-full text-right text-xs">
-            <thead className="bg-black/5 dark:bg-white/5">
-              <tr>
-                <th className="px-4 py-3">الكود</th>
-                <th className="px-4 py-3">الطالب</th>
-                <th className="px-4 py-3">حالة الربط</th>
-                <th className="px-4 py-3">مستوى الشهادة / التزامن</th>
-                <th className="px-4 py-3">آخر استخدام / فشل</th>
-                <th className="px-4 py-3">ملغاة / معلّقة</th>
-                <th className="px-4 py-3">التفاصيل</th>
-              </tr>
-            </thead>
-            <tbody>
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--hd-border)]">
+            <h2 className="text-[16px] font-semibold">سجل ثقة أجهزة الطلاب</h2>
+            <span className="rounded-full bg-[var(--hd-surface-subtle)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--hd-ink-muted)]">
+              {data.studentTrustList.length} طالب
+            </span>
+          </div>
+
+          {data.studentTrustList.length === 0 ? (
+            <div className="py-10 text-center text-sm text-[var(--hd-ink-muted)]">
+              لا توجد سجلات ثقة أجهزة بعد.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
               {data.studentTrustList.map((stu) => (
-                <tr
+                <div
                   key={stu.student_id}
-                  className="border-b border-black/5 dark:border-white/5 last:border-0"
+                  className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface)] px-4 py-3.5 hover:shadow-xs transition text-start"
                 >
-                  <td className="px-4 py-3 font-mono font-bold">{stu.student_code}</td>
-                  <td className="px-4 py-3 font-semibold">{stu.name}</td>
-                  <td className="px-4 py-3">
+                  {/* Student Avatar & Identity */}
+                  <div className="flex items-center gap-3 min-w-[210px]">
+                    <div className="w-10 h-10 rounded-full bg-[var(--hd-surface-subtle)] border border-[var(--hd-border)] flex items-center justify-center text-xs font-bold shrink-0">
+                      {stu.name.trim().slice(0, 2) || "ط"}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-bold truncate">{stu.name}</div>
+                      <div dir="ltr" className="text-[11.5px] font-mono font-semibold text-[var(--hd-ink-muted)]">
+                        {stu.student_code}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Trust & Credential Badges */}
+                  <div className="flex flex-wrap items-center gap-2">
                     {stu.has_webauthn_credential ? (
-                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded-md bg-emerald-500/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-300">
                         WebAuthn نشط
                       </span>
                     ) : stu.has_device_bound ? (
-                      <span className="rounded-md bg-blue-500/15 px-2 py-0.5 font-bold text-blue-600 dark:text-blue-300">
+                      <span className="rounded-md bg-blue-500/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-blue-600 dark:text-blue-300">
                         بصمة متصفح فقط
                       </span>
                     ) : (
-                      <span className="opacity-55">غير مربوط</span>
+                      <span className="rounded-md bg-[var(--hd-surface-subtle)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--hd-ink-muted)]">
+                        غير مربوط
+                      </span>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {stu.active_credential ? (
-                      <div className="space-y-0.5">
-                        <div>
-                          {ATTESTATION_LABELS[stu.active_credential.attestation_status] ??
-                            stu.active_credential.attestation_status}
-                        </div>
-                        {stu.active_credential.backup_eligible !== null && (
-                          <div className="text-[11px] opacity-70">
-                            {stu.active_credential.backup_eligible
-                              ? "قابل للمزامنة السحابية (Synced Passkey)"
-                              : "غير قابل للمزامنة السحابية"}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      "—"
+
+                    {stu.active_credential && (
+                      <span className="text-[11.5px] text-[var(--hd-ink-muted)]">
+                        {ATTESTATION_LABELS[stu.active_credential.attestation_status] ??
+                          stu.active_credential.attestation_status}
+                      </span>
                     )}
-                  </td>
-                  <td className="px-4 py-3 text-[11px] opacity-80">
-                    <div>
-                      نجاح:{" "}
-                      {stu.active_credential?.last_used_at
-                        ? new Date(stu.active_credential.last_used_at).toLocaleString("ar-EG")
-                        : "—"}
-                    </div>
-                    <div>
-                      فشل:{" "}
-                      {stu.active_credential?.last_failed_at
-                        ? new Date(stu.active_credential.last_failed_at).toLocaleString("ar-EG")
-                        : "—"}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span>ملغاة: {stu.revoked_count}</span>
                     {stu.pending_recovery_count > 0 && (
-                      <span className="mr-2 rounded bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-700 dark:text-amber-300">
+                      <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
                         استعادة معلقة
                       </span>
                     )}
                     {stu.recent_high_risk_count > 0 && (
-                      <span className="mr-2 rounded bg-red-500/20 px-1.5 py-0.5 font-bold text-red-600 dark:text-red-300">
+                      <span className="rounded-md bg-red-500/15 px-2 py-0.5 text-[11px] font-bold text-red-600 dark:text-red-300">
                         {stu.recent_high_risk_count} HIGH
                       </span>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
+                  </div>
+
+                  {/* Usage & Action */}
+                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0">
+                    <div className="text-[11px] text-[var(--hd-ink-muted)] tabular-nums">
+                      ملغاة: {stu.revoked_count} · آخر نجاح:{" "}
+                      {stu.active_credential?.last_used_at
+                        ? new Date(stu.active_credential.last_used_at).toLocaleDateString("ar-EG")
+                        : "—"}
+                    </div>
                     <button
                       type="button"
                       disabled={loadingTrustStudentId !== null}
                       aria-busy={loadingTrustStudentId === stu.student_id}
                       onClick={() => openStudentTrustHistory(stu.student_id)}
-                      className="inline-flex items-center gap-1.5 text-[var(--hd-accent)] font-bold hover:underline disabled:opacity-50"
+                      className="hd-btn-secondary inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
                     >
                       {loadingTrustStudentId === stu.student_id && <LoadingSpinner size="xs" />}
                       <span>
@@ -1281,11 +1288,11 @@ export function SecurityDashboardPanel({
                           : "سجل الثقة الكامل"}
                       </span>
                     </button>
-                  </td>
-                </tr>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+          )}
         </section>
       )}
 
@@ -1297,7 +1304,7 @@ export function SecurityDashboardPanel({
           aria-labelledby="sec-tab-report"
           className="space-y-5"
         >
-          <div className="hd-surface rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="hd-surface rounded-[22px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <select
               aria-label="اختيار الجلسة للتقرير الأمني"
               value={reportSessionId}
@@ -1305,7 +1312,7 @@ export function SecurityDashboardPanel({
                 setReportSessionId(e.target.value);
                 loadSessionReport(e.target.value);
               }}
-              className="flex-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 p-3 text-sm font-semibold"
+              className="hd-input flex-1 min-h-[42px] rounded-full px-4 py-2 text-xs sm:text-sm font-semibold"
             >
               <option value="">-- اختر الجلسة لعرض التقرير الأمني --</option>
               {data.sessions.map((s) => (
@@ -1320,7 +1327,7 @@ export function SecurityDashboardPanel({
               disabled={!reportSessionId || loadingReport}
               aria-busy={loadingReport}
               onClick={() => loadSessionReport(reportSessionId)}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] hd-btn-primary disabled:opacity-50 px-5 py-3 text-sm font-bold"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full hd-btn-primary disabled:opacity-50 px-5 py-2 text-xs sm:text-sm font-semibold"
             >
               {loadingReport && <LoadingSpinner size="sm" />}
               <span>{loadingReport ? "جاري التحميل..." : "تحديث التقرير"}</span>
@@ -1358,21 +1365,21 @@ export function SecurityDashboardPanel({
                     {sessionReport.identityMismatchAttempts}
                   </p>
                 </div>
-                <div className="hd-surface rounded-2xl p-4">
-                  <span className="text-xs opacity-70">تحديات معادة / قفل الجلسة</span>
-                  <p className="text-2xl font-black text-red-600 dark:text-red-400">
+                <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4">
+                  <span className="text-xs text-[var(--hd-text-secondary)]">تحديات معادة / قفل الجلسة</span>
+                  <p className="text-2xl font-black text-red-600 dark:text-red-400 mt-1">
                     {sessionReport.challengeReplayAttempts +
                       sessionReport.suspiciousCredentialActivity}
                   </p>
                 </div>
-                <div className="hd-surface rounded-2xl p-4">
-                  <span className="text-xs opacity-70">إخفاقات توثيق / حدود / استعادة</span>
-                  <p className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-4">
+                  <span className="text-xs text-[var(--hd-text-secondary)]">إخفاقات توثيق / حدود / استعادة</span>
+                  <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
                     {sessionReport.authenticationFailures +
                       sessionReport.rateLimitEvents +
                       sessionReport.recoveryActivityCount}
                   </p>
-                  <span className="text-[11px] opacity-65">
+                  <span className="text-[11px] text-[var(--hd-text-muted)]">
                     فشل {sessionReport.authenticationFailures} • حدود {sessionReport.rateLimitEvents} • استعادة{" "}
                     {sessionReport.recoveryActivityCount}
                   </span>
@@ -1380,12 +1387,12 @@ export function SecurityDashboardPanel({
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="hd-surface rounded-2xl p-5 space-y-3 border-red-500/30">
+                <div className="rounded-[22px] bg-[var(--hd-surface)] border border-red-500/30 p-5 space-y-3">
                   <h3 className="text-sm font-extrabold text-red-600 dark:text-red-300">
                     انتهاكات تقنية وتشفيرية مؤكدة ({sessionReport.confirmedViolations.length})
                   </h3>
                   {sessionReport.confirmedViolations.length === 0 ? (
-                    <p className="text-xs opacity-65">
+                    <p className="text-xs text-[var(--hd-text-muted)]">
                       لم تُرصد انتهاكات تشفيرية أو تعارضات ملكية مؤكدة في هذه الجلسة.
                     </p>
                   ) : (
@@ -1393,7 +1400,7 @@ export function SecurityDashboardPanel({
                       {sessionReport.confirmedViolations.map((ev) => (
                         <div
                           key={ev.id}
-                          className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs space-y-1"
+                          className="rounded-2xl border border-red-500/20 bg-red-500/5 p-3.5 text-xs space-y-1"
                         >
                           <div className="flex justify-between font-bold">
                             <span>{EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}</span>
@@ -1406,12 +1413,12 @@ export function SecurityDashboardPanel({
                   )}
                 </div>
 
-                <div className="hd-surface rounded-2xl p-5 space-y-3 border-amber-500/30">
+                <div className="rounded-[22px] bg-[var(--hd-surface)] border border-amber-500/30 p-5 space-y-3">
                   <h3 className="text-sm font-extrabold text-amber-700 dark:text-amber-300">
                     سلوكيات أو إخفاقات للمراجعة البشرية ({sessionReport.suspiciousForReview.length})
                   </h3>
                   {sessionReport.suspiciousForReview.length === 0 ? (
-                    <p className="text-xs opacity-65">
+                    <p className="text-xs text-[var(--hd-text-muted)]">
                       لا توجد أحداث سلوكية تتطلب مراجعة يدوية في هذه الجلسة.
                     </p>
                   ) : (
@@ -1419,7 +1426,7 @@ export function SecurityDashboardPanel({
                       {sessionReport.suspiciousForReview.map((ev) => (
                         <div
                           key={ev.id}
-                          className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs space-y-1"
+                          className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs space-y-1"
                         >
                           <div className="flex justify-between font-bold">
                             <span>{EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}</span>
@@ -1434,7 +1441,7 @@ export function SecurityDashboardPanel({
               </div>
             </div>
           ) : (
-            <div className="hd-surface rounded-2xl p-10 text-center opacity-60 text-sm">
+            <div className="rounded-[22px] bg-[var(--hd-surface)] border border-[var(--hd-border)] p-10 text-center text-[var(--hd-text-muted)] text-sm">
               اختر جلسة لعرض تقرير ما بعد المحاضرة الأمني.
             </div>
           )}

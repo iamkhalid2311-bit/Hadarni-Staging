@@ -9,7 +9,11 @@ import {
   BookOpen,
   CalendarClock,
   ChevronDown,
+  ChevronUp,
+  Bell,
+  Calendar,
   KeyRound,
+  Settings,
   LayoutDashboard,
   Menu,
   Moon,
@@ -98,14 +102,18 @@ export function InstructorShellChrome({
   );
 
   const [accountOpen, setAccountOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [coursesExpanded, setCoursesExpanded] = useState(true);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const accountAreaRef = useRef<HTMLDivElement | null>(null);
+  const notificationsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAccountOpen(false);
+        setNotificationsOpen(false);
         setMobileOpen(false);
         setPasswordModalOpen(false);
       }
@@ -118,6 +126,13 @@ export function InstructorShellChrome({
       ) {
         setAccountOpen(false);
       }
+      if (
+        notificationsOpen &&
+        notificationsRef.current &&
+        !notificationsRef.current.contains(e.target as Node)
+      ) {
+        setNotificationsOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerdown", onPointerDown);
@@ -125,7 +140,7 @@ export function InstructorShellChrome({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [accountOpen]);
+  }, [accountOpen, notificationsOpen]);
 
   const displayName = name || terms.defaultDisplayName;
   const avatarInitial = displayName.trim().charAt(0) || "م";
@@ -149,14 +164,76 @@ export function InstructorShellChrome({
                       className={styles.brandLink}
                       aria-label={terms.portalAriaLabel}
                     >
-                      <HadarniBrandMark size={44} priority />
-                      <span className={styles.brandRole}>{terms.workspaceBadge}</span>
+                      <HadarniBrandMark size={38} layout="horizontal" priority />
                     </Link>
                   </div>
 
                   <nav className={styles.sideNav} aria-label={terms.portalAriaLabel}>
-                    <span className={styles.sideNavLabel}>مساحة العمل</span>
-                    {SIDEBAR_ITEMS.map((item) => {
+                    <Link
+                      href={ROUTES.instructor}
+                      className={`${styles.sideNavItem} ${
+                        isItemActive(ROUTES.instructor, true)
+                          ? styles.sideNavItemActive
+                          : ""
+                      }`}
+                    >
+                      <span className={styles.sideNavInner}>
+                        {renderNavIcon("overview")}
+                        <span>{terms.nav.overview}</span>
+                      </span>
+                      <NavLinkStatusIndicator />
+                    </Link>
+
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setCoursesExpanded((v) => !v)}
+                        className={styles.sideNavItem}
+                      >
+                        <span className={styles.sideNavInner}>
+                          {renderNavIcon("courses")}
+                          <span>المقررات والعمليات</span>
+                        </span>
+                        {coursesExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      {coursesExpanded && (
+                        <div className={styles.treeList}>
+                          {SIDEBAR_ITEMS.filter(
+                            (i) =>
+                              i.key === "courses" ||
+                              i.key === "students" ||
+                              i.key === "attendance"
+                          ).map((item) => {
+                            const active = isItemActive(item.href, item.exact);
+                            return (
+                              <div key={item.href} className={styles.treeItemWrap}>
+                                <Link
+                                  href={item.href}
+                                  className={`${styles.sideNavItem} ${
+                                    active ? styles.sideNavItemActive : ""
+                                  }`}
+                                  style={{ minHeight: "36px", fontSize: "13px" }}
+                                >
+                                  <span className={styles.sideNavInner}>
+                                    <span>{terms.nav[item.key]}</span>
+                                  </span>
+                                  <NavLinkStatusIndicator />
+                                </Link>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {SIDEBAR_ITEMS.filter(
+                      (i) => i.key === "security" || i.key === "analytics"
+                    ).map((item) => {
                       const active = isItemActive(item.href, item.exact);
                       const hasBadge = item.icon === "security" && showSecurityBadge;
                       return (
@@ -258,40 +335,15 @@ export function InstructorShellChrome({
                             {email}
                           </span>
                         </div>
-                        <div className="mb-2">
-                          <label
-                            htmlFor="shell-professional-title"
-                            className="mb-1 block text-[11px] font-bold text-[var(--hd-ink-muted)]"
-                          >
-                            الصفة المهنية (للعرض فقط)
-                          </label>
-                          <select
-                            id="shell-professional-title"
-                            value={professionalTitle}
-                            onChange={(e) =>
-                              setProfessionalTitle(e.target.value as ProfessionalTitle)
-                            }
-                            className="hd-input h-9 w-full rounded-[10px] px-2.5 text-xs font-semibold"
-                          >
-                            {PROFESSIONAL_TITLE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <button
-                          type="button"
+                        <Link
+                          href="/instructor/settings"
                           role="menuitem"
-                          onClick={() => {
-                            setAccountOpen(false);
-                            setPasswordModalOpen(true);
-                          }}
+                          onClick={() => setAccountOpen(false)}
                           className="mb-2 inline-flex w-full min-h-[38px] items-center justify-center gap-2 rounded-[10px] border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                         >
-                          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>تغيير كلمة المرور</span>
-                        </button>
+                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>إعدادات الحساب</span>
+                        </Link>
                         <div onSubmit={() => clearTerminology()}>{logoutForm}</div>
                       </motion.div>
                     )}
@@ -342,6 +394,86 @@ export function InstructorShellChrome({
 
             {/* Main Workspace Content */}
             <main className={styles.contentRegion}>
+              {/* Platform-Wide Top Bar: Day/Date Pill + Notifications Bell */}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                {mounted ? (
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] px-3.5 py-1.5 text-xs font-bold text-[var(--hd-ink-muted)] shadow-2xs">
+                    <Calendar className="h-3.5 w-3.5 text-[#2a85ff]" aria-hidden="true" />
+                    <span>
+                      {new Intl.DateTimeFormat("ar-EG", {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric",
+                      }).format(new Date())}
+                    </span>
+                  </div>
+                ) : (
+                  <div />
+                )}
+                <div ref={notificationsRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen((v) => !v)}
+                    aria-expanded={notificationsOpen}
+                    aria-label="إشعارات المنصة"
+                    className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-2xs hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                    {showSecurityBadge && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 end-2 h-2 w-2 rounded-full bg-[#2a85ff] ring-2 ring-[var(--hd-surface)]"
+                      />
+                    )}
+                  </button>
+
+                  <AnimatePresence>
+                    {notificationsOpen && (
+                      <motion.div
+                        role="dialog"
+                        aria-label="إشعارات المنصة"
+                        initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                        transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                        className="absolute end-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] border border-[var(--hd-border)] bg-[var(--hd-surface)] p-4 shadow-xl text-start"
+                      >
+                        <div className="flex items-center justify-between border-b border-[var(--hd-border)] pb-3 mb-3">
+                          <span className="text-sm font-extrabold text-[var(--hd-ink)]">
+                            إشعارات المنصة
+                          </span>
+                          {showSecurityBadge && (
+                            <span className="inline-flex min-w-[21px] h-[21px] items-center justify-center rounded-[7px] bg-[#ffbc99] px-[5px] text-[15px] font-extrabold leading-none text-[#1a1d1f] tabular-nums">
+                              {securityBadgeCount}
+                            </span>
+                          )}
+                        </div>
+
+                        {showSecurityBadge ? (
+                          <Link
+                            href="/instructor/security"
+                            onClick={() => setNotificationsOpen(false)}
+                            className="block rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3 text-xs hover:border-[#2a85ff]/40 transition"
+                          >
+                            <p className="font-bold text-[var(--hd-ink)]">
+                              تنبيهات أمنية تتطلب المراجعة
+                            </p>
+                            <p className="mt-1 text-[var(--hd-ink-muted)]">
+                              يوجد {securityBadgeCount} حدث أمني غير مراجع في مركز الأمان.
+                            </p>
+                          </Link>
+                        ) : (
+                          <p className="py-6 text-center text-xs text-[var(--hd-ink-muted)]">
+                            لا توجد إشعارات جديدة على مستوى المنصة حالياً.
+                          </p>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+
               <div className="w-full min-w-0">{children}</div>
             </main>
           </div>

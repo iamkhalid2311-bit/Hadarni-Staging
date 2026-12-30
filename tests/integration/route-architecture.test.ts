@@ -83,7 +83,12 @@ vi.mock("@/lib/supabase/server", () => ({
             is: () => ({ count: 0, data: [] }),
             eq: () => ({ count: 0, data: [] }),
             limit: async () => ({ data: [] }),
-            order: async () => ({ data: [] }),
+            order: () => ({
+              limit: async () => ({ data: [] }),
+            }),
+            gte: () => ({
+              limit: async () => ({ data: [] }),
+            }),
             maybeSingle: async () => ({ data: null, error: null }),
           }),
         }),
@@ -133,6 +138,8 @@ vi.mock("@/lib/auth", () => ({
       const chain = {
         select: () => chain,
         eq: () => chain,
+        order: () => chain,
+        gte: () => chain,
         is: async () => ({ count: 0, data: [] }),
         limit: async () => ({ data: [] }),
         then: (resolve: (val: { count: number; data: never[] }) => unknown) =>
