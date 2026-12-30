@@ -267,88 +267,6 @@ export function InstructorShellChrome({
                     })}
                   </nav>
                 </div>
-
-                <div className={styles.sideFooter} ref={accountAreaRef}>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className={styles.themeToggleBtn}
-                    aria-label={
-                      mounted && theme === "dark"
-                        ? "التبديل إلى الوضع الفاتح"
-                        : "التبديل إلى الوضع الداكن"
-                    }
-                  >
-                    {mounted && theme === "dark" ? (
-                      <>
-                        <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>فاتح</span>
-                      </>
-                    ) : (
-                      <>
-                        <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>داكن</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAccountOpen((v) => !v)}
-                    aria-expanded={accountOpen}
-                    aria-haspopup="menu"
-                    className={styles.accountCardBtn}
-                  >
-                    <span className={styles.accountIdentityMini}>
-                      <span className={styles.avatar} aria-hidden="true">
-                        {avatarInitial}
-                      </span>
-                      <span className={styles.accountMeta}>
-                        <span className={styles.accountNameShort}>{displayName}</span>
-                        <span className={`${styles.accountEmailMini} ${styles.bidiLtr}`}>
-                          {email}
-                        </span>
-                      </span>
-                    </span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 opacity-70 transition-transform duration-150 ${
-                        accountOpen ? "rotate-180" : ""
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <AnimatePresence>
-                    {accountOpen && (
-                      <motion.div
-                        className={styles.accountPopover}
-                        role="menu"
-                        aria-label="بيانات الحساب"
-                        initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                        transition={{ duration: 0.14, ease: EASE_SMOOTH }}
-                      >
-                        <div className={styles.popoverHeader}>
-                          <span className={styles.popoverName}>{displayName}</span>
-                          <span className={`${styles.popoverEmail} ${styles.bidiLtr}`}>
-                            {email}
-                          </span>
-                        </div>
-                        <Link
-                          href="/instructor/settings"
-                          role="menuitem"
-                          onClick={() => setAccountOpen(false)}
-                          className="mb-2 inline-flex w-full min-h-[38px] items-center justify-center gap-2 rounded-[10px] border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
-                        >
-                          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>إعدادات الحساب</span>
-                        </Link>
-                        <div onSubmit={() => clearTerminology()}>{logoutForm}</div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
               </div>
             </aside>
 
@@ -411,66 +329,140 @@ export function InstructorShellChrome({
                 ) : (
                   <div />
                 )}
-                <div ref={notificationsRef} className="relative">
+                <div className="flex items-center gap-2">
+                  {/* Notifications Bell */}
+                  <div ref={notificationsRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setNotificationsOpen((v) => !v);
+                      }}
+                      aria-expanded={notificationsOpen}
+                      aria-label="إشعارات المنصة"
+                      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-2xs hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
+                    >
+                      <Bell className="h-4 w-4" aria-hidden="true" />
+                      {showSecurityBadge && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-2 end-2 h-2 w-2 rounded-full bg-[#2a85ff] ring-2 ring-[var(--hd-surface)]"
+                        />
+                      )}
+                    </button>
+
+                    <AnimatePresence>
+                      {notificationsOpen && (
+                        <motion.div
+                          role="dialog"
+                          aria-label="إشعارات المنصة"
+                          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                          transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                          className="absolute end-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] border border-[var(--hd-border)] bg-[var(--hd-surface)] p-4 shadow-xl text-start"
+                        >
+                          <div className="flex items-center justify-between border-b border-[var(--hd-border)] pb-3 mb-3">
+                            <span className="text-sm font-extrabold text-[var(--hd-ink)]">
+                              إشعارات المنصة
+                            </span>
+                            {showSecurityBadge && (
+                              <span className="inline-flex min-w-[21px] h-[21px] items-center justify-center rounded-[7px] bg-[#ffbc99] px-[5px] text-[15px] font-extrabold leading-none text-[#1a1d1f] tabular-nums">
+                                {securityBadgeCount}
+                              </span>
+                            )}
+                          </div>
+
+                          {showSecurityBadge ? (
+                            <Link
+                              href="/instructor/security"
+                              onClick={() => setNotificationsOpen(false)}
+                              className="block rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3 text-xs hover:border-[#2a85ff]/40 transition"
+                            >
+                              <p className="font-bold text-[var(--hd-ink)]">
+                                تنبيهات أمنية تتطلب المراجعة
+                              </p>
+                              <p className="mt-1 text-[var(--hd-ink-muted)]">
+                                يوجد {securityBadgeCount} حدث أمني غير مراجع في مركز الأمان.
+                              </p>
+                            </Link>
+                          ) : (
+                            <p className="py-6 text-center text-xs text-[var(--hd-ink-muted)]">
+                              لا توجد إشعارات جديدة على مستوى المنصة حالياً.
+                            </p>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Theme Toggle Icon */}
                   <button
                     type="button"
-                    onClick={() => setNotificationsOpen((v) => !v)}
-                    aria-expanded={notificationsOpen}
-                    aria-label="إشعارات المنصة"
-                    className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-2xs hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
+                    onClick={toggleTheme}
+                    aria-label={
+                      mounted && theme === "dark"
+                        ? "التبديل إلى الوضع الفاتح"
+                        : "التبديل إلى الوضع الداكن"
+                    }
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface)] text-[var(--hd-ink)] shadow-2xs hover:bg-black/5 dark:hover:bg-white/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
                   >
-                    <Bell className="h-4 w-4" aria-hidden="true" />
-                    {showSecurityBadge && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-2 end-2 h-2 w-2 rounded-full bg-[#2a85ff] ring-2 ring-[var(--hd-surface)]"
-                      />
+                    {mounted && theme === "dark" ? (
+                      <Sun className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Moon className="h-4 w-4" aria-hidden="true" />
                     )}
                   </button>
 
-                  <AnimatePresence>
-                    {notificationsOpen && (
-                      <motion.div
-                        role="dialog"
-                        aria-label="إشعارات المنصة"
-                        initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                        transition={{ duration: 0.14, ease: EASE_SMOOTH }}
-                        className="absolute end-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] border border-[var(--hd-border)] bg-[var(--hd-surface)] p-4 shadow-xl text-start"
-                      >
-                        <div className="flex items-center justify-between border-b border-[var(--hd-border)] pb-3 mb-3">
-                          <span className="text-sm font-extrabold text-[var(--hd-ink)]">
-                            إشعارات المنصة
-                          </span>
-                          {showSecurityBadge && (
-                            <span className="inline-flex min-w-[21px] h-[21px] items-center justify-center rounded-[7px] bg-[#ffbc99] px-[5px] text-[15px] font-extrabold leading-none text-[#1a1d1f] tabular-nums">
-                              {securityBadgeCount}
-                            </span>
-                          )}
-                        </div>
+                  {/* User Account Icon + Popover */}
+                  <div ref={accountAreaRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        setAccountOpen((v) => !v);
+                      }}
+                      aria-expanded={accountOpen}
+                      aria-haspopup="menu"
+                      aria-label="حساب المحاضر"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hd-border)] bg-[var(--hd-accent-soft)] text-sm font-extrabold text-[var(--hd-accent)] shadow-2xs hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hd-accent)]"
+                    >
+                      {avatarInitial}
+                    </button>
 
-                        {showSecurityBadge ? (
+                    <AnimatePresence>
+                      {accountOpen && (
+                        <motion.div
+                          role="menu"
+                          aria-label="بيانات الحساب"
+                          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                          transition={{ duration: 0.14, ease: EASE_SMOOTH }}
+                          className="absolute end-0 top-12 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-[20px] border border-[var(--hd-border)] bg-[var(--hd-surface)] p-4 shadow-xl text-start"
+                        >
+                          <div className="border-b border-[var(--hd-border)] pb-3 mb-3 space-y-0.5">
+                            <p className="text-sm font-extrabold text-[var(--hd-ink)] truncate">
+                              {displayName}
+                            </p>
+                            <p className="text-xs text-[var(--hd-ink-muted)] truncate" dir="ltr">
+                              {email}
+                            </p>
+                          </div>
                           <Link
-                            href="/instructor/security"
-                            onClick={() => setNotificationsOpen(false)}
-                            className="block rounded-2xl border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] p-3 text-xs hover:border-[#2a85ff]/40 transition"
+                            href="/instructor/settings"
+                            role="menuitem"
+                            onClick={() => setAccountOpen(false)}
+                            className="mb-2 inline-flex w-full min-h-[38px] items-center justify-center gap-2 rounded-full border border-[var(--hd-border)] bg-[var(--hd-surface-muted)] px-3 py-2 text-xs font-bold text-[var(--hd-ink)] hover:bg-black/5 dark:hover:bg-white/10 transition"
                           >
-                            <p className="font-bold text-[var(--hd-ink)]">
-                              تنبيهات أمنية تتطلب المراجعة
-                            </p>
-                            <p className="mt-1 text-[var(--hd-ink-muted)]">
-                              يوجد {securityBadgeCount} حدث أمني غير مراجع في مركز الأمان.
-                            </p>
+                            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>إعدادات الحساب</span>
                           </Link>
-                        ) : (
-                          <p className="py-6 text-center text-xs text-[var(--hd-ink-muted)]">
-                            لا توجد إشعارات جديدة على مستوى المنصة حالياً.
-                          </p>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                          <div onSubmit={() => clearTerminology()}>{logoutForm}</div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 </div>
               </div>
 
