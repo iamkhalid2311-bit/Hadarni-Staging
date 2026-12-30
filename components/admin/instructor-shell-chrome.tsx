@@ -147,9 +147,9 @@ export function InstructorShellChrome({
   useEffect(() => {
     let active = true;
     const supabase = createBrowserSupabaseClient();
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then((res: { data?: { user?: { user_metadata?: Record<string, unknown> } | null } }) => {
       if (!active) return;
-      const url = data?.user?.user_metadata?.avatar_url;
+      const url = res?.data?.user?.user_metadata?.avatar_url;
       if (typeof url === "string" && url.length > 0) {
         setAvatarUrl(url);
       }
